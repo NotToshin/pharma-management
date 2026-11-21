@@ -3,9 +3,14 @@ import { z } from "zod";
 
 const staffStatusEnum = z.enum(["ACTIVE", "INACTIVE", "SUSPENDED", "TERMINATED", "PROBATION", "ON_LEAVE"]);
 
+export const employeeIdSchema = z.string().trim().regex(
+  /^AKP-\d{4}-\d{3,}$/,
+  "Employee ID must use AKP-YYYY-NNN format (for example, AKP-2026-001)"
+);
+
 export const createStaffSchema = z.object({
   body: z.object({
-    empId: z.string().optional().or(z.literal("")),
+    empId: employeeIdSchema.optional(),
     fullName: z.string().min(1, "Full name is required"),
     phone: z.string().min(1, "Phone is required"),
     email: z.string().email("Invalid email format").optional().or(z.literal("")),
@@ -33,7 +38,7 @@ export const createStaffSchema = z.object({
 
 export const updateStaffSchema = z.object({
   body: z.object({
-    empId: z.string().min(1).optional(),
+    empId: employeeIdSchema.optional(),
     fullName: z.string().min(1).optional(),
     phone: z.string().min(1).optional(),
     email: z.string().email("Invalid email format").optional().or(z.literal("")),

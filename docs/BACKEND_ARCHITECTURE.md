@@ -122,6 +122,8 @@ Token helpers and `requireAuth` / `requirePermission` behavior are in [AUTHENTIC
 | `GET /api/collections/order-context/:orderId` | `requireAuth()` plus `requirePermission("Delivery Cash Collections", "read")` |
 | `GET /api/account-ledger/accounts/:id` | `requireAuth()` plus `requirePermission("Bank Accounts Ledger", "read")` |
 | `PATCH /api/orders/:id` | `requireAuth()` plus `requirePermission("Sales Orders", "edit")` |
+| `GET /api/staff/next-employee-id`, `POST /api/staff` | `requireAuth()` plus `requirePermission("Staff Directory & Roles", "create")` |
+| `PUT /api/staff/:id` | `requireAuth()` plus `requirePermission("Staff Directory & Roles", "edit")` |
 | Other business routes | No `requireAuth` |
 
 That gap is real. New routes that change users, money, or stock still call `requireAuth()`, and `requirePermission(moduleName, action)` when the module catalog has that name. `req.user` is typed in `src/types/express.d.ts`.
@@ -193,6 +195,14 @@ npm run territories:backfill -- --apply
 The script loads assignment fields and logs counts without credentials or connection details. Review master divisions after importing legacy labels. Restart running API processes after regenerating Prisma; on Windows, a running process may lock its engine DLL. `npm run test:territories` compiles the API and runs isolated regression tests using database stubs. Frontend validation is checked with `npm run typecheck` in `frontend`.
 
 Maintain this existing guide and the frontend guide when contracts or workflows change. Do not create separate documentation files for individual features or logic changes unless requested.
+
+## Employee IDs
+
+`staffRoutes.ts` exposes authenticated `GET /api/staff/next-employee-id` with staff create permission. The controller returns `{ empId }` in `data` with `Cache-Control: no-store`; the service reads the highest current-year sequence, including legacy IDs, and previews the next `AKP-YYYY-NNN` number without reserving it. Sequence values can grow beyond three digits.
+
+`POST /api/staff` and `PUT /api/staff/:id` authenticate and require staff create/edit permission respectively. `employeeIdSchema` in `validations/staffValidation.ts` trims and requires `AKP-`, a four-digit year, and at least three sequence digits. Earlier years remain valid for edits. Omit `empId` during creation to generate it at save time; omit it during update to retain it. Explicit blank, malformed, or duplicate IDs are rejected rather than silently replaced. The unique `Staff.empId` index enforces concurrency safety; automatic creation retries employee-ID collisions up to five attempts, while custom IDs remain unchanged or fail.
+
+Updating an ID persists it and synchronizes `MioZoneAllocation.employeeId` in the same transaction, matching the stable staff ID or the previous employee ID on unlinked legacy allocations. Successful changes retain the existing audit event with prior/new payloads. No schema migration is required. `npm run test:staff` runs isolated schema, service, concurrency, allocation rollback, and route-authentication regression checks without connecting to MongoDB.
 
 ## Sales order corrections
 

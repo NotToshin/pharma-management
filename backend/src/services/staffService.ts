@@ -1,8 +1,19 @@
 import { resolveTerritoryAssignment, hasTerritoryAssignment } from "./territoryAssignment";
-import { StaffStatus } from "@prisma/client";
+import { Prisma, StaffStatus } from "@prisma/client";
 import prisma from "../utils/prisma";
 import { AppError } from "../errors";
 import { auditLogService } from "./auditLogService";
+import { employeeIdSchema } from "../validations/staffValidation";
+
+const validateEmployeeId = (value: string): string => {
+  const result = employeeIdSchema.safeParse(value);
+  if (!result.success) throw new AppError(result.error.issues[0].message, 400);
+  return result.data;
+};
+
+const isDuplicateEmployeeId = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError &&
+  error.code === "P2002" && String(error.meta?.target).includes("empId");
 
 const mapStatusToDb = (status?: string): StaffStatus => {
   if (!status) return StaffStatus.ACTIVE;
@@ -33,19 +44,19 @@ const generateNextEmpId = async (): Promise<string> => {
     select: { empId: true },
   });
 
-  let maxSeq = 0;
+  let maxSeq = 0n;
 
   for (const s of allStaff) {
     const match = s.empId?.match(idPattern);
     if (match) {
-      const parsed = parseInt(match[1], 10);
-      if (!isNaN(parsed) && parsed > maxSeq) {
+      const parsed = BigInt(match[1]);
+      if (parsed > maxSeq) {
         maxSeq = parsed;
       }
     }
   }
 
-  const nextSeq = maxSeq + 1;
+  const nextSeq = maxSeq + 1n;
   const paddedSeq = nextSeq.toString().padStart(3, "0");
   return `${prefix}${paddedSeq}`;
 };
@@ -88,6 +99,10 @@ const resolveStaffStatusFilter = (value?: string): StaffStatus | undefined => {
 };
 
 export const staffService = {
+  async getNextEmployeeId() {
+    return generateNextEmpId();
+  },
+
   async getAllStaff(filters?: StaffListQuery) {
     const conditions: any[] = [];
 
@@ -200,14 +215,12 @@ export const staffService = {
     emergencyRelationship?: string;
     emergencyPhone?: string;
   }) {
-    let finalEmpId = data.empId?.trim();
-    const empIdPattern = new RegExp(`^AKP-${new Date().getFullYear()}-\\d{3,}$`);
-    if (!finalEmpId || !empIdPattern.test(finalEmpId)) {
-      finalEmpId = await generateNextEmpId();
-    } else {
+    const customEmpId = data.empId === undefined ? undefined : validateEmployeeId(data.empId);
+    let finalEmpId = customEmpId ?? await generateNextEmpId();
+    if (customEmpId !== undefined) {
       const existing = await prisma.staff.findUnique({ where: { empId: finalEmpId } });
       if (existing) {
-        finalEmpId = await generateNextEmpId();
+        throw new AppError("Employee ID is already in use. Please choose another ID.", 400);
       }
     }
 
@@ -230,7 +243,7 @@ export const staffService = {
     const dbStatus = mapStatusToDb(data.employmentStatus);
 
     const assignment = await resolveTerritoryAssignment(data);
-    const newStaff = await prisma.staff.create({
+    const createRecord = () => prisma.staff.create({
       data: {
         empId: finalEmpId,
         fullName: data.fullName,
@@ -269,6 +282,22 @@ export const staffService = {
       },
     });
 
+    let newStaff: Awaited<ReturnType<typeof createRecord>> | undefined;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        newStaff = await createRecord();
+        break;
+      } catch (error) {
+        if (!isDuplicateEmployeeId(error)) throw error;
+        if (customEmpId !== undefined) {
+          throw new AppError("Employee ID is already in use. Please choose another ID.", 400);
+        }
+        // The preview does not reserve a number; concurrent onboarding may use it.
+        finalEmpId = await generateNextEmpId();
+      }
+    }
+    if (!newStaff) throw new AppError("Could not allocate an employee ID. Please try again.", 409);
+
     await auditLogService.recordAuditEvent({
       module: "Workforce & HR",
       actionType: "Staff Member Onboarded",
@@ -285,6 +314,7 @@ export const staffService = {
   },
 
   async updateStaff(id: string, data: {
+    empId?: string;
     fullName?: string;
     phone?: string;
     email?: string;
@@ -312,6 +342,12 @@ export const staffService = {
       throw new AppError("Staff member not found", 404);
     }
 
+    const empId = data.empId === undefined ? undefined : validateEmployeeId(data.empId);
+    if (empId !== undefined && empId !== existing.empId) {
+      const duplicate = await prisma.staff.findUnique({ where: { empId } });
+      if (duplicate) throw new AppError("Employee ID is already in use. Please choose another ID.", 400);
+    }
+
     const resolvedStatus = data.status || data.employmentStatus
       ? mapStatusToDb(data.status || data.employmentStatus)
       : undefined;
@@ -326,31 +362,46 @@ export const staffService = {
 
     const assignment = hasTerritoryAssignment(data)
       ? await resolveTerritoryAssignment(data, { currentId: existing.territoryId }) : undefined;
-    const updated = await prisma.staff.update({
-      where: { id },
-      data: {
-        fullName: data.fullName,
-        phone: data.phone,
-        email: data.email === undefined ? undefined : data.email || null,
-        nidNumber: data.nidNumber,
-        fathersName: data.fathersName,
-        mothersName: data.mothersName,
-        address: data.address,
-        department: data.department,
-        ...(assignment ? { territory: assignment.territory || null, territoryRef: assignment.territoryId ? { connect: { id: assignment.territoryId } } : { disconnect: true } } : {}),
-        supervisor: data.supervisor === undefined ? undefined : data.supervisor || null,
-        workSchedule: data.workSchedule,
-        emergencyName: data.emergencyName,
-        emergencyRelationship: data.emergencyRelationship,
-        emergencyPhone: data.emergencyPhone,
-        status: resolvedStatus,
-        ...(data.joiningDate ? { joiningDate: new Date(data.joiningDate) } : {}),
-        ...(roleConnect ? { role: roleConnect } : {}),
-      },
-      include: {
-        role: true,
-        salaries: true,
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.staff.update({
+        where: { id },
+        data: {
+          empId,
+          fullName: data.fullName,
+          phone: data.phone,
+          email: data.email === undefined ? undefined : data.email || null,
+          nidNumber: data.nidNumber,
+          fathersName: data.fathersName,
+          mothersName: data.mothersName,
+          address: data.address,
+          department: data.department,
+          ...(assignment ? { territory: assignment.territory || null, territoryRef: assignment.territoryId ? { connect: { id: assignment.territoryId } } : { disconnect: true } } : {}),
+          supervisor: data.supervisor === undefined ? undefined : data.supervisor || null,
+          workSchedule: data.workSchedule,
+          emergencyName: data.emergencyName,
+          emergencyRelationship: data.emergencyRelationship,
+          emergencyPhone: data.emergencyPhone,
+          status: resolvedStatus,
+          ...(data.joiningDate ? { joiningDate: new Date(data.joiningDate) } : {}),
+          ...(roleConnect ? { role: roleConnect } : {}),
+        },
+        include: {
+          role: true,
+          salaries: true,
+        },
+      });
+      if (empId !== undefined && empId !== existing.empId) {
+        await tx.mioZoneAllocation.updateMany({
+          where: {
+            OR: [
+              { staffId: id },
+              { employeeId: existing.empId, OR: [{ staffId: null }, { staffId: { isSet: false } }] },
+            ],
+          },
+          data: { employeeId: empId, staffId: id },
+        });
+      }
+      return saved;
     });
 
     await auditLogService.recordAuditEvent({

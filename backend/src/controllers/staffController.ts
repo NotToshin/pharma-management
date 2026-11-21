@@ -10,6 +10,12 @@ export const getAllStaff = catchAsync(async (req: Request, res: Response) => {
   sendResponse(res, 200, "Staff list retrieved successfully", result.rows, result.meta);
 });
 
+export const getNextEmployeeId = catchAsync(async (_req: Request, res: Response) => {
+  const empId = await staffService.getNextEmployeeId();
+  res.setHeader("Cache-Control", "no-store");
+  sendResponse(res, 200, "Next employee ID retrieved successfully", { empId });
+});
+
 export const createStaff = catchAsync(async (req: Request, res: Response) => {
   const newStaff = await staffService.createStaff(req.body);
   sendResponse(res, 201, "Staff created successfully", newStaff);

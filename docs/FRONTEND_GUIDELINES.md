@@ -114,6 +114,12 @@ New form, matching `handleAddDoctor` in `app/doctors/database/page.tsx`:
 4. On failure, toast `errorData.message`. Server `errors: [{ field, message }]` are not written back onto inputs.
 5. Updates on the doctors page use `schema.partial().safeParse`.
 
+## Staff onboarding and profile editing
+
+`app/hr/staff-directory/page.tsx` uses `components/hr/employee-form-dialog.tsx` for both onboarding and profile updates. Pass `heading`, `description`, `mode`, controlled values, and callbacks to the shared form. Both modes use the same field order and responsive layout: identity/contact details, corporate role/posting, then emergency contact details. The page owns API requests, form state, and role/department creation. Creation retains its required fields; editing retains its existing optional fields.
+
+Employee ID sits beside Full Name with a fixed `AKP-` prefix and an editable suffix in both modes. Opening onboarding loads `GET /api/staff/next-employee-id` and displays its suffix as the placeholder; leaving the suffix empty omits `empId` so the server generates the next available number at save time. The preview does not reserve an ID. Loading/error feedback and Retry are shown; automatic submission waits for a successful preview, while a valid custom ID can still be entered. Aborted requests cannot overwrite a later modal session. Updates submit the edited ID. `lib/validations/staffValidation.ts` validates custom IDs as `AKP-YYYY-NNN` (four-digit year, at least three sequence digits), with an inline error and Sonner feedback. The API enforces the same format and uniqueness. Phone, Email, and NID share one responsive row.
+
 ## Sales order editing and printing
 
 `app/logistics/orders/page.tsx` exposes **Edit Order** in each row's **Actions** menu for users with Sales Orders edit permission. It reloads the selected order and reuses the booking form, prefilled with the pharmacy, representative, territory ID, delivery method, products, quantities, unit prices, discount method and value, and comments. Saving calls `PATCH /api/orders/:id` and opens the invoice preview using the saved server response; **Print / Save PDF** then prints that response. Cancelling returns to the orders list without saving. The selected invoice is independent of the current list page so refreshing a filtered list cannot remove the printable document.
