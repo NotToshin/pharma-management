@@ -91,7 +91,7 @@ Services in `src/services/` own Prisma, document numbers, transactions, and audi
 
 Territory assignments use `src/services/territoryAssignment.ts` to resolve IDs or legacy master names and persist the relation plus canonical label. The contracts and backfill workflow are documented below under Territory assignments.
 
-`prisma.$transaction` is required when one action writes more than one collection: order create, cancel, and stock; purchase-order receipt; collection clearance; expense disbursement; ledger transfers; settlements. Pass `tx` into nested writes. Throw inside the callback so the whole action rolls back.
+`prisma.$transaction` is required when one action writes more than one collection: order create, cancel, and stock; purchase-order receipt; collection clearance; expense disbursement; ledger transfers; settlements. Pass `tx` into nested writes. Throw inside the callback so the whole action rolls back. Keep full-table attribution scans, audit-chain scans, and per-line stock queries outside long interactive transactions; set `maxWait` / `timeout` only after reducing the transaction's query count.
 
 `src/utils/prisma.ts` reuses one `PrismaClient` outside production. Schema changes: `npx prisma db push` from `backend`, then `npx prisma generate`. MongoDB does not enforce every relation. Services throw `AppError` when a parent row is missing. Models are listed in [SYSTEM_OVERVIEW.md](./SYSTEM_OVERVIEW.md).
 
@@ -203,6 +203,19 @@ Maintain this existing guide and the frontend guide when contracts or workflows 
 `POST /api/staff` and `PUT /api/staff/:id` authenticate and require staff create/edit permission respectively. `employeeIdSchema` in `validations/staffValidation.ts` trims and requires `AKP-`, a four-digit year, and at least three sequence digits, with the second hyphen optional so both `AKP-YYYYNNN` (for example, `AKP-2026001`) and the earlier `AKP-YYYY-NNN` form are accepted. Earlier years remain valid for edits. Omit `empId` during creation to generate the next `AKP-YYYYNNN` ID at save time; omit it during update to retain it. Explicit blank, malformed, or duplicate IDs are rejected rather than silently replaced. The unique `Staff.empId` index enforces concurrency safety; automatic creation retries employee-ID collisions up to five attempts, while custom IDs remain unchanged or fail.
 
 Updating an ID persists it and synchronizes `MioZoneAllocation.employeeId` in the same transaction, matching the stable staff ID or the previous employee ID on unlinked legacy allocations. Successful changes retain the existing audit event with prior/new payloads. No schema migration is required. `npm run test:staff` runs isolated schema, service, concurrency, allocation rollback, and route-authentication regression checks without connecting to MongoDB.
+
+## Sales order creation and FEFO allocation
+
+`POST /api/orders` creates the order, deducts stock, mirrors product-batch quantities, and increments the pharmacy receivable in one interactive transaction. The transaction uses `maxWait: 10_000` and `timeout: 15_000`; the longer budget is a safety net, not a substitute for the query reductions below.
+
+- Attribution reads only clients matching the submitted pharmacy name. After territory resolution, MIO fallback reads only allocations and targets for that territory; the full attribution scan remains for list/statistics enrichment and is not used during creation.
+- Candidate batches for every line item are fetched in one query, then FEFO allocation runs in memory. Each touched batch is written once with an atomic `decrement`, and its `ProductBatch.quantity` is mirrored. Split rows that resolve to the same batch produce one update.
+- A post-decrement negative quantity aborts with `409`; stock-query, stock-write, mirror, or receivable-write failures propagate so the order and all stock changes roll back. No broad `catch` suppresses allocation failures.
+- Receivables update the resolved exact client IDs rather than scanning by pharmacy name inside the transaction.
+- The audit event is written after the transaction commits. `auditLogService` already used the global client (not `tx`), so this removal shortens transaction time without changing the order's atomic writes.
+- Concurrent orders that touch the same batch rely on MongoDB's atomic decrement and transaction write-conflict handling instead of read-then-overwrite values. A conflicting submission rolls back rather than overselling stock.
+
+`npm run test:orders` covers create-time FEFO allocation, split-row deduplication, transaction options, rollback on a failed stock write, post-commit auditing, and territory-scoped attribution.
 
 ## Sales order corrections
 

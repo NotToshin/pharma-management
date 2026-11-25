@@ -4,8 +4,10 @@ import { AppError } from "../errors";
 import { mirrorBatchQuantity } from "./productBatchService";
 import { calculateFefoMeta } from "./inventoryService";
 import { auditLogService } from "./auditLogService";
-import { loadOrderAttributionSources, resolveOrderMio } from "./orderAttributionService";
+import { loadOrderAttributionForTerritory, loadOrderAttributionSources, resolveOrderMio } from "./orderAttributionService";
 import type { UpdateOrderInput, UpdateOrderInvoiceInput } from "../validations/orderValidation";
+
+const ORDER_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 15_000 };
 
 const generateUniqueOrderNumber = async (tx: any): Promise<string> => {
   const count = await tx.order.count();
@@ -218,7 +220,29 @@ export const orderService = {
       throw new AppError("Pharmacy name is required", 400);
     }
 
-    return prisma.$transaction(async (tx) => {
+    const pharmacyName = data.pharmacyName.trim();
+    const formattedItems = Array.isArray(data.itemsDetail)
+      ? data.itemsDetail.map((item, idx) => ({
+          no: Number(item.no) || idx + 1,
+          description: String(item.description || "").trim(),
+          quantity: Number(item.quantity) || 1,
+          unitCost: Number(item.unitCost) || 0,
+          total: Number(item.total) || 0,
+        }))
+      : [];
+    const stockItems = formattedItems
+      .map((item) => ({
+        description: item.description.replace(/\s*\(\d+\)$/, "").trim(),
+        quantity: item.quantity,
+      }))
+      .filter((item) => item.description && item.quantity > 0);
+    const uniqueDescriptions = Array.from(
+      new Map(
+        stockItems.map((item) => [item.description.toLowerCase(), item.description])
+      ).values()
+    );
+
+    const newOrder = await prisma.$transaction(async (tx) => {
       let finalOrderNumber = data.orderNumber?.trim();
       if (finalOrderNumber) {
         const existing = await tx.order.findUnique({ where: { orderNumber: finalOrderNumber } });
@@ -229,32 +253,46 @@ export const orderService = {
         finalOrderNumber = await generateUniqueOrderNumber(tx);
       }
 
-      const formattedItems = Array.isArray(data.itemsDetail)
-        ? data.itemsDetail.map((item, idx) => ({
-            no: Number(item.no) || idx + 1,
-            description: String(item.description || "").trim(),
-            quantity: Number(item.quantity) || 1,
-            unitCost: Number(item.unitCost) || 0,
-            total: Number(item.total) || 0,
-          }))
-        : [];
-
-      const attribution = await loadOrderAttributionSources(tx);
-      const matchingClients = attribution.clients.filter((client) =>
-        client.pharmacyName.trim().toLowerCase() === data.pharmacyName.trim().toLowerCase());
+      const matchingClients = await tx.client.findMany({
+        where: { pharmacyName: { equals: pharmacyName, mode: "insensitive" } },
+        select: {
+          id: true,
+          pharmacyName: true,
+          territoryId: true,
+          territory: true,
+          assignedMio: true,
+        },
+      });
+      const exactClients = matchingClients.filter(
+        (client) => client.pharmacyName.trim().toLowerCase() === pharmacyName.toLowerCase()
+      );
       const finalTerritory = data.territory?.trim() ||
-        (matchingClients.length === 1 ? matchingClients[0].territory?.trim() : "") || "";
-      const assignment = await resolveTerritoryAssignment({ ...data, territory: finalTerritory }, { required: true, db: tx });
-      const assignedMio = resolveOrderMio(
-        { ...data, ...assignment },
-        attribution
-      ) || "Unassigned";
+        (exactClients.length === 1 ? exactClients[0].territory?.trim() : "") || "";
+      const assignment = await resolveTerritoryAssignment(
+        { ...data, territory: finalTerritory },
+        { required: true, db: tx }
+      );
+      const orderAssignment = { ...data, ...assignment };
+      let assignedMio = resolveOrderMio(orderAssignment, {
+        clients: matchingClients,
+        allocations: [],
+        targets: [],
+      });
+      if (!assignedMio && (assignment.territoryId || assignment.territory)) {
+        const { allocations, targets } = await loadOrderAttributionForTerritory(tx, assignment);
+        assignedMio = resolveOrderMio(orderAssignment, {
+          clients: matchingClients,
+          allocations,
+          targets,
+        });
+      }
+      assignedMio = assignedMio || "Unassigned";
 
       const newOrder = await tx.order.create({
         data: {
           orderNumber: finalOrderNumber,
           orderDate: formatDate(data.orderDate),
-          pharmacyName: data.pharmacyName.trim(),
+          pharmacyName,
           contactNo: data.contactNo.trim(),
           ...assignment,
           assignedMio,
@@ -281,74 +319,91 @@ export const orderService = {
         },
       });
 
-      if (formattedItems.length > 0) {
-        for (const lineItem of formattedItems) {
-          const rawDesc = lineItem.description.trim();
-          const cleanDesc = rawDesc.replace(/\s*\(\d+\)$/, "").trim();
-          let qtyNeeded = lineItem.quantity;
+      if (stockItems.length > 0 && uniqueDescriptions.length > 0) {
+        // One candidate query for every line, then FEFO allocation in memory.
+        // Each touched batch is written once with an atomic decrement.
+        const candidateBatches = await tx.inventoryBatch.findMany({
+          where: {
+            availableUnits: { gt: 0 },
+            OR: uniqueDescriptions.flatMap((description) => [
+              { brandName: { equals: description, mode: "insensitive" } },
+              { brandName: { contains: description, mode: "insensitive" } },
+              { genericName: { equals: description, mode: "insensitive" } },
+              { genericName: { contains: description, mode: "insensitive" } },
+              { skuCode: { equals: description, mode: "insensitive" } },
+            ]),
+          },
+          orderBy: { expiryDate: "asc" },
+        });
 
-          if (!cleanDesc || qtyNeeded <= 0) continue;
+        const remainingById = new Map(
+          candidateBatches.map((batch) => [batch.id, batch.availableUnits])
+        );
+        const deductions = new Map<string, number>();
 
-          try {
-            const availableBatches = await tx.inventoryBatch.findMany({
-              where: {
-                OR: [
-                  { brandName: { equals: cleanDesc, mode: "insensitive" } },
-                  { brandName: { contains: cleanDesc, mode: "insensitive" } },
-                  { genericName: { equals: cleanDesc, mode: "insensitive" } },
-                  { genericName: { contains: cleanDesc, mode: "insensitive" } },
-                  { skuCode: { equals: cleanDesc, mode: "insensitive" } },
-                ],
-                availableUnits: { gt: 0 },
-              },
-              orderBy: { expiryDate: "asc" },
-            });
+        for (const item of stockItems) {
+          let qtyNeeded = item.quantity;
+          const description = item.description.toLowerCase();
+          for (const batch of candidateBatches) {
+            if (qtyNeeded <= 0) break;
+            const matches =
+              batch.brandName.toLowerCase().includes(description) ||
+              batch.genericName.toLowerCase().includes(description) ||
+              batch.skuCode.toLowerCase() === description;
+            if (!matches) continue;
 
-            for (const batch of availableBatches) {
-              if (qtyNeeded <= 0) break;
+            const available = remainingById.get(batch.id) ?? 0;
+            if (available <= 0) continue;
 
-              const deductUnits = Math.min(batch.availableUnits, qtyNeeded);
-              const remainingUnits = batch.availableUnits - deductUnits;
-
-              const updatedLot = await tx.inventoryBatch.update({
-                where: { id: batch.id },
-                data: { availableUnits: remainingUnits },
-              });
-              await mirrorBatchQuantity(tx, updatedLot.id, updatedLot.availableUnits);
-
-              qtyNeeded -= deductUnits;
-            }
-          } catch (batchErr) {
-            console.error("Batch inventory allocation notice:", batchErr);
+            const deductUnits = Math.min(available, qtyNeeded);
+            remainingById.set(batch.id, available - deductUnits);
+            deductions.set(batch.id, (deductions.get(batch.id) || 0) + deductUnits);
+            qtyNeeded -= deductUnits;
           }
+        }
+
+        for (const [batchId, deductedUnits] of deductions) {
+          const updatedLot = await tx.inventoryBatch.update({
+            where: { id: batchId },
+            data: { availableUnits: { decrement: deductedUnits } },
+          });
+          if (updatedLot.availableUnits < 0) {
+            throw new AppError(
+              "Stock changed while the order was being submitted. Please retry.",
+              409
+            );
+          }
+          await mirrorBatchQuantity(tx, updatedLot.id, updatedLot.availableUnits);
         }
       }
 
       // Sync Client Account Receivables (outstandingBalanceBDT)
-      if (data.pharmacyName) {
+      if (exactClients.length > 0) {
         await tx.client.updateMany({
-          where: { pharmacyName: { equals: data.pharmacyName.trim(), mode: "insensitive" } },
+          where: { id: { in: exactClients.map((client) => client.id) } },
           data: {
             outstandingBalanceBDT: { increment: Number(newOrder.orderValue) || 0 },
             lastBilledDate: newOrder.orderDate,
           },
-        }).catch(() => null);
+        });
       }
 
-      await auditLogService.recordAuditEvent({
-        module: "Sales & Deliveries",
-        actionType: "Sales Order Created",
-        severity: "Routine",
-        entityTarget: `${newOrder.orderNumber} (${newOrder.pharmacyName})`,
-        entityType: "Order",
-        entityId: newOrder.id,
-        changeSummary: `Sales order ${newOrder.orderNumber} generated for ${newOrder.pharmacyName} by ${newOrder.assignedMio}. Value: ৳${newOrder.orderValue}. Items: ${newOrder.itemsSummary}.`,
-        newPayload: newOrder,
-        reasonForChange: "Commercial sales booking and stock reservation.",
-      });
-
       return newOrder;
+    }, ORDER_TRANSACTION_OPTIONS);
+
+    await auditLogService.recordAuditEvent({
+      module: "Sales & Deliveries",
+      actionType: "Sales Order Created",
+      severity: "Routine",
+      entityTarget: `${newOrder.orderNumber} (${newOrder.pharmacyName})`,
+      entityType: "Order",
+      entityId: newOrder.id,
+      changeSummary: `Sales order ${newOrder.orderNumber} generated for ${newOrder.pharmacyName} by ${newOrder.assignedMio}. Value: ৳${newOrder.orderValue}. Items: ${newOrder.itemsSummary}.`,
+      newPayload: newOrder,
+      reasonForChange: "Commercial sales booking and stock reservation.",
     });
+
+    return newOrder;
   },
 
   async updateOrderStatus(id: string, status: string) {

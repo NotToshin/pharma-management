@@ -235,3 +235,184 @@ test('creating an order persists its contact number independently of the client 
   const created = await orderService.createOrder({ ...input(), orderNumber: 'SO-CONTACT', itemsDetail: [], contactNo: '  01700 123456  ' });
   assert.equal(created.contactNo, '01700 123456');
 });
+
+test('creating an order allocates FEFO stock once per touched batch with atomic decrements and audits after commit', async () => {
+  const stock = [
+    { id: 'batch-a', brandName: 'Product A', genericName: 'Paracetamol', skuCode: 'SKU-A', availableUnits: 3, expiryDate: '2030-01-01' },
+    { id: 'batch-b', brandName: 'Product A', genericName: 'Paracetamol', skuCode: 'SKU-A', availableUnits: 10, expiryDate: '2031-01-01' },
+  ];
+  const updates = [];
+  const mirrors = [];
+  const clientUpdates = [];
+  let transactionOptions;
+  let committed = false;
+  let auditAfterCommit = false;
+  let inventoryQueries = 0;
+  let attributionQueries = 0;
+
+  mock.method(batches, 'mirrorBatchQuantity', async (_db, batchId, quantity) => {
+    mirrors.push({ batchId, quantity });
+  });
+  mock.method(auditLogService, 'recordAuditEvent', async () => {
+    auditAfterCommit = committed;
+  });
+  mock.method(prisma, '$transaction', async (callback, options) => {
+    transactionOptions = options;
+    const result = await callback({
+      order: {
+        findUnique: async () => null,
+        create: async ({ data }) => ({ id, ...data }),
+      },
+      territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
+      client: {
+        findMany: async () => [{ id: 'client-a', pharmacyName: 'Test Pharmacy', territoryId, territory: 'Test Territory', assignedMio: 'Officer' }],
+        updateMany: async args => { clientUpdates.push(args); return { count: 1 }; },
+      },
+      mioZoneAllocation: { findMany: async () => { attributionQueries++; return []; } },
+      territoryTarget: { findMany: async () => { attributionQueries++; return []; } },
+      inventoryBatch: {
+        findMany: async () => {
+          inventoryQueries++;
+          return stock.map(batch => ({ ...batch }));
+        },
+        update: async ({ where, data }) => {
+          const batch = stock.find(item => item.id === where.id);
+          const decrement = data.availableUnits.decrement;
+          batch.availableUnits -= decrement;
+          updates.push({ id: where.id, decrement });
+          return { ...batch };
+        },
+      },
+    });
+    committed = true;
+    return result;
+  });
+
+  const created = await orderService.createOrder(input({
+    orderNumber: 'SO-STOCK',
+    itemsDetail: [{ description: 'Product A (8)', quantity: 8, unitCost: 20, total: 160 }],
+    orderValue: 160,
+    totalBoxes: 8,
+  }));
+
+  assert.deepEqual(transactionOptions, { maxWait: 10000, timeout: 15000 });
+  assert.equal(created.orderValue, 160);
+  assert.equal(inventoryQueries, 1);
+  assert.equal(attributionQueries, 0);
+  assert.deepEqual(updates, [
+    { id: 'batch-a', decrement: 3 },
+    { id: 'batch-b', decrement: 5 },
+  ]);
+  assert.deepEqual(stock.map(batch => batch.availableUnits), [0, 5]);
+  assert.deepEqual(mirrors, [
+    { batchId: 'batch-a', quantity: 0 },
+    { batchId: 'batch-b', quantity: 5 },
+  ]);
+  assert.equal(clientUpdates.length, 1);
+  assert.deepEqual(clientUpdates[0].where, { id: { in: ['client-a'] } });
+  assert.equal(clientUpdates[0].data.outstandingBalanceBDT.increment, 160);
+  assert.equal(auditAfterCommit, true);
+});
+
+test('split product rows deduct each touched batch exactly once', async () => {
+  const stock = [
+    { id: 'batch-a', brandName: 'Product A', genericName: 'Paracetamol', skuCode: 'SKU-A', availableUnits: 10, expiryDate: '2030-01-01' },
+  ];
+  const updates = [];
+  const mirrors = [];
+
+  mock.method(batches, 'mirrorBatchQuantity', async (_db, batchId, quantity) => {
+    mirrors.push({ batchId, quantity });
+  });
+  mock.method(prisma, '$transaction', async callback => callback({
+    order: {
+      findUnique: async () => null,
+      create: async ({ data }) => ({ id, ...data }),
+    },
+    territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
+    client: { findMany: async () => [], updateMany: async () => ({ count: 0 }) },
+    inventoryBatch: {
+      findMany: async () => stock.map(batch => ({ ...batch })),
+      update: async ({ where, data }) => {
+        const batch = stock.find(item => item.id === where.id);
+        const decrement = data.availableUnits.decrement;
+        batch.availableUnits -= decrement;
+        updates.push({ id: where.id, decrement });
+        return { ...batch };
+      },
+    },
+  }));
+
+  await orderService.createOrder(input({
+    orderNumber: 'SO-SPLIT',
+    itemsDetail: [
+      { description: 'Product A', quantity: 2, unitCost: 20 },
+      { description: 'Product A', quantity: 3, unitCost: 20 },
+    ],
+  }));
+
+  assert.deepEqual(updates, [{ id: 'batch-a', decrement: 5 }]);
+  assert.deepEqual(mirrors, [{ batchId: 'batch-a', quantity: 5 }]);
+});
+
+test('stock deduction failures abort order creation and never audit a partial order', async () => {
+  mock.method(prisma, '$transaction', async callback => callback({
+    order: {
+      findUnique: async () => null,
+      create: async ({ data }) => ({ id, ...data }),
+    },
+    territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
+    client: { findMany: async () => [], updateMany: async () => ({ count: 0 }) },
+    inventoryBatch: {
+      findMany: async () => [{ id: 'batch-a', brandName: 'Product A', genericName: 'Paracetamol', skuCode: 'SKU-A', availableUnits: 10, expiryDate: '2030-01-01' }],
+      update: async () => ({ id: 'batch-a', availableUnits: -1 }),
+    },
+  }));
+
+  await assert.rejects(
+    orderService.createOrder(input({ orderNumber: 'SO-ROLLBACK' })),
+    /Stock changed/
+  );
+  assert.equal(auditLogService.recordAuditEvent.mock.callCount(), 0);
+});
+
+test('an unresolved MIO reads only the assigned territory instead of every attribution source', async () => {
+  let allocationQuery;
+  let targetQuery;
+
+  mock.method(prisma, '$transaction', async callback => callback({
+    order: {
+      findUnique: async () => null,
+      create: async ({ data }) => ({ id, ...data }),
+    },
+    territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
+    client: {
+      findMany: async () => [{ id: 'client-a', pharmacyName: 'Test Pharmacy', territoryId, territory: 'Test Territory', assignedMio: null }],
+      updateMany: async () => ({ count: 1 }),
+    },
+    mioZoneAllocation: {
+      findMany: async args => {
+        allocationQuery = args;
+        return [{ id: 'allocation-a', territoryId, territory: 'Test Territory', mioName: 'Scoped Officer' }];
+      },
+    },
+    territoryTarget: {
+      findMany: async args => {
+        targetQuery = args;
+        return [];
+      },
+    },
+  }));
+
+  const created = await orderService.createOrder(input({
+    orderNumber: 'SO-ATTRIBUTION',
+    assignedMio: '',
+    itemsDetail: [],
+  }));
+
+  assert.equal(created.assignedMio, 'Scoped Officer');
+  assert.equal(allocationQuery.where.OR[0].territoryId, territoryId);
+  assert.equal(allocationQuery.where.OR[1].AND[1].territory.equals, 'Test Territory');
+  assert.equal(targetQuery.where.OR[0].territoryId, territoryId);
+});
+

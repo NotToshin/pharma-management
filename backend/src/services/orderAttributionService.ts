@@ -36,6 +36,51 @@ export const loadOrderAttributionSources = async (
   return { clients, allocations, targets };
 };
 
+/**
+ * Loads only the owners that can attribute one order. The full source scan is
+ * reserved for list/stats enrichment; creation must not read every client,
+ * allocation, and target while it holds an interactive transaction.
+ */
+export const loadOrderAttributionForTerritory = async (
+  db: Prisma.TransactionClient,
+  territory: { territoryId: string | null; territory: string }
+) => {
+  const name = territory.territory.trim();
+  if (!territory.territoryId && !name) {
+    return { allocations: [], targets: [] };
+  }
+
+  const where = territory.territoryId
+    ? { OR: [
+        { territoryId: territory.territoryId },
+        { AND: [
+          { OR: [{ territoryId: null }, { territoryId: { isSet: false } }] },
+          { territory: { equals: name, mode: "insensitive" as const } },
+        ] },
+      ] }
+    : { territory: { equals: name, mode: "insensitive" as const } };
+
+  const [allocations, targets] = await Promise.all([
+    db.mioZoneAllocation.findMany({
+      where,
+      select: {
+        id: true,
+        mioName: true,
+        employeeId: true,
+        phone: true,
+        division: true,
+        territoryId: true, territory: true,
+        allocatedZone: true,
+      },
+    }),
+    db.territoryTarget.findMany({
+      where,
+      select: { territoryId: true, territory: true, mioName: true },
+    }),
+  ]);
+  return { allocations, targets };
+};
+
 type AttributionSources = Awaited<ReturnType<typeof loadOrderAttributionSources>>;
 
 // Explicit order assignments take precedence. Legacy placeholder assignments may
