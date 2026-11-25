@@ -36,9 +36,10 @@ const getOrCreateRole = async (name: string) => {
 
 const generateNextEmpId = async (): Promise<string> => {
   const currentYear = new Date().getFullYear().toString();
-  const prefix = `AKP-${currentYear}-`;
+  const prefix = `AKP-${currentYear}`;
   const legacyPrefix = currentYear.slice(-2);
-  const idPattern = new RegExp(`^(?:${prefix}|${legacyPrefix})(\\d{3,})$`);
+  // Current IDs are AKP-YYYYNNN; earlier AKP-YYYY-NNN and legacy YYNNN IDs stay parsable.
+  const idPattern = new RegExp(`^(?:${prefix}-?|${legacyPrefix})(\\d{3,})$`);
 
   const allStaff = await prisma.staff.findMany({
     select: { empId: true },

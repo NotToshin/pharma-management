@@ -3,11 +3,17 @@
 import * as React from "react"
 import { apiFetch, getEndpoint } from "@/lib/api"
 
+export interface TerritoryUsage {
+  total: number
+  breakdown: Array<{ key: string; label: string; count: number }>
+}
+
 export interface MasterTerritory {
   id: string
   name: string
   division?: string | null
   status: string
+  usage?: TerritoryUsage
 }
 
 export function groupTerritories(territories: MasterTerritory[], retainedTerritoryName?: string) {

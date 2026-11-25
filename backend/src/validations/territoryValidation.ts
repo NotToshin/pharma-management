@@ -19,7 +19,9 @@ export const territoryQueryFieldsSchema = z.object({
   limit: z.union([z.literal("all"), z.literal("-1"), z.coerce.number().int().min(1).max(100)]).optional(),
   search: z.string().trim().max(200).optional(),
   searchTerm: z.string().trim().max(200).optional(),
+  division: z.string().trim().max(200).optional(),
   status: z.enum(["Active", "Inactive", "all"]).optional(),
+  includeUsage: z.enum(["true", "false"]).optional(),
   sortBy: z.enum(["name", "division", "status", "createdAt"]).optional(),
   sortOrder: z.enum(["asc", "desc"]).optional(),
 });

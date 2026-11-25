@@ -4,8 +4,8 @@ import { z } from "zod";
 const staffStatusEnum = z.enum(["ACTIVE", "INACTIVE", "SUSPENDED", "TERMINATED", "PROBATION", "ON_LEAVE"]);
 
 export const employeeIdSchema = z.string().trim().regex(
-  /^AKP-\d{4}-\d{3,}$/,
-  "Employee ID must use AKP-YYYY-NNN format (for example, AKP-2026-001)"
+  /^AKP-\d{4}-?\d{3,}$/,
+  "Employee ID must use AKP-YYYYNNN format (for example, AKP-2026001)"
 );
 
 export const createStaffSchema = z.object({

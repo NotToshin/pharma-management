@@ -32,6 +32,7 @@ beforeEach(() => {
   mock.method(prisma.territory, 'update', async ({ data }) => (saved = { ...saved, ...data }));
   mock.method(prisma.territory, 'delete', async () => { const row = saved; saved = null; return row; });
   for (const model of models) {
+    mock.method(prisma[model], 'findMany', async () => []);
     mock.method(prisma[model], 'count', async () => 0);
     mock.method(prisma[model], 'updateMany', async args => { assignmentWrites.push({ model, ...args }); return { count: 1 }; });
   }
@@ -109,6 +110,41 @@ for (const model of models) {
   });
 }
 
+test('blocked deletion reports the relation counts in the error', async () => {
+  prisma.client.count.mock.mockImplementation(async () => 2);
+  prisma.order.count.mock.mockImplementation(async () => 1);
+  await assert.rejects(territoryService.deleteTerritory(id), error =>
+    error.statusCode === 409 &&
+    /2 clients/.test(error.message) &&
+    /1 sales order/.test(error.message) &&
+    /Inactive/.test(error.message));
+  assert.equal(prisma.territory.delete.mock.callCount(), 0);
+});
+
+test('list includes a batched usage summary only when includeUsage is requested', async () => {
+  prisma.doctor.findMany.mock.mockImplementation(async () => []);
+  prisma.client.findMany.mock.mockImplementation(async () => [
+    { territoryId: id, territory: 'Old Territory' },
+    { territoryId: null, territory: 'old territory' },
+    { territoryId: otherId, territory: 'Other Territory' },
+  ]);
+  prisma.order.findMany.mock.mockImplementation(async () => [
+    { territoryId: id, territory: 'Old Territory' },
+  ]);
+  const withUsage = await territoryService.listTerritories({ includeUsage: 'true' });
+  assert.equal(withUsage.data[0].usage.total, 3);
+  assert.deepEqual(withUsage.data[0].usage.breakdown.map(item => [item.key, item.count]), [
+    ['clients', 2], ['orders', 1],
+  ]);
+  assert.equal(prisma.client.count.mock.callCount(), 0);
+  assert.equal(prisma.client.findMany.mock.callCount(), 1);
+
+  prisma.client.findMany.mock.resetCalls();
+  const withoutUsage = await territoryService.listTerritories();
+  assert.equal(withoutUsage.data[0].usage, undefined);
+  assert.equal(prisma.client.findMany.mock.callCount(), 0);
+});
+
 test('unused territory deletion is audited and also checks legacy doctor combined labels', async () => {
   const result = await territoryService.deleteTerritory(id);
   assert.equal(result.id, id);
@@ -138,6 +174,26 @@ test('lists filter, sort, and page on the backend and clamp an emptied last page
   assert.equal(prisma.territory.findMany.mock.calls[1].arguments[0].take, undefined);
 });
 
+test('division filter is server-side and treats missing divisions as General Division', async () => {
+  await territoryService.listTerritories({ division: 'Chittagong Division' });
+  let query = prisma.territory.findMany.mock.calls.at(-1).arguments[0];
+  assert.equal(query.where.AND[0].division.equals, 'Chittagong Division');
+  assert.equal(query.where.AND[0].division.mode, 'insensitive');
+
+  await territoryService.listTerritories({ division: 'General Division' });
+  query = prisma.territory.findMany.mock.calls.at(-1).arguments[0];
+  assert.deepEqual(query.where.AND[0].OR, [
+    { division: { equals: 'General Division', mode: 'insensitive' } },
+    { division: null },
+    { division: '' },
+    { division: { isSet: false } },
+  ]);
+
+  await territoryService.listTerritories({ division: 'all' });
+  query = prisma.territory.findMany.mock.calls.at(-1).arguments[0];
+  assert.equal(query.where.AND, undefined);
+});
+
 test('validation rejects malformed IDs, empty names, unsupported status, and unsafe query values', () => {
   for (const schema of [createTerritorySchema, updateTerritorySchema]) {
     for (const body of [{ name: ' ' }, { name: 'Valid', status: 'Deleted' }, { name: 'Valid', id }, { name: 'x'.repeat(201) }]) {
@@ -145,9 +201,12 @@ test('validation rejects malformed IDs, empty names, unsupported status, and uns
     }
   }
   assert.equal(territoryIdParamSchema.safeParse({ params: { id: 'bad-id' } }).success, false);
-  for (const query of [{ page: '-1' }, { limit: '1000' }, { sortBy: 'passwordHash' }, { status: 'unknown' }]) {
+  for (const query of [{ page: '-1' }, { limit: '1000' }, { sortBy: 'passwordHash' }, { status: 'unknown' }, { division: 'x'.repeat(201) }]) {
     assert.equal(queryTerritorySchema.safeParse({ query }).success, false);
   }
+  assert.equal(queryTerritorySchema.safeParse({ query: { division: 'Dhaka' } }).success, true);
+  assert.equal(queryTerritorySchema.safeParse({ query: { includeUsage: 'true' } }).success, true);
+  assert.equal(queryTerritorySchema.safeParse({ query: { includeUsage: 'yes' } }).success, false);
   assert.equal(queryTerritorySchema.safeParse({ query: { page: '1', limit: '10' } }).success, true);
 });
 

@@ -186,7 +186,7 @@ export function EmployeeFormDialog({
                           (employeeIdPreview?.loading
                             ? "Loading..."
                             : "Enter employee ID")
-                        : "YYYY-NNN"
+                        : "2026001"
                     }
                     value={employeeIdSuffix}
                     onChange={(event) => {
@@ -206,8 +206,8 @@ export function EmployeeFormDialog({
                   className="text-[10px] text-slate-500"
                 >
                   {isCreate
-                    ? "Leave blank to use the next available ID, or enter YYYY-NNN."
-                    : "Enter YYYY-NNN. The AKP- prefix stays fixed."}
+                    ? "Leave blank to use the next available ID, or enter YYYYNNN (for example, 2026001)."
+                    : "Enter YYYYNNN (for example, 2026001). The AKP- prefix stays fixed."}
                 </p>
                 {isCreate && employeeIdPreview?.error && (
                   <div className="text-xs text-rose-600" role="status">

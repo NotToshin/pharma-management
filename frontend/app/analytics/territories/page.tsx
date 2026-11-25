@@ -88,9 +88,63 @@ import { Label } from "@/components/ui/label"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
 import { ServerListToolbar, ServerListPagination, useServerListQuery } from "@/components/server-list-controls"
 import { usePermission } from "@/hooks/usePermission"
-import { useTerritories, type MasterTerritory } from "@/hooks/use-territories"
+import {
+  useTerritories,
+  type MasterTerritory,
+  type TerritoryUsage,
+} from "@/hooks/use-territories"
 import { territoryFormSchema } from "@/lib/validations/territoryValidation"
 import { Plus, Pencil, Trash2 } from "lucide-react"
+import {
+  Tooltip as UiTooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+
+function singularUsageLabel(label: string) {
+  return label.replace(/s$/, "")
+}
+
+function formatTerritoryUsage(usage?: TerritoryUsage) {
+  if (!usage || usage.total === 0) return ""
+  return usage.breakdown
+    .map(
+      (item) =>
+        `${item.count} ${
+          item.count === 1 ? singularUsageLabel(item.label) : item.label
+        }`
+    )
+    .join(", ")
+}
+
+function InUseDeleteButton({
+  name,
+  usage,
+}: {
+  name: string
+  usage?: TerritoryUsage
+}) {
+  return (
+    <UiTooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} className="inline-flex">
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled
+            aria-label={`${name} is in use and cannot be deleted`}
+            className="h-7 w-7 text-rose-300 disabled:opacity-100"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>
+        In use by {formatTerritoryUsage(usage)}. Set it to Inactive instead.
+      </TooltipContent>
+    </UiTooltip>
+  )
+}
 
 export interface TerritoryLedgerItem {
   territory: string
@@ -239,9 +293,12 @@ function TerritoryManager({
     setLoadError("")
     void (async () => {
       try {
-        const response = await apiFetch(`/territories?${queryKey}`, {
-          signal: controller.signal,
-        })
+        const response = await apiFetch(
+          `/territories?${queryKey}&includeUsage=true`,
+          {
+            signal: controller.signal,
+          }
+        )
         const result = await response.json()
         if (!response.ok)
           throw new Error(result.message || "Could not load territories")
@@ -349,8 +406,13 @@ function TerritoryManager({
         method: "DELETE",
       })
       const result = await response.json()
-      if (!response.ok)
+      if (!response.ok) {
+        if (response.status === 409) {
+          setDeleteTarget(null)
+          setRevision((value) => value + 1)
+        }
         throw new Error(result.message || "Could not delete territory")
+      }
       toast.success("Territory deleted", { id: toastId })
       setDeleteTarget(null)
       setRevision((value) => value + 1)
@@ -568,6 +630,19 @@ function TerritoryManager({
               loading={loading}
               filters={[
                 {
+                  id: "division",
+                  value: list.filters.division || "all",
+                  onValueChange: (value) => list.setFilter("division", value),
+                  options: [
+                    { value: "all", label: "All Divisions" },
+                    ...divisions.map((division) => ({
+                      value: division,
+                      label: division,
+                    })),
+                  ],
+                  widthClassName: "w-[190px]",
+                },
+                {
                   id: "status",
                   value: list.filters.status || "all",
                   onValueChange: (value) => list.setFilter("status", value),
@@ -578,19 +653,6 @@ function TerritoryManager({
                   ],
                 },
               ]}
-              sort={{
-                value: `${list.sortBy}:${list.sortOrder}`,
-                onValueChange: (value) => {
-                  const [field, order] = value.split(":")
-                  list.setSort(field, order as "asc" | "desc")
-                },
-                options: [
-                  { value: "name:asc", label: "Name A–Z" },
-                  { value: "name:desc", label: "Name Z–A" },
-                  { value: "division:asc", label: "Division A–Z" },
-                  { value: "createdAt:desc", label: "Newest first" },
-                ],
-              }}
             />
             {loadError ? (
               <div
@@ -614,6 +676,7 @@ function TerritoryManager({
                       <TableHead>Territory</TableHead>
                       <TableHead>Division</TableHead>
                       <TableHead>Status</TableHead>
+                      <TableHead>Usage</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -621,7 +684,7 @@ function TerritoryManager({
                     {loading ? (
                       <TableRow>
                         <TableCell
-                          colSpan={4}
+                          colSpan={5}
                           className="py-8 text-center text-xs text-slate-500"
                         >
                           Loading territories...
@@ -630,7 +693,7 @@ function TerritoryManager({
                     ) : rows.length === 0 ? (
                       <TableRow>
                         <TableCell
-                          colSpan={4}
+                          colSpan={5}
                           className="py-8 text-center text-xs text-slate-500"
                         >
                           No territories found. Create one or adjust your
@@ -659,6 +722,24 @@ function TerritoryManager({
                             </Badge>
                           </TableCell>
                           <TableCell>
+                            {row.usage ? (
+                              row.usage.total > 0 ? (
+                                <Badge
+                                  variant="outline"
+                                  className="border-amber-200 bg-amber-50 text-amber-700"
+                                >
+                                  In use · {row.usage.total}
+                                </Badge>
+                              ) : (
+                                <span className="text-xs text-slate-400">
+                                  Unused
+                                </span>
+                              )
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
                             <div className="flex justify-end gap-1">
                               <PermissionGate
                                 feature="Territory Sales Breakdown"
@@ -678,15 +759,22 @@ function TerritoryManager({
                                 feature="Territory Sales Breakdown"
                                 action="delete"
                               >
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  aria-label={`Delete ${row.name}`}
-                                  onClick={() => setDeleteTarget(row)}
-                                  className="h-7 w-7 text-rose-600"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
+                                {(row.usage?.total ?? 0) > 0 ? (
+                                  <InUseDeleteButton
+                                    name={row.name}
+                                    usage={row.usage}
+                                  />
+                                ) : (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={`Delete ${row.name}`}
+                                    onClick={() => setDeleteTarget(row)}
+                                    className="h-7 w-7 text-rose-600"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
                               </PermissionGate>
                             </div>
                           </TableCell>

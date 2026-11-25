@@ -18,7 +18,8 @@ const { auditLogService } = require('../src/services/auditLogService');
 const { createStaffSchema, updateStaffSchema } = require('../src/validations/staffValidation');
 const { employeeIdSchema: frontendIdSchema } = require('../../frontend/lib/validations/staffValidation');
 const year = new Date().getFullYear();
-const prefix = `AKP-${year}-`;
+const compactPrefix = `AKP-${year}`;
+const prefix = `${compactPrefix}-`;
 const input = (overrides = {}) => ({ fullName: 'Test Employee', phone: '123', roleId: 'role-1', ...overrides });
 const duplicateError = () => new Prisma.PrismaClientKnownRequestError('Duplicate employee ID', {
   code: 'P2002', clientVersion: '5', meta: { target: 'Staff_empId_key' },
@@ -72,11 +73,11 @@ afterEach(() => mock.restoreAll());
 test('preview uses the highest current-year or legacy sequence, handles 999 rollover, and never writes', async () => {
   state.staff.push({ empId: `${String(year).slice(-2)}999` }, { empId: `AKP-${year - 1}-9999` }, { empId: 'invalid' });
   const prior = structuredClone(state);
-  assert.equal(await staffService.getNextEmployeeId(), `${prefix}1000`);
+  assert.equal(await staffService.getNextEmployeeId(), `${compactPrefix}1000`);
   assert.deepEqual(state, prior);
   assert.equal(prisma.staff.create.mock.callCount(), 0);
   state.staff = [];
-  assert.equal(await staffService.getNextEmployeeId(), `${prefix}001`);
+  assert.equal(await staffService.getNextEmployeeId(), `${compactPrefix}001`);
 });
 
 test('frontend and backend reject malformed IDs; create can omit ID, edit can preserve it', () => {
@@ -85,7 +86,7 @@ test('frontend and backend reject malformed IDs; create can omit ID, edit can pr
     assert.equal(createStaffSchema.safeParse({ body: input({ empId: value }) }).success, false, value);
     assert.equal(updateStaffSchema.safeParse({ params: { id: 'staff-1' }, body: { empId: value } }).success, false, value);
   }
-  for (const value of [`${prefix}001`, ' AKP-2020-1000 ']) {
+  for (const value of [`${compactPrefix}001`, `${prefix}001`, ' AKP-2020-1000 ']) {
     assert.equal(frontendIdSchema.parse(value), value.trim());
     assert.equal(createStaffSchema.parse({ body: input({ empId: value }) }).body.empId, value.trim());
     assert.equal(updateStaffSchema.parse({ params: { id: 'staff-1' }, body: { empId: value } }).body.empId, value.trim());
@@ -95,14 +96,14 @@ test('frontend and backend reject malformed IDs; create can omit ID, edit can pr
 });
 
 test('omitting ID creates the next number; a valid custom ID is saved exactly', async () => {
-  assert.equal((await staffService.createStaff(input())).empId, `${prefix}002`);
-  assert.equal((await staffService.createStaff(input({ empId: ` ${prefix}050 ` }))).empId, `${prefix}050`);
-  assert.equal(await staffService.getNextEmployeeId(), `${prefix}051`);
+  assert.equal((await staffService.createStaff(input())).empId, `${compactPrefix}002`);
+  assert.equal((await staffService.createStaff(input({ empId: ` ${compactPrefix}050 ` }))).empId, `${compactPrefix}050`);
+  assert.equal(await staffService.getNextEmployeeId(), `${compactPrefix}051`);
   assert.equal(auditLogService.recordAuditEvent.mock.callCount(), 2);
 });
 
 test('malformed and duplicate custom IDs reject creation without silently allocating another', async () => {
-  await assert.rejects(staffService.createStaff(input({ empId: 'AKP-' })), /AKP-YYYY-NNN/);
+  await assert.rejects(staffService.createStaff(input({ empId: 'AKP-' })), /AKP-YYYYNNN/);
   await assert.rejects(staffService.createStaff(input({ empId: `${prefix}001` })), /already in use/);
   assert.equal(prisma.staff.create.mock.callCount(), 0);
   assert.equal(auditLogService.recordAuditEvent.mock.callCount(), 0);
@@ -119,14 +120,14 @@ test('automatic numbering retries a concurrent unique conflict without creating 
     }
     return normalCreate(args);
   });
-  assert.equal((await staffService.createStaff(input())).empId, `${prefix}003`);
+  assert.equal((await staffService.createStaff(input())).empId, `${compactPrefix}003`);
   assert.equal(state.staff.length, 3);
   assert.equal(auditLogService.recordAuditEvent.mock.callCount(), 1);
 });
 
 test('a concurrent custom-ID conflict is rejected, never replaced by another number', async () => {
   mock.method(prisma.staff, 'create', async () => { throw duplicateError(); });
-  await assert.rejects(staffService.createStaff(input({ empId: `${prefix}002` })), /already in use/);
+  await assert.rejects(staffService.createStaff(input({ empId: `${compactPrefix}002` })), /already in use/);
   assert.equal(prisma.staff.create.mock.callCount(), 1);
   assert.equal(auditLogService.recordAuditEvent.mock.callCount(), 0);
 });
@@ -138,13 +139,13 @@ test('editing ID persists it and synchronizes linked and unlinked legacy zone al
     { employeeId: `${prefix}001` },
     { staffId: 'staff-other', employeeId: `${prefix}001` },
   ];
-  const saved = await staffService.updateStaff('staff-1', { empId: `${prefix}077` });
-  assert.equal(saved.empId, `${prefix}077`);
-  assert.ok(state.allocations.slice(0, 3).every(row => row.staffId === 'staff-1' && row.employeeId === `${prefix}077`));
+  const saved = await staffService.updateStaff('staff-1', { empId: `${compactPrefix}077` });
+  assert.equal(saved.empId, `${compactPrefix}077`);
+  assert.ok(state.allocations.slice(0, 3).every(row => row.staffId === 'staff-1' && row.employeeId === `${compactPrefix}077`));
   assert.equal(state.allocations[3].employeeId, `${prefix}001`);
   const event = auditLogService.recordAuditEvent.mock.calls[0].arguments[0];
   assert.equal(event.priorPayload.empId, `${prefix}001`);
-  assert.equal(event.newPayload.empId, `${prefix}077`);
+  assert.equal(event.newPayload.empId, `${compactPrefix}077`);
 });
 
 test('unchanged IDs and edits omitting the ID preserve it; invalid and duplicate edits fail', async () => {
@@ -153,13 +154,18 @@ test('unchanged IDs and edits omitting the ID preserve it; invalid and duplicate
   assert.equal(state.staff[0].empId, `${prefix}001`);
   state.staff.push({ id: 'other', empId: `${prefix}002` });
   await assert.rejects(staffService.updateStaff('staff-1', { empId: `${prefix}002` }), /already in use/);
-  await assert.rejects(staffService.updateStaff('staff-1', { empId: 'AKP-' }), /AKP-YYYY-NNN/);
+  await assert.rejects(staffService.updateStaff('staff-1', { empId: 'AKP-' }), /AKP-YYYYNNN/);
   assert.equal(state.staff[0].empId, `${prefix}001`);
+});
+
+test('legacy two-hyphen IDs remain editable after the switch to one hyphen', async () => {
+  const saved = await staffService.updateStaff('staff-1', { empId: `${prefix}099` });
+  assert.equal(saved.empId, `${prefix}099`);
 });
 
 test('allocation failure rolls back the ID change and does not audit success', async () => {
   failAllocation = true;
-  await assert.rejects(staffService.updateStaff('staff-1', { empId: `${prefix}099` }), /Allocation write failed/);
+  await assert.rejects(staffService.updateStaff('staff-1', { empId: `${compactPrefix}099` }), /Allocation write failed/);
   assert.equal(state.staff[0].empId, `${prefix}001`);
   assert.equal(auditLogService.recordAuditEvent.mock.callCount(), 0);
 });
