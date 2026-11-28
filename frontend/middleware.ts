@@ -89,8 +89,17 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url))
   }
 
-  // 4. Authenticated user visiting /login -> redirect directly to /dashboard
+  // 4. Authenticated user visiting /login -> redirect directly to /dashboard.
+  // expired=1 is an explicit sign-in request from the app shell. Honor it and
+  // drop leftover session cookies so they cannot bounce the browser back.
   if (isLoginPage) {
+    if (request.nextUrl.searchParams.get("expired") === "1") {
+      const response = NextResponse.next()
+      for (const name of ["ak_session", "accessToken", "token", "ak_token", "refreshToken"]) {
+        response.cookies.delete(name)
+      }
+      return response
+    }
     if (hasValidSession) {
       return NextResponse.redirect(new URL("/dashboard", request.url))
     }

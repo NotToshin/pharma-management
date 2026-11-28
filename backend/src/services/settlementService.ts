@@ -55,6 +55,7 @@ type OpenBill = {
   paymentStatus: string;
   terms: string | null;
   referenceLabel: string;
+  memo: string | null;
 };
 
 async function wholesalerIdMaps() {
@@ -144,6 +145,10 @@ async function loadPurchaseBills(partyName?: string): Promise<OpenBill[]> {
       paymentStatus: order.paymentStatus || paymentStatusFor(total, paid),
       terms: order.paymentTerms || null,
       referenceLabel: "Purchase Order",
+      memo:
+        order.items
+          .map((item) => `${item.drugName}${item.quantityOrdered ? ` × ${item.quantityOrdered}` : ""}`)
+          .join(", ") || order.notes || null,
     };
   });
 }
@@ -179,6 +184,7 @@ async function loadSalesBills(partyName?: string): Promise<OpenBill[]> {
       paymentStatus: order.paymentStatus || paymentStatusFor(total, paid),
       terms: order.invoiceNumber || null,
       referenceLabel: "Sales Order",
+      memo: order.invoiceNumber || order.itemsSummary || null,
     };
   });
 }

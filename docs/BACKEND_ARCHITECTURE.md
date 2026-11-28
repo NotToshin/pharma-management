@@ -91,7 +91,7 @@ Services in `src/services/` own Prisma, document numbers, transactions, and audi
 
 Territory assignments use `src/services/territoryAssignment.ts` to resolve IDs or legacy master names and persist the relation plus canonical label. The contracts and backfill workflow are documented below under Territory assignments.
 
-`prisma.$transaction` is required when one action writes more than one collection: order create, cancel, and stock; purchase-order receipt; collection clearance; expense disbursement; ledger transfers; settlements. Pass `tx` into nested writes. Throw inside the callback so the whole action rolls back. Keep full-table attribution scans, audit-chain scans, and per-line stock queries outside long interactive transactions; set `maxWait` / `timeout` only after reducing the transaction's query count.
+`prisma.$transaction` is required when one action writes more than one collection: order create, cancel, and stock; purchase-order receipt; collection clearance; expense disbursement and expense edits that revise the posted outflow; ledger transfers; settlements. Pass `tx` into nested writes. Throw inside the callback so the whole action rolls back. Keep full-table attribution scans, audit-chain scans, and per-line stock queries outside long interactive transactions; set `maxWait` / `timeout` only after reducing the transaction's query count.
 
 `src/utils/prisma.ts` reuses one `PrismaClient` outside production. Schema changes: `npx prisma db push` from `backend`, then `npx prisma generate`. MongoDB does not enforce every relation. Services throw `AppError` when a parent row is missing. Models are listed in [SYSTEM_OVERVIEW.md](./SYSTEM_OVERVIEW.md).
 
@@ -216,6 +216,12 @@ Updating an ID persists it and synchronizes `MioZoneAllocation.employeeId` in th
 - Concurrent orders that touch the same batch rely on MongoDB's atomic decrement and transaction write-conflict handling instead of read-then-overwrite values. A conflicting submission rolls back rather than overselling stock.
 
 `npm run test:orders` covers create-time FEFO allocation, split-row deduplication, transaction options, rollback on a failed stock write, post-commit auditing, and territory-scoped attribution.
+
+## Stock valuation and medicine movements
+
+`stockValuation.ts` spreads a purchase order's `discountBDT` across line unit cost. Tax stays out of stock value. Receiving stock stores that net cost. Listing, stats, the dashboard, and stock-adjustment impact use the same net cost when a batch still holds the pre-discount price; a later edited price is left unchanged.
+
+`GET /api/inventory/movements` requires `brandName` and accepts `genericName` and `skuCode`. It returns purchase receipts (received quantity and discounted unit cost), non-cancelled sales lines (boxes and selling price), and stock adjustments, plus on-hand quantity and value.
 
 ## Sales order corrections
 

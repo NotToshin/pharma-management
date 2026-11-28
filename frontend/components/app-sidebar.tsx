@@ -127,6 +127,11 @@ const navSections: NavSection[] = [
   {
     group: "Inventory & Warehouse",
     items: [
+       {
+        title: " Purchase Orders",
+        icon: Package,
+        href: "/procurement/orders"
+      },  
       {
         title: "Stock Inventory",
         icon: BarChart3,
@@ -137,9 +142,11 @@ const navSections: NavSection[] = [
         icon: SlidersHorizontal,
         href: "/inventory/adjustments",
       },
+     
+
     ],
   },
-    {
+  {
     group: "Sales & Deliveries",
     items: [
       {
@@ -172,8 +179,7 @@ const navSections: NavSection[] = [
         subItems: [
           { title: "Delivery Cash Collections", href: "/finance/collections" },
           { title: "Supplier Payments", href: "/finance/supplier-payments" },
-          { title: "Wholesale Purchase Orders", href: "/procurement/orders" },
-          { title: "Payments", href: "/finance/payments" },
+          { title: "Expenses", href: "/finance/expenses" },
         ],
       },
     ],
@@ -437,11 +443,10 @@ export function AppSidebar({ onOpenAccount, onOpenPrivileges, ...props }: AppSid
                             <SidebarMenuButton
                               isActive={isSubActive}
                               tooltip={item.title}
-                              className={`h-9 w-9 justify-center p-0 rounded-md transition-colors ${
-                                isSubActive
+                              className={`h-9 w-9 justify-center p-0 rounded-md transition-colors ${isSubActive
                                   ? "bg-slate-100 font-semibold text-slate-900"
                                   : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                              }`}
+                                }`}
                             >
                               <item.icon className="h-4 w-4 shrink-0 text-slate-600" />
                               <span className="sr-only">{item.title}</span>
@@ -468,11 +473,10 @@ export function AppSidebar({ onOpenAccount, onOpenPrivileges, ...props }: AppSid
                                     <Link
                                       href={subItem.href}
                                       onClick={closeMobileNav}
-                                      className={`flex w-full items-center rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
-                                        isActive
+                                      className={`flex w-full items-center rounded-lg px-2.5 py-1.5 text-xs transition-colors ${isActive
                                           ? "bg-slate-100 font-semibold text-slate-900"
                                           : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                                      }`}
+                                        }`}
                                     >
                                       {subItem.title}
                                     </Link>
@@ -503,11 +507,10 @@ export function AppSidebar({ onOpenAccount, onOpenPrivileges, ...props }: AppSid
                             <SidebarMenuButton
                               tooltip={item.title}
                               isActive={isSubActive}
-                              className={`min-h-[42px] sm:min-h-[36px] w-full justify-between px-3 sm:px-2 text-sm sm:text-xs font-medium transition-colors cursor-pointer rounded-lg ${
-                                isSubActive
+                              className={`min-h-[42px] sm:min-h-[36px] w-full justify-between px-3 sm:px-2 text-sm sm:text-xs font-medium transition-colors cursor-pointer rounded-lg ${isSubActive
                                   ? "bg-slate-100 font-semibold text-slate-900"
                                   : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                              }`}
+                                }`}
                             >
                               <div className="flex items-center gap-2.5 truncate">
                                 <item.icon className="h-4 w-4 shrink-0 text-slate-600" />
@@ -529,11 +532,10 @@ export function AppSidebar({ onOpenAccount, onOpenPrivileges, ...props }: AppSid
                                     <SidebarMenuSubButton
                                       asChild
                                       isActive={isActive}
-                                      className={`min-h-[38px] sm:min-h-[30px] text-[13px] sm:text-xs px-3 sm:px-2.5 py-1.5 transition-colors rounded-md ${
-                                        isActive
+                                      className={`min-h-[38px] sm:min-h-[30px] text-[13px] sm:text-xs px-3 sm:px-2.5 py-1.5 transition-colors rounded-md ${isActive
                                           ? "bg-slate-100 font-semibold text-slate-900"
                                           : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                                      }`}
+                                        }`}
                                     >
                                       <Link
                                         href={subItem.href}
@@ -561,11 +563,10 @@ export function AppSidebar({ onOpenAccount, onOpenPrivileges, ...props }: AppSid
                         asChild
                         isActive={isDirectActive}
                         tooltip={item.title}
-                        className={`min-h-[42px] sm:min-h-[36px] w-full justify-between rounded-lg px-3 sm:px-2 text-sm sm:text-xs font-medium transition-colors ${
-                          isDirectActive
+                        className={`min-h-[42px] sm:min-h-[36px] w-full justify-between rounded-lg px-3 sm:px-2 text-sm sm:text-xs font-medium transition-colors ${isDirectActive
                             ? "bg-slate-100 font-semibold text-slate-900"
                             : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                        }`}
+                          }`}
                       >
                         <Link
                           href={item.href || "#"}

@@ -2,6 +2,7 @@ import prisma from "../utils/prisma";
 import { AppError } from "../errors";
 import { auditLogService } from "./auditLogService";
 import { ensureMasterProduct, mirrorBatchQuantity } from "./productBatchService";
+import { discountedPricesForBatches, discountedUnitCost, roundMoney } from "./stockValuation";
 import {
   CreateInventoryBatchInput,
   UpdateInventoryBatchInput,
@@ -87,11 +88,12 @@ export const inventoryService = {
     const batches = await prisma.inventoryBatch.findMany({
       orderBy: { expiryDate: "asc" },
     });
+    const priceById = await discountedPricesForBatches(batches);
 
     const enriched = batches.map((b) => {
       const meta = calculateFefoMeta(b.expiryDate, b.warehouseBin);
       const units = Number(b.availableUnits) || 0;
-      const price = Number(b.unitPrice) || 0;
+      const price = priceById.get(b.id) ?? (Number(b.unitPrice) || 0);
       return {
         ...b,
         availableUnits: units,
@@ -199,7 +201,8 @@ export const inventoryService = {
 
     const meta = calculateFefoMeta(batch.expiryDate, batch.warehouseBin);
     const units = Number(batch.availableUnits) || 0;
-    const price = Number(batch.unitPrice) || 0;
+    const priceById = await discountedPricesForBatches([batch]);
+    const price = priceById.get(batch.id) ?? (Number(batch.unitPrice) || 0);
 
     return {
       ...batch,
@@ -215,6 +218,7 @@ export const inventoryService = {
 
   async getInventoryStats() {
     const batches = await prisma.inventoryBatch.findMany();
+    const priceById = await discountedPricesForBatches(batches);
 
     let grossValuation = 0;
     let totalStockUnits = 0;
@@ -232,7 +236,7 @@ export const inventoryService = {
     for (const b of batches) {
       const meta = calculateFefoMeta(b.expiryDate, b.warehouseBin);
       const units = Number(b.availableUnits) || 0;
-      const price = Number(b.unitPrice) || 0;
+      const price = priceById.get(b.id) ?? (Number(b.unitPrice) || 0);
       const batchVal = units * price;
 
       grossValuation += batchVal;
@@ -485,13 +489,15 @@ export const inventoryService = {
     }
 
     const priorStock = batch.availableUnits;
+    const priceById = await discountedPricesForBatches([batch]);
+    const unitCost = priceById.get(batch.id) ?? (Number(batch.unitPrice) || 0);
     let newStock = priorStock;
     let adjustmentImpact = 0;
     let adjustmentTypeLabel = "Audit Count Discrepancy";
 
     if (type === "IN") {
       newStock = priorStock + quantity;
-      adjustmentImpact = quantity * batch.unitPrice;
+      adjustmentImpact = quantity * unitCost;
       adjustmentTypeLabel = "Restock Inward Correction";
     } else if (type === "OUT") {
       if (quantity > priorStock) {
@@ -501,7 +507,7 @@ export const inventoryService = {
         );
       }
       newStock = priorStock - quantity;
-      adjustmentImpact = -(quantity * batch.unitPrice);
+      adjustmentImpact = -(quantity * unitCost);
       adjustmentTypeLabel = "Audit Count Discrepancy";
     } else if (type === "DAMAGE") {
       if (quantity > priorStock) {
@@ -511,7 +517,7 @@ export const inventoryService = {
         );
       }
       newStock = priorStock - quantity;
-      adjustmentImpact = -(quantity * batch.unitPrice);
+      adjustmentImpact = -(quantity * unitCost);
       adjustmentTypeLabel = "Write-off (Damaged/Broken)";
     }
 
@@ -544,7 +550,7 @@ export const inventoryService = {
         warehouseLocation: batch.warehouseBin,
         type: adjustmentTypeLabel,
         quantity: type === "IN" ? quantity : -quantity,
-        unitCostBDT: batch.unitPrice,
+        unitCostBDT: unitCost,
         totalImpactBDT: adjustmentImpact,
         reasonCode: reason || `Manual stock adjustment (${type}) applied from Active Inventory Ledger.`,
         authorizedBy: authorizedBy || actorContext?.name || "Warehouse Lead",
@@ -578,7 +584,8 @@ export const inventoryService = {
       fefoStatus: meta.fefoStatus,
       isQuarantined: meta.isQuarantined,
       isExpired: meta.isExpired,
-      totalValuation: Math.round(updated.availableUnits * updated.unitPrice * 100) / 100,
+      unitPrice: unitCost,
+      totalValuation: Math.round(updated.availableUnits * unitCost * 100) / 100,
     };
   },
 
@@ -772,5 +779,146 @@ export const inventoryService = {
     });
     await mirrorBatchQuantity(prisma, updated.id, updated.availableUnits);
     return updated;
+  },
+
+  async getMedicineMovements(query: { brandName: string; genericName?: string; skuCode?: string }) {
+    const brand = query.brandName.trim().toLowerCase();
+    const generic = (query.genericName || "").trim().toLowerCase();
+    const sku = (query.skuCode || "").trim().toLowerCase();
+
+    const matchesMedicine = (name?: string | null, code?: string | null) => {
+      const label = (name || "").trim().toLowerCase();
+      const itemCode = (code || "").trim().toLowerCase();
+      if (sku && itemCode && itemCode === sku) return true;
+      if (brand && label === brand) return true;
+      if (generic && label === generic) return true;
+      return false;
+    };
+
+    const [purchaseOrders, salesOrders, adjustments, batches] = await Promise.all([
+      prisma.purchaseOrder.findMany({
+        where: { status: { not: "Cancelled" } },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.order.findMany({
+        where: { status: { not: "Cancelled" } },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.stockAdjustment.findMany({ orderBy: { createdAt: "desc" } }),
+      prisma.inventoryBatch.findMany(),
+    ]);
+
+    type Movement = {
+      id: string;
+      direction: "IN" | "OUT";
+      kind: string;
+      date: string;
+      createdAt: string;
+      reference: string;
+      party: string;
+      quantity: number;
+      unitPrice: number;
+      value: number;
+      detail: string;
+    };
+
+    const movements: Movement[] = [];
+
+    for (const order of purchaseOrders) {
+      for (const item of order.items) {
+        const received = Number(item.quantityReceived) || 0;
+        if (received <= 0 || !matchesMedicine(item.drugName, item.skuCode)) continue;
+        const unitPrice = discountedUnitCost(
+          Number(item.unitCostBDT) || 0,
+          Number(order.subtotalBDT) || 0,
+          Number(order.discountBDT) || 0
+        );
+        movements.push({
+          id: `po-${order.id}-${item.no}`,
+          direction: "IN",
+          kind: "Purchase receipt",
+          date: order.poDate,
+          createdAt: order.createdAt.toISOString(),
+          reference: order.poNumber,
+          party: order.wholesalerName,
+          quantity: received,
+          unitPrice,
+          value: roundMoney(received * unitPrice),
+          detail: order.discountBDT > 0 ? "Purchase discount deducted from unit cost" : "Received against purchase order",
+        });
+      }
+    }
+
+    for (const order of salesOrders) {
+      for (const item of order.itemsDetail || []) {
+        if (!matchesMedicine(item.description)) continue;
+        const quantity = Number(item.quantity) || 0;
+        if (quantity <= 0) continue;
+        const unitPrice = roundMoney(Number(item.unitCost) || 0);
+        movements.push({
+          id: `so-${order.id}-${item.no}`,
+          direction: "OUT",
+          kind: "Sale",
+          date: order.orderDate,
+          createdAt: order.createdAt.toISOString(),
+          reference: order.invoiceNumber || order.orderNumber,
+          party: order.pharmacyName,
+          quantity,
+          unitPrice,
+          value: roundMoney(Number(item.total) || quantity * unitPrice),
+          detail: `${order.orderNumber}${order.challanNumber ? ` · Challan ${order.challanNumber}` : ""}`,
+        });
+      }
+    }
+
+    for (const adjustment of adjustments) {
+      if (!matchesMedicine(adjustment.formulationName, adjustment.skuCode)) continue;
+      const quantity = Number(adjustment.quantity) || 0;
+      if (quantity === 0) continue;
+      const direction: "IN" | "OUT" = quantity > 0 ? "IN" : "OUT";
+      const boxes = Math.abs(quantity);
+      const unitPrice = roundMoney(Number(adjustment.unitCostBDT) || 0);
+      movements.push({
+        id: `adj-${adjustment.id}`,
+        direction,
+        kind: adjustment.type || "Stock adjustment",
+        date: adjustment.date,
+        createdAt: adjustment.createdAt.toISOString(),
+        reference: adjustment.adjustmentRef,
+        party: adjustment.warehouseLocation,
+        quantity: boxes,
+        unitPrice,
+        value: roundMoney(Math.abs(Number(adjustment.totalImpactBDT) || boxes * unitPrice)),
+        detail: adjustment.reasonCode || adjustment.batchNumber,
+      });
+    }
+
+    movements.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+
+    const onHandBatches = batches.filter((batch) => matchesMedicine(batch.brandName, batch.skuCode) || matchesMedicine(batch.genericName));
+    const priceById = await discountedPricesForBatches(onHandBatches);
+    const onHandUnits = onHandBatches.reduce((sum, batch) => sum + (Number(batch.availableUnits) || 0), 0);
+    const onHandValue = roundMoney(
+      onHandBatches.reduce((sum, batch) => {
+        const price = priceById.get(batch.id) ?? (Number(batch.unitPrice) || 0);
+        return sum + (Number(batch.availableUnits) || 0) * price;
+      }, 0)
+    );
+
+    const sum = (direction: "IN" | "OUT", field: "quantity" | "value") =>
+      roundMoney(movements.filter((row) => row.direction === direction).reduce((total, row) => total + row[field], 0));
+
+    return {
+      medicine: query.brandName.trim(),
+      summary: {
+        inQuantity: sum("IN", "quantity"),
+        inValue: sum("IN", "value"),
+        outQuantity: sum("OUT", "quantity"),
+        outValue: sum("OUT", "value"),
+        onHandUnits,
+        onHandValue,
+      },
+      movements,
+    };
   },
 };

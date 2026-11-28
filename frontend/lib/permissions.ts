@@ -30,6 +30,7 @@ export const ROUTE_FEATURES: { prefix: string; feature: string }[] = [
   { prefix: "/finance/supplier-payments", feature: "Supplier Payments" },
   { prefix: "/finance/collections", feature: "Delivery Cash Collections" },
   { prefix: "/finance/bank-ledger", feature: "Bank Accounts Ledger" },
+  { prefix: "/finance/expenses", feature: "Payments" },
   { prefix: "/finance/payments", feature: "Payments" },
   { prefix: "/finance/overview", feature: "Treasury Overview" },
   { prefix: "/hr/staff-directory", feature: "Staff Directory & Roles" },

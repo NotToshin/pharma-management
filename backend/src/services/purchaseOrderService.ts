@@ -10,6 +10,7 @@ import {
 } from "../validations/purchaseOrderValidation";
 import { auditLogService } from "./auditLogService";
 import { receiveIndependentBatch } from "./productBatchService";
+import { discountedUnitCost } from "./stockValuation";
 
 function formatCurrentDate(d: Date = new Date()): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -474,7 +475,11 @@ export const purchaseOrderService = {
           mfgDate: item.mfgDate || formatCurrentDate(),
           expiryDate: item.expiryDate || formatCurrentDate(new Date(Date.now() + 365 * 24 * 60 * 60 * 1000 * 2)),
           quantity: Number(item.quantityToReceive),
-          purchasePrice: Number(item.unitPrice) || Number(poLine?.unitCostBDT) || 0,
+          purchasePrice: discountedUnitCost(
+            Number(item.unitPrice) || Number(poLine?.unitCostBDT) || 0,
+            Number(existing.subtotalBDT) || 0,
+            Number(existing.discountBDT) || 0
+          ),
           warehouseBin: item.warehouseBin || "Dock Bay 01",
           storageCondition: item.storageCondition || poLine?.storageRequirement || "Controlled Ambient (<25°C)",
           purchaseOrderId: existing.id,

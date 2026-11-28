@@ -246,6 +246,7 @@ function DeliveryCashCollectionsContent() {
   const [isCreateOpen, setIsCreateOpen] = React.useState(false)
   const [editingId, setEditingId] = React.useState<string | null>(null)
   const [isSubmittingForm, setIsSubmittingForm] = React.useState(false)
+  const [invoicePharmacy, setInvoicePharmacy] = React.useState("")
   const [isLoadingOrderContext, setIsLoadingOrderContext] = React.useState(false)
   const [orderContextError, setOrderContextError] = React.useState("")
   const [loadedOrderContextId, setLoadedOrderContextId] = React.useState("")
@@ -429,6 +430,7 @@ function DeliveryCashCollectionsContent() {
         .then((json) => {
           const nextNum = json?.data?.nextReceiptNo || `AKP-COL-2026-${String(collections.length + 1).padStart(4, "0")}`
           setEditingId(null)
+          setInvoicePharmacy(matched.pharmacyName)
           setFormData({
             receiptNo: nextNum,
             invoiceNo: matched.invoiceNumber || matched.orderNumber,
@@ -457,6 +459,7 @@ function DeliveryCashCollectionsContent() {
         })
         .catch(() => {
           setEditingId(null)
+          setInvoicePharmacy(matched.pharmacyName)
           setFormData((prev) => ({
             ...prev,
             orderId: matched.id,
@@ -572,6 +575,7 @@ function DeliveryCashCollectionsContent() {
 
     const defaultAcc = accounts.find((a) => a.category === "CASH") || accounts[0]
 
+    setInvoicePharmacy("")
     setFormData({
       receiptNo: nextNum,
       invoiceNo: "",
@@ -631,6 +635,28 @@ function DeliveryCashCollectionsContent() {
       }))
     }
   }
+
+  const openDeliveredOrders = React.useMemo(
+    () =>
+      deliveredOrders.filter((ord) => {
+        const total = Number(ord.orderValue) || 0
+        const paid = Number(ord.paidAmount) || 0
+        return Math.max(0, total - paid) > 0.01 && ord.paymentStatus !== "PAID"
+      }),
+    [deliveredOrders]
+  )
+
+  const invoicePharmacies = React.useMemo(() => {
+    const names = new Set(
+      openDeliveredOrders.map((ord) => ord.pharmacyName).filter((name) => name && name.trim())
+    )
+    if (invoicePharmacy.trim()) names.add(invoicePharmacy.trim())
+    return [...names].sort((a, b) => a.localeCompare(b))
+  }, [openDeliveredOrders, invoicePharmacy])
+
+  const pharmacyInvoices = openDeliveredOrders.filter(
+    (ord) => ord.pharmacyName.trim().toLowerCase() === invoicePharmacy.trim().toLowerCase()
+  )
 
   const handleOpenEdit = (c: DeliveryCollection) => {
     setEditingId(c.id)
@@ -1674,47 +1700,76 @@ function DeliveryCashCollectionsContent() {
                     Quick-Link Delivered Order / Invoice (Optional)
                   </Label>
                 </div>
-                <Select
-                  value={formData.orderId || undefined}
-                  onValueChange={handleSelectOrder}
-                >
-                  <SelectTrigger className="h-8 bg-white text-xs cursor-pointer">
-                    <SelectValue placeholder="Select delivered order with pending dues..." />
-                  </SelectTrigger>
-                  <SelectContent className="text-xs max-h-64">
-                    <SelectItem value="__none__" className="text-slate-500 cursor-pointer text-xs italic">
-                      -- None (Enter manual collection details) --
-                    </SelectItem>
-                    {deliveredOrders
-                      .filter((ord) => {
-                        if (ord.id === formData.orderId) return true
-                        const total = Number(ord.orderValue) || 0
-                        const paid = Number(ord.paidAmount) || 0
-                        const due = Math.max(0, total - paid)
-                        return due > 0.01 && ord.paymentStatus !== "PAID"
-                      })
-                      .map((ord) => {
-                        const total = Number(ord.orderValue) || 0
-                        const paid = Number(ord.paidAmount) || 0
-                        const due = Math.max(0, total - paid)
-                        return (
-                          <SelectItem key={ord.id} value={ord.id} className="cursor-pointer py-1.5">
-                            <span className="font-semibold text-slate-800">{ord.pharmacyName}</span>
-                            <span className="text-slate-400"> • </span>
-                            <span className="text-slate-600">Inv #{ord.invoiceNumber || ord.orderNumber}</span>
-                            <span className="ml-1 text-emerald-600 font-semibold font-mono text-[11px]">
-                              (Due: ৳{due.toLocaleString("en-IN")})
-                            </span>
-                            {paid > 0 && (
-                              <span className="text-slate-400 text-[10px] font-mono">
-                                {" "}[Total: ৳{total.toLocaleString("en-IN")}]
-                              </span>
-                            )}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-medium text-slate-600">Pharmacy</Label>
+                    <Select
+                      value={invoicePharmacy || undefined}
+                      onValueChange={(name) => {
+                        setInvoicePharmacy(name)
+                        setFormData((prev) => {
+                          const current = deliveredOrders.find((ord) => ord.id === prev.orderId)
+                          if (current && current.pharmacyName.trim().toLowerCase() === name.trim().toLowerCase()) {
+                            return { ...prev, chemistName: name }
+                          }
+                          return {
+                            ...prev,
+                            chemistName: name,
+                            orderId: "",
+                            clientCode: "",
+                            invoiceNo: "",
+                          }
+                        })
+                      }}
+                    >
+                      <SelectTrigger className="h-8 bg-white text-xs cursor-pointer">
+                        <SelectValue placeholder="Select pharmacy..." />
+                      </SelectTrigger>
+                      <SelectContent className="text-xs max-h-64">
+                        {invoicePharmacies.map((name) => (
+                          <SelectItem key={name} value={name} className="cursor-pointer">
+                            {name}
                           </SelectItem>
-                        )
-                      })}
-                  </SelectContent>
-                </Select>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px] font-medium text-slate-600">Invoice</Label>
+                    <Select
+                      value={formData.orderId || undefined}
+                      onValueChange={handleSelectOrder}
+                      disabled={!invoicePharmacy}
+                    >
+                      <SelectTrigger className="h-8 bg-white text-xs cursor-pointer">
+                        <SelectValue placeholder={invoicePharmacy ? "Select this pharmacy's invoice..." : "Select a pharmacy first"} />
+                      </SelectTrigger>
+                      <SelectContent className="text-xs max-h-64">
+                        <SelectItem value="__none__" className="text-slate-500 cursor-pointer text-xs italic">
+                          -- None (Enter manual collection details) --
+                        </SelectItem>
+                        {pharmacyInvoices.map((ord) => {
+                          const total = Number(ord.orderValue) || 0
+                          const paid = Number(ord.paidAmount) || 0
+                          const due = Math.max(0, total - paid)
+                          return (
+                            <SelectItem key={ord.id} value={ord.id} className="cursor-pointer py-1.5">
+                              <span className="text-slate-600">Inv #{ord.invoiceNumber || ord.orderNumber}</span>
+                              <span className="ml-1 text-emerald-600 font-semibold font-mono text-[11px]">
+                                (Due: ৳{due.toLocaleString("en-IN")})
+                              </span>
+                              {paid > 0 && (
+                                <span className="text-slate-400 text-[10px] font-mono">
+                                  {" "}[Total: ৳{total.toLocaleString("en-IN")}]
+                                </span>
+                              )}
+                            </SelectItem>
+                          )
+                        })}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
 
                 {/* Selected Order Summary Banner */}
                 {formData.orderId && (() => {

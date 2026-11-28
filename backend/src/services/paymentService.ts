@@ -387,7 +387,7 @@ export const paymentService = {
   },
 
   /**
-   * Updates an existing voucher
+   * Updates an existing voucher and revises the bank or cash ledger when the posted amount, account, or status changes.
    */
   async updateVoucher(id: string, data: UpdateVoucherInput, actorName?: string) {
     const existing = await prisma.expenseVoucher.findUnique({ where: { id } });
@@ -440,9 +440,137 @@ export const paymentService = {
       updateData.amount = Number(data.amount);
     }
 
-    const updated = await prisma.expenseVoucher.update({
-      where: { id },
-      data: updateData,
+    const nextStatus = (updateData.status as string | undefined) || existing.status;
+    const nextAmount = Number(updateData.amount !== undefined ? updateData.amount : existing.amount);
+    const nextVoucherNo = (updateData.voucherNo as string | undefined) || existing.voucherNo;
+    const nextPayee = (updateData.payeeName as string | undefined) || existing.payeeName;
+    const nextCategory = (updateData.category as string | undefined) || existing.category;
+    const nextPo =
+      updateData.poNumber !== undefined ? (updateData.poNumber as string | null) : existing.poNumber;
+    const nextDate = (updateData.paymentDate as string | undefined) || existing.paymentDate;
+    const nextMethod =
+      (updateData.paymentMethod as string | undefined) ||
+      existing.paymentMethod ||
+      "Bank Transfer";
+    const nextSourceDetail =
+      (updateData.sourceDetail as string | undefined) || existing.sourceDetail;
+
+    if (!Number.isFinite(nextAmount) || nextAmount <= 0) {
+      throw new AppError("A valid expense amount is required", 400);
+    }
+
+    const updated = await prisma.$transaction(async (txClient) => {
+      let targetAccountId =
+        data.financialAccountId !== undefined
+          ? data.financialAccountId || null
+          : existing.financialAccountId;
+
+      if (!targetAccountId && nextSourceDetail) {
+        const foundAcc = await txClient.financialAccount.findFirst({
+          where: {
+            OR: [
+              { accountTitle: { contains: nextSourceDetail.trim(), mode: "insensitive" } },
+              { institution: { contains: nextSourceDetail.trim(), mode: "insensitive" } },
+            ],
+          },
+        });
+        if (foundAcc) targetAccountId = foundAcc.id;
+      }
+
+      const ledgerMarkers = [`Voucher #${existing.voucherNo} `, `Expense #${existing.voucherNo} `];
+      const linkedJournals = await txClient.journalTransaction.findMany({
+        where: {
+          flowType: "OUTFLOW",
+          OR: ledgerMarkers.map((marker) => ({
+            particulars: { contains: marker },
+          })),
+        },
+      });
+
+      const wasPosted = existing.status === "Disbursed";
+      const willPost = nextStatus === "Disbursed";
+
+      if (wasPosted) {
+        const priorAccountId =
+          existing.financialAccountId || linkedJournals[0]?.sourceAccountId || null;
+        if (priorAccountId) {
+          await txClient.financialAccount.update({
+            where: { id: priorAccountId },
+            data: { balance: { increment: existing.amount } },
+          });
+        }
+      }
+
+      if (willPost) {
+        if (!targetAccountId) {
+          throw new AppError("Select the account this expense is paid from", 400);
+        }
+
+        const account = await txClient.financialAccount.findUnique({
+          where: { id: targetAccountId },
+        });
+        if (!account) {
+          throw new AppError("The selected account no longer exists", 400);
+        }
+
+        await txClient.financialAccount.update({
+          where: { id: targetAccountId },
+          data: { balance: { decrement: nextAmount } },
+        });
+
+        const particulars = nextPo
+          ? `Expense #${nextVoucherNo} [PO: ${nextPo}] - ${nextPayee} (${nextCategory})`
+          : `Expense #${nextVoucherNo} - ${nextPayee} (${nextCategory})`;
+
+        const journalPatch = {
+          entryDate: nextDate,
+          particulars,
+          fundingEntity: nextPayee,
+          method: nextMethod,
+          amount: nextAmount,
+          sourceAccountId: targetAccountId,
+          reconciliationStatus: "Reconciled",
+        };
+
+        if (linkedJournals[0]) {
+          await txClient.journalTransaction.update({
+            where: { id: linkedJournals[0].id },
+            data: journalPatch,
+          });
+          const extraIds = linkedJournals.slice(1).map((row) => row.id);
+          if (extraIds.length > 0) {
+            await txClient.journalTransaction.deleteMany({
+              where: { id: { in: extraIds } },
+            });
+          }
+        } else {
+          const jrnCount = await txClient.journalTransaction.count();
+          await txClient.journalTransaction.create({
+            data: {
+              ...journalPatch,
+              refCode: `JRN-EXP-${String(jrnCount + 1).padStart(4, "0")}`,
+              flowType: "OUTFLOW",
+            },
+          });
+        }
+
+        updateData.financialAccountId = targetAccountId;
+        if (!wasPosted) {
+          updateData.disbursedBy = actorName || "Treasury Manager";
+          updateData.disbursedAt = new Date();
+        }
+      } else if (linkedJournals.length > 0) {
+        await txClient.journalTransaction.deleteMany({
+          where: { id: { in: linkedJournals.map((row) => row.id) } },
+        });
+        updateData.disbursedBy = null;
+        updateData.disbursedAt = null;
+      }
+
+      return txClient.expenseVoucher.update({
+        where: { id },
+        data: updateData,
+      });
     });
 
     await auditLogService.recordAuditEvent({

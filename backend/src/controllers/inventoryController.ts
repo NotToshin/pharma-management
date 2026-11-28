@@ -41,6 +41,16 @@ export const getAllBatches = catchAsync(async (req: Request, res: Response) => {
   );
 });
 
+export const getMedicineMovements = catchAsync(async (req: Request, res: Response) => {
+  const { brandName, genericName, skuCode } = req.query as {
+    brandName: string;
+    genericName?: string;
+    skuCode?: string;
+  };
+  const movements = await inventoryService.getMedicineMovements({ brandName, genericName, skuCode });
+  sendResponse(res, 200, "Medicine in and out details retrieved successfully", movements);
+});
+
 export const getInventoryStats = catchAsync(async (req: Request, res: Response) => {
   const stats = await inventoryService.getInventoryStats();
   sendResponse(res, 200, "Inventory summary metrics computed successfully", stats);

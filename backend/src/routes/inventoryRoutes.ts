@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   getAllBatches,
+  getMedicineMovements,
   getInventoryStats,
   getBatchById,
   createBatch,
@@ -17,11 +18,13 @@ import {
   quarantineBatchSchema,
   batchIdParamSchema,
   getInventoryBatchesQuerySchema,
+  medicineMovementsQuerySchema,
 } from "../validations/inventoryValidation";
 
 const router = Router();
 
 router.get("/", validateQuery(getInventoryBatchesQuerySchema), getAllBatches);
+router.get("/movements", validateQuery(medicineMovementsQuerySchema), getMedicineMovements);
 router.get("/stats", getInventoryStats);
 router.get("/:id", validateParams(batchIdParamSchema), getBatchById);
 

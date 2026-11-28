@@ -1,4 +1,5 @@
 import prisma from "../utils/prisma";
+import { discountedPricesForBatches } from "./stockValuation";
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -67,10 +68,12 @@ export const dashboardService = {
     let totalStockValuation = 0;
     let expiryExposureValue = 0;
     let criticalBatchCount = 0;
+    const stockPrices = await discountedPricesForBatches(batches as any[]);
 
     const analyzedBatches = (batches as any[]).map((b) => {
       const days = calculateDaysToExpiry(b.expiryDate);
-      const valuation = Number(b.availableUnits || 0) * Number(b.unitPrice || 0);
+      const unitPrice = stockPrices.get(b.id) ?? Number(b.unitPrice || 0);
+      const valuation = Number(b.availableUnits || 0) * unitPrice;
       totalStockValuation += valuation;
 
       if (days <= 90) {
@@ -92,7 +95,8 @@ export const dashboardService = {
     const categoryTotals: Record<string, number> = {};
     (batches as any[]).forEach((b) => {
       const cat = b.category || "General Formulations";
-      const val = Number(b.availableUnits || 0) * Number(b.unitPrice || 0);
+      const unitPrice = stockPrices.get(b.id) ?? Number(b.unitPrice || 0);
+      const val = Number(b.availableUnits || 0) * unitPrice;
       categoryTotals[cat] = (categoryTotals[cat] || 0) + val;
     });
 

@@ -69,6 +69,7 @@ interface OpenBill {
   paymentStatus: string
   terms?: string | null
   referenceLabel: string
+  memo?: string | null
 }
 
 interface PartyOption {
@@ -202,6 +203,8 @@ export function PartySettlementPage({
   const [notes, setNotes] = React.useState("")
   const [lines, setLines] = React.useState<AllocationLine[]>([])
   const [autoAllocate, setAutoAllocate] = React.useState(true)
+  const [memoQuery, setMemoQuery] = React.useState("")
+  const [selectedMemoIds, setSelectedMemoIds] = React.useState<string[]>([])
   const preferredBillId = React.useRef<string | null>(null)
 
   const partyBills = React.useMemo(
@@ -288,10 +291,11 @@ export function PartySettlementPage({
     [direction]
   )
 
-  const fillLines = React.useCallback((nextParty: string, nextAmount: number, source: OpenBill[]) => {
+  const fillLines = React.useCallback((nextParty: string, nextAmount: number, source: OpenBill[], selectedIds: string[]) => {
     const open = source.filter(
       (bill) => bill.partyName.trim().toLowerCase() === nextParty.trim().toLowerCase() && bill.balance > 0
     )
+    const selected = new Set(selectedIds)
     const preferred = preferredBillId.current
     const ordered = [...open].sort((a, b) => {
       if (a.id === preferred) return -1
@@ -301,6 +305,15 @@ export function PartySettlementPage({
     let left = nextAmount
     setLines(
       ordered.map((bill) => {
+        if (!selected.has(bill.id)) {
+          return {
+            id: bill.id,
+            number: bill.number,
+            date: bill.date,
+            balance: bill.balance,
+            amount: "",
+          }
+        }
         const take = Math.min(bill.balance, Math.max(0, left))
         left = round2(left - take)
         return {
@@ -326,12 +339,15 @@ export function PartySettlementPage({
       setTransactionRef("")
       setNotes(bill ? `Settlement against ${bill.number}` : "")
       setAutoAllocate(true)
+      setMemoQuery("")
+      const selected = bill ? [bill.id] : []
+      setSelectedMemoIds(selected)
       setDialogOpen(true)
       if (name) {
         try {
           const open = await loadDialogBills(name)
           setDialogBills(open)
-          fillLines(name, due, open)
+          fillLines(name, due, open, selected)
         } catch (error) {
           toast.error(error instanceof Error ? error.message : "Failed to load supplier orders")
           setDialogBills([])
@@ -377,6 +393,8 @@ export function PartySettlementPage({
     preferredBillId.current = null
     setPartyName(name)
     setAutoAllocate(true)
+    setMemoQuery("")
+    setSelectedMemoIds([])
     if (!name) {
       setDialogBills([])
       setLines([])
@@ -386,9 +404,8 @@ export function PartySettlementPage({
     try {
       const open = await loadDialogBills(name)
       setDialogBills(open)
-      const due = open.reduce((sum, bill) => sum + bill.balance, 0)
-      setAmount(due > 0 ? String(round2(due)) : "")
-      fillLines(name, due, open)
+      setAmount("")
+      fillLines(name, 0, open, [])
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to load supplier orders")
     }
@@ -396,8 +413,32 @@ export function PartySettlementPage({
 
   const onAmountChange = (value: string) => {
     setAmount(value)
-    if (autoAllocate) fillLines(partyName, Number(value) || 0, dialogBills)
+    if (autoAllocate) fillLines(partyName, Number(value) || 0, dialogBills, selectedMemoIds)
   }
+
+  const toggleMemo = (billId: string) => {
+    const next = selectedMemoIds.includes(billId)
+      ? selectedMemoIds.filter((id) => id !== billId)
+      : [...selectedMemoIds, billId]
+    setSelectedMemoIds(next)
+    setAutoAllocate(true)
+    const due = round2(
+      partyBills.filter((bill) => next.includes(bill.id)).reduce((sum, bill) => sum + bill.balance, 0)
+    )
+    setAmount(due > 0 ? String(due) : "")
+    fillLines(partyName, due, dialogBills, next)
+  }
+
+  const visibleMemos = partyBills.filter((bill) => {
+    const query = memoQuery.trim().toLowerCase()
+    if (!query) return true
+    return (
+      bill.number.toLowerCase().includes(query) ||
+      (bill.memo || "").toLowerCase().includes(query) ||
+      bill.date.toLowerCase().includes(query) ||
+      bill.documentStatus.toLowerCase().includes(query)
+    )
+  })
 
   const allocatedNow = round2(
     lines.reduce((sum, line) => sum + (Number(line.amount) > 0 ? Number(line.amount) : 0), 0)
@@ -511,7 +552,7 @@ export function PartySettlementPage({
           <h1 className="text-xl font-bold tracking-tight text-slate-900">{title}</h1>
           <p className="mt-0.5 text-xs text-slate-500">
             {outgoing
-              ? "Pay suppliers against purchase orders. Partial payments, oldest-bill allocation, and supplier advances post to cash or bank."
+              ? "Pay suppliers against purchase orders. Choose the supplier, then filter and select the memo being paid. Anything left over stays as an advance."
               : "Collect buyer receipts against sales orders. Partial receipts, oldest-invoice allocation, and customer advances post to cash or bank."}
           </p>
         </div>
@@ -852,7 +893,7 @@ export function PartySettlementPage({
           <DialogHeader>
             <DialogTitle className="text-base">Pay supplier</DialogTitle>
             <DialogDescription className="text-xs">
-              Money is applied to the oldest open purchase orders first. Anything left over stays as an advance for the next bill.
+              Choose the supplier, then filter and select the memo being paid. Anything left over stays as an advance for the next bill.
             </DialogDescription>
           </DialogHeader>
 
@@ -926,8 +967,8 @@ export function PartySettlementPage({
           </div>
 
           <div className="rounded-xl border border-slate-100">
-            <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
-              <span className="text-xs font-semibold text-slate-700">Allocation</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
+              <span className="text-xs font-semibold text-slate-700">Select memo to pay</span>
               <span className="text-[11px] text-slate-400">
                 Applied {money(allocatedNow)}
                 {leftover > 0.009 ? ` · Advance ${money(leftover)}` : ""}
@@ -936,29 +977,62 @@ export function PartySettlementPage({
             {partyBills.length === 0 ? (
               <p className="px-3 py-4 text-xs text-slate-400">
                 {partyName
-                  ? "This party has no open order balance. The amount will be stored as an advance."
-                  : `Select a ${partyLabel.toLowerCase()} to see open orders.`}
+                  ? "This supplier has no open memo balance. The amount will be stored as an advance."
+                  : `Select a ${partyLabel.toLowerCase()} to see open memos.`}
               </p>
             ) : (
-              <div className="divide-y divide-slate-50">
-                {lines.map((line) => (
-                  <div key={line.id} className="grid grid-cols-[1fr_140px] items-center gap-3 px-3 py-2">
-                    <div>
-                      <p className="font-mono text-xs font-bold text-[#0090FF]">{line.number}</p>
-                      <p className="text-[10px] text-slate-400">{line.date} · open {money(line.balance)}</p>
-                    </div>
-                    <Input
-                      value={line.amount}
-                      inputMode="decimal"
-                      className="h-8 text-right text-xs"
-                      onChange={(event) => {
-                        setAutoAllocate(false)
-                        const value = event.target.value
-                        setLines((current) => current.map((item) => (item.id === line.id ? { ...item, amount: value } : item)))
-                      }}
-                    />
-                  </div>
-                ))}
+              <div className="space-y-2 p-3">
+                <Input
+                  value={memoQuery}
+                  onChange={(event) => setMemoQuery(event.target.value)}
+                  placeholder="Filter by memo number, medicine, or date..."
+                  className="h-8 text-xs"
+                />
+                <div className="max-h-56 divide-y divide-slate-50 overflow-y-auto rounded-lg border border-slate-100">
+                  {visibleMemos.length === 0 ? (
+                    <p className="px-3 py-4 text-xs text-slate-400">No memo matches this filter.</p>
+                  ) : (
+                    visibleMemos.map((bill) => {
+                      const line = lines.find((item) => item.id === bill.id)
+                      const checked = selectedMemoIds.includes(bill.id)
+                      return (
+                        <div key={bill.id} className="grid grid-cols-[auto_1fr_140px] items-center gap-3 px-3 py-2">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleMemo(bill.id)}
+                            aria-label={`Pay memo ${bill.number}`}
+                            className="h-3.5 w-3.5 accent-[#0090FF]"
+                          />
+                          <div className="min-w-0">
+                            <p className="font-mono text-xs font-bold text-[#0090FF]">{bill.number}</p>
+                            <p className="text-[10px] text-slate-400">
+                              {bill.date} · {bill.documentStatus} · open {money(bill.balance)}
+                            </p>
+                            {bill.memo ? (
+                              <p className="truncate text-[10px] text-slate-500" title={bill.memo}>
+                                {bill.memo}
+                              </p>
+                            ) : null}
+                          </div>
+                          <Input
+                            value={line?.amount || ""}
+                            inputMode="decimal"
+                            disabled={!checked}
+                            className="h-8 text-right text-xs"
+                            onChange={(event) => {
+                              setAutoAllocate(false)
+                              const value = event.target.value
+                              setLines((current) =>
+                                current.map((item) => (item.id === bill.id ? { ...item, amount: value } : item))
+                              )
+                            }}
+                          />
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
               </div>
             )}
           </div>

@@ -285,6 +285,30 @@ export default function ActiveInventoryLedgerPage() {
 
   // Batch Passport / Barcode Modal
   const [passportBatch, setPassportBatch] = React.useState<InventoryBatch | null>(null)
+  const [movementBatch, setMovementBatch] = React.useState<InventoryBatch | null>(null)
+  const [movementLoading, setMovementLoading] = React.useState(false)
+  const [movementRows, setMovementRows] = React.useState<
+    Array<{
+      id: string
+      direction: "IN" | "OUT"
+      kind: string
+      date: string
+      reference: string
+      party: string
+      quantity: number
+      unitPrice: number
+      value: number
+      detail: string
+    }>
+  >([])
+  const [movementSummary, setMovementSummary] = React.useState({
+    inQuantity: 0,
+    inValue: 0,
+    outQuantity: 0,
+    outValue: 0,
+    onHandUnits: 0,
+    onHandValue: 0,
+  })
 
   // Global Delete Modal State
   const [batchToDelete, setBatchToDelete] = React.useState<InventoryBatch | null>(null)
@@ -338,6 +362,36 @@ export default function ActiveInventoryLedgerPage() {
   React.useEffect(() => {
     fetchInventory()
   }, [fetchInventory])
+
+  const openMedicineMovements = async (batch: InventoryBatch) => {
+    setMovementBatch(batch)
+    setMovementRows([])
+    setMovementLoading(true)
+    try {
+      const params = new URLSearchParams({
+        brandName: batch.brandName,
+        genericName: batch.genericName || "",
+        skuCode: batch.skuCode || "",
+      })
+      const res = await apiFetch(`${API_URL}/inventory/movements?${params.toString()}`)
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(json.message || "Failed to load medicine movements")
+      setMovementRows(Array.isArray(json.data?.movements) ? json.data.movements : [])
+      setMovementSummary(json.data?.summary || {
+        inQuantity: 0,
+        inValue: 0,
+        outQuantity: 0,
+        outValue: 0,
+        onHandUnits: 0,
+        onHandValue: 0,
+      })
+    } catch (err: any) {
+      toast.error(err.message || "Failed to load medicine movements")
+      setMovementBatch(null)
+    } finally {
+      setMovementLoading(false)
+    }
+  }
 
   // ─────────────────────────────────────────────
   // Add / Edit Handlers
@@ -1238,6 +1292,14 @@ export default function ActiveInventoryLedgerPage() {
                               View Batch Passport & Label
                             </DropdownMenuItem>
 
+                            <DropdownMenuItem
+                              onClick={() => openMedicineMovements(batch)}
+                              className="cursor-pointer text-xs text-slate-700"
+                            >
+                              <ArrowUpRight className="mr-2 h-3.5 w-3.5 text-emerald-600" />
+                              In / Out movement details
+                            </DropdownMenuItem>
+
                             <PermissionGate feature="Stock Inventory" action="edit">
 <DropdownMenuItem
                                 onClick={() => handleOpenEdit(batch)}
@@ -1804,6 +1866,98 @@ export default function ActiveInventoryLedgerPage() {
 </PermissionGate>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(movementBatch)} onOpenChange={(open) => !open && setMovementBatch(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl bg-white sm:max-w-[860px]">
+          <DialogHeader>
+            <DialogTitle className="text-base">
+              In / Out details{movementBatch ? ` · ${movementBatch.brandName}` : ""}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Purchase receipts, boxes sold, and stock adjustments for this medicine, with quantity and price.
+            </DialogDescription>
+          </DialogHeader>
+          {movementLoading ? (
+            <GlobalLoadingSpinner message="Loading medicine movements..." className="py-6" />
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">In</p>
+                  <p className="font-mono text-sm font-bold text-emerald-800">
+                    {movementSummary.inQuantity.toLocaleString("en-IN")} boxes
+                  </p>
+                  <p className="font-mono text-[11px] text-emerald-700">
+                    ৳{movementSummary.inValue.toLocaleString("en-IN")}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-amber-100 bg-amber-50 px-3 py-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700">Out</p>
+                  <p className="font-mono text-sm font-bold text-amber-800">
+                    {movementSummary.outQuantity.toLocaleString("en-IN")} boxes
+                  </p>
+                  <p className="font-mono text-[11px] text-amber-700">
+                    ৳{movementSummary.outValue.toLocaleString("en-IN")}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">On hand</p>
+                  <p className="font-mono text-sm font-bold text-slate-900">
+                    {movementSummary.onHandUnits.toLocaleString("en-IN")} boxes
+                  </p>
+                  <p className="font-mono text-[11px] text-slate-600">
+                    ৳{movementSummary.onHandValue.toLocaleString("en-IN")}
+                  </p>
+                </div>
+              </div>
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-slate-50 text-xs">
+                      <TableHead className="text-xs">Date</TableHead>
+                      <TableHead className="text-xs">Direction</TableHead>
+                      <TableHead className="text-xs">Reference</TableHead>
+                      <TableHead className="text-xs">Party</TableHead>
+                      <TableHead className="text-right text-xs">Boxes</TableHead>
+                      <TableHead className="text-right text-xs">Unit price</TableHead>
+                      <TableHead className="text-right text-xs">Value</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {movementRows.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={7} className="py-8 text-center text-xs text-slate-400">
+                          No purchase, sale, or adjustment movements are recorded for this medicine yet.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      movementRows.map((row) => (
+                        <TableRow key={row.id}>
+                          <TableCell className="py-2 text-xs text-slate-600">{row.date}</TableCell>
+                          <TableCell className="py-2 text-xs">
+                            <span className={row.direction === "IN" ? "font-semibold text-emerald-700" : "font-semibold text-amber-700"}>
+                              {row.direction === "IN" ? "In" : "Out"}
+                            </span>
+                            <span className="mt-0.5 block text-[10px] text-slate-400">{row.kind}</span>
+                          </TableCell>
+                          <TableCell className="py-2 font-mono text-xs font-semibold text-slate-800">
+                            {row.reference}
+                            <span className="mt-0.5 block font-sans text-[10px] font-normal text-slate-400">{row.detail}</span>
+                          </TableCell>
+                          <TableCell className="py-2 text-xs text-slate-700">{row.party}</TableCell>
+                          <TableCell className="py-2 text-right font-mono text-xs font-bold">{row.quantity.toLocaleString("en-IN")}</TableCell>
+                          <TableCell className="py-2 text-right font-mono text-xs">৳{row.unitPrice.toLocaleString("en-IN")}</TableCell>
+                          <TableCell className="py-2 text-right font-mono text-xs font-bold">৳{row.value.toLocaleString("en-IN")}</TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 

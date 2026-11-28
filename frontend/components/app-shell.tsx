@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { ThemeProvider } from "@/components/theme-provider"
 import {
   SidebarProvider,
@@ -33,7 +33,15 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Shield, User, LogOut, Camera, ShieldAlert, ArrowLeft } from "lucide-react"
 import { Toaster } from "@/components/ui/toaster"
-import { isAuthenticated, getStoredUser, logout } from "@/lib/auth"
+import {
+  clearAuthSession,
+  getAccessToken,
+  getStoredRefreshToken,
+  getStoredUser,
+  isTokenExpired,
+  logout,
+} from "@/lib/auth"
+import { ensureFreshAccessToken } from "@/lib/api"
 import { featureForPath, userCan } from "@/lib/permissions"
 
 const routeTitleMap: Record<string, string> = {
@@ -52,7 +60,8 @@ const routeTitleMap: Record<string, string> = {
   "/finance/overview": "Treasury Overview",
   "/finance/bank-ledger": "Bank Accounts Ledger",
   "/finance/collections": "Delivery Cash Collections",
-  "/finance/payments": "Payments",
+  "/finance/expenses": "Expenses",
+  "/finance/payments": "Expenses",
   "/finance/supplier-payments": "Supplier Payments",
   "/hr/staff-directory": "Staff Directory & Roles",
   "/hr/salary": "Salary",
@@ -77,7 +86,6 @@ export function AppShell({
   children: React.ReactNode
 }>) {
   const pathname = usePathname()
-  const router = useRouter()
   const [mounted, setMounted] = React.useState(false)
   const [authorized, setAuthorized] = React.useState(false)
 
@@ -101,13 +109,12 @@ export function AppShell({
   const isLoginPage = pathname === "/login"
 
   React.useEffect(() => {
+    let cancelled = false
     setMounted(true)
-    const active = isAuthenticated()
-    const storedUser = getStoredUser()
+    if (isLoginPage) return
 
-    if (!active && !isLoginPage) {
-      router.replace("/login")
-    } else {
+    const finish = (storedUser: ReturnType<typeof getStoredUser>) => {
+      if (cancelled) return
       if (storedUser) {
         setUserData({
           name: storedUser.name || "Toshin",
@@ -123,7 +130,40 @@ export function AppShell({
       }
       setAuthorized(true)
     }
-  }, [pathname, router, isLoginPage])
+
+    const goToLogin = () => {
+      if (cancelled) return
+      clearAuthSession()
+      const from = `${window.location.pathname}${window.location.search}`
+      const params = new URLSearchParams({ expired: "1" })
+      if (from.startsWith("/") && !from.startsWith("/login")) {
+        params.set("from", from)
+      }
+      window.location.replace(`/login?${params.toString()}`)
+    }
+
+    const storedUser = getStoredUser()
+    const token = getAccessToken()
+    if (storedUser && token && !isTokenExpired(token)) {
+      finish(storedUser)
+      return
+    }
+
+    if (!getStoredRefreshToken()) {
+      goToLogin()
+      return
+    }
+
+    void ensureFreshAccessToken(true).then((fresh) => {
+      const restored = getStoredUser()
+      if (fresh && restored) finish(restored)
+      else goToLogin()
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [pathname, isLoginPage])
 
   // Dynamic browser tab title
   React.useEffect(() => {

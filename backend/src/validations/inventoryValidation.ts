@@ -120,6 +120,14 @@ export const queryInventorySchema = z.object({
 
 export const getInventoryBatchesQuerySchema = queryInventorySchema;
 
+export const medicineMovementsQuerySchema = z.object({
+  query: z.object({
+    brandName: z.string().trim().min(1, "Medicine name is required"),
+    genericName: z.string().trim().optional(),
+    skuCode: z.string().trim().optional(),
+  }),
+});
+
 export type CreateInventoryBatchInput = z.infer<typeof createInventoryBatchSchema>["body"];
 export type UpdateInventoryBatchInput = z.infer<typeof updateInventoryBatchSchema>["body"];
 export type AdjustStockInput = z.infer<typeof adjustStockSchema>["body"];

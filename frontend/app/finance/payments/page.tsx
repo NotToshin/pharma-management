@@ -150,7 +150,7 @@ function buildParticularsTableRows(
   return `
                 <tr>
                   <td>
-                    <strong>Disbursement to ${escapeHtml(record.payeeName)}</strong>
+                    <strong>Expense for ${escapeHtml(record.payeeName)}</strong>
                     <div style="color: #475569; margin-top: 4px;">General operating expenditure</div>
                   </td>
                   <td style="text-align: right; font-family: monospace; font-weight: 700; font-size: 13px;">
@@ -412,7 +412,7 @@ export default function GeneralPaymentsPage() {
       }
     } catch (err) {
       console.error("Failed to load payment data:", err)
-      toast.error("Failed to load expense and payment vouchers from database.")
+      toast.error("Failed to load expenses.")
     } finally {
       setIsLoading(false)
       setIsRefreshing(false)
@@ -530,7 +530,7 @@ export default function GeneralPaymentsPage() {
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Voucher_${record.voucherNo}</title>
+          <title>Expense_${record.voucherNo}</title>
           <style>
             @page {
               size: A4 portrait;
@@ -676,11 +676,11 @@ export default function GeneralPaymentsPage() {
             <div class="header">
               <div>
                 <div class="company-name">AK PHARMA MANAGEMENT</div>
-                <div class="sub-title">Corporate Treasury, Supplier Settlements & Operational Disbursements</div>
+                <div class="sub-title">Operating Expenses</div>
                 <div class="sub-title">Plot 14, Sector 7, Uttara Commercial Area, Dhaka • DGDA Lic: DL-PH-2026-88</div>
               </div>
               <div class="voucher-tag">
-                <div class="tag-badge">Official Disbursement Voucher</div>
+                <div class="tag-badge">Official Expense Record</div>
                 <div class="voucher-num">${record.voucherNo}</div>
                 <div class="sub-title" style="font-family: monospace;">Date: ${record.paymentDate}</div>
               </div>
@@ -697,11 +697,11 @@ export default function GeneralPaymentsPage() {
               <div>
                 <div class="meta-label">Funding Account / Source</div>
                 <div class="meta-val">${record.sourceDetail} (${record.fundingSource})</div>
-                <div class="meta-label" style="margin-top: 8px;">Payment Mode & Instrument #</div>
+                <div class="meta-label" style="margin-top: 8px;">Expense Method</div>
                 <div class="meta-val">${record.paymentMethod || "Cash"} ${record.chequeNumber ? `• Cheque/Ref: ${record.chequeNumber}` : ""}</div>
-                <div class="meta-label" style="margin-top: 8px;">Voucher Status</div>
+                <div class="meta-label" style="margin-top: 8px;">Expense Status</div>
                 <div class="meta-val" style="color: ${record.status === "Disbursed" ? "#059669" : "#d97706"}; font-weight: 700;">
-                  ${record.status === "Disbursed" ? "Settled & Disbursed" : record.status}
+                  ${record.status === "Disbursed" ? "Posted" : record.status}
                 </div>
               </div>
             </div>
@@ -743,7 +743,7 @@ export default function GeneralPaymentsPage() {
             <table class="tax-table">
               <tbody>
                 <tr>
-                  <td style="color: #64748b;">Gross Bill Value</td>
+                  <td style="color: #64748b;">Gross Expense</td>
                   <td style="text-align: right; font-family: monospace; font-weight: 600;">৳${gross.toLocaleString("en-IN")}</td>
                 </tr>
                 <tr>
@@ -755,7 +755,7 @@ export default function GeneralPaymentsPage() {
                   <td style="text-align: right; font-family: monospace; color: #dc2626;">- ৳${vds.toLocaleString("en-IN")}</td>
                 </tr>
                 <tr style="font-weight: 700; background: #f8fafc; font-size: 13px;">
-                  <td>Net Disbursed Payable Amount</td>
+                  <td>Net Expense</td>
                   <td style="text-align: right; font-family: monospace; color: #059669; font-size: 15px;">৳${net.toLocaleString("en-IN")}/-</td>
                 </tr>
               </tbody>
@@ -818,10 +818,10 @@ export default function GeneralPaymentsPage() {
     setFormData({
       voucherNo: nextSerial,
       payeeName: "",
-      payeeType: "Wholesaler / Vendor",
+      payeeType: "General / Other",
       wholesalerId: "",
       poNumber: "",
-      category: "Wholesaler Settlement",
+      category: "General Operating Expense",
       fundingSource: defaultAcc?.category === "CASH" ? "Cash Safe" : "Bank Account",
       sourceDetail: defaultAcc?.institution || defaultAcc?.accountTitle || "",
       financialAccountId: defaultAcc?.id || "",
@@ -915,7 +915,7 @@ export default function GeneralPaymentsPage() {
     }
 
     setIsSubmittingForm(true)
-    const toastId = toast.loading(editingId ? "Updating payment voucher..." : "Creating payment voucher...")
+    const toastId = toast.loading(editingId ? "Updating expense..." : "Saving expense...")
 
     try {
       const payload = {
@@ -952,8 +952,8 @@ export default function GeneralPaymentsPage() {
 
       toast.success(
         editingId
-          ? `Voucher ${formData.voucherNo} updated successfully.`
-          : `Payment voucher ${formData.voucherNo} created successfully.`,
+          ? `Expense ${formData.voucherNo} updated.`
+          : `Expense ${formData.voucherNo} recorded.`,
         { id: toastId }
       )
 
@@ -962,7 +962,7 @@ export default function GeneralPaymentsPage() {
       else listQuery.setPage(1)
     } catch (err: any) {
       console.error("Save error:", err)
-      toast.error(err.message || "Failed to save payment voucher.", { id: toastId })
+      toast.error(err.message || "Failed to save the expense.", { id: toastId })
     } finally {
       setIsSubmittingForm(false)
     }
@@ -1001,10 +1001,10 @@ export default function GeneralPaymentsPage() {
 
       toast.success(
         authAction === "disburse"
-          ? `Voucher ${authTarget.voucherNo} disbursed & debited successfully.`
+          ? `Expense ${authTarget.voucherNo} posted.`
           : authAction === "approve"
-          ? `Voucher ${authTarget.voucherNo} approved for payout.`
-          : `Voucher ${authTarget.voucherNo} rejected.`,
+          ? `Expense ${authTarget.voucherNo} approved.`
+          : `Expense ${authTarget.voucherNo} rejected.`,
         { id: toastId }
       )
 
@@ -1038,13 +1038,13 @@ export default function GeneralPaymentsPage() {
         throw new Error(errJson.message || "Failed to delete voucher")
       }
 
-      toast.success(`Expense voucher ${voucherToDelete.voucherNo} deleted and ledger updated.`, { id: toastId })
+      toast.success(`Expense ${voucherToDelete.voucherNo} deleted.`, { id: toastId })
       setIsDeleteModalOpen(false)
       setVoucherToDelete(null)
       loadData(true)
     } catch (error: any) {
       console.error("Error deleting voucher:", error)
-      toast.error(error.message || "Failed to delete expense voucher.", { id: toastId })
+      toast.error(error.message || "Failed to delete the expense.", { id: toastId })
     } finally {
       setIsDeletingVoucher(false)
     }
@@ -1052,7 +1052,7 @@ export default function GeneralPaymentsPage() {
 
   const handleExportExcel = () => {
     const data = vouchers.map((v) => ({
-      "Voucher #": v.voucherNo,
+      "Expense #": v.voucherNo,
       Date: v.paymentDate,
       "Payee / Beneficiary": v.payeeName,
       "Payee Classification": v.payeeType || "Vendor / General",
@@ -1064,10 +1064,10 @@ export default function GeneralPaymentsPage() {
       "TDS Amount (BDT)": v.tdsAmount || 0,
       "VDS Rate (%)": v.vdsRate || 0,
       "VDS Amount (BDT)": v.vdsAmount || 0,
-      "Net Disbursed (BDT)": v.amount,
+      "Net Expense (BDT)": v.amount,
       "Funding Channel": v.fundingSource,
       "Source Detail": v.sourceDetail,
-      "Payment Mode": v.paymentMethod || "Cash",
+      "Expense Method": v.paymentMethod || "Cash",
       "Cheque / Instrument #": v.chequeNumber || "N/A",
       "Approved By": v.approvedBy || "Pending",
       Notes: v.notes || "",
@@ -1075,10 +1075,10 @@ export default function GeneralPaymentsPage() {
 
     const worksheet = XLSX.utils.json_to_sheet(data)
     const workbook = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Expense & Vendor Payments")
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Expenses")
     XLSX.writeFile(
       workbook,
-      `AK_Pharma_Expense_Payments_${new Date().toISOString().slice(0, 10)}.xlsx`
+      `AK_Pharma_Expenses_${new Date().toISOString().slice(0, 10)}.xlsx`
     )
     toast.success("Excel ledger exported successfully.")
   }
@@ -1111,14 +1111,14 @@ export default function GeneralPaymentsPage() {
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 animate-pulse rounded-full bg-[#0090FF]" />
             <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-              FINANCE & TREASURY DISBURSEMENTS
+              FINANCE & TREASURY EXPENSES
             </span>
           </div>
           <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-900">
-            Expense & Vendor Payments
+            Expenses
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
-            Complete disbursement ledger for wholesaler dues, doctor symposiums, staff TA/DA, with automated TDS/VDS and Maker-Checker authorization.
+            Record operating expenses for staff welfare, doctors, facilities, and other payees, including tax and VDS where they apply.
           </p>
         </div>
 
@@ -1149,7 +1149,7 @@ export default function GeneralPaymentsPage() {
               onClick={handleOpenCreate}
               className="h-9 gap-1.5 rounded-lg bg-[#0090FF] px-4 text-xs font-semibold text-white shadow-none hover:bg-[#0080e5]"
             >
-              <Plus className="h-4 w-4" /> Record Payment Voucher
+              <Plus className="h-4 w-4" /> Record Expense
             </Button>
 </PermissionGate>
         </div>
@@ -1161,7 +1161,7 @@ export default function GeneralPaymentsPage() {
 <Card className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-              Total Gross Bill
+              Total Expenses
             </span>
             <Layers className="h-4 w-4 text-slate-400" />
           </div>
@@ -1169,7 +1169,7 @@ export default function GeneralPaymentsPage() {
             ৳{totalGross.toLocaleString("en-IN")}
           </div>
           <p className="mt-1 text-[11px] text-slate-500">
-            {metrics?.totalVouchers ?? totalCount} Total vouchers recorded
+            {metrics?.totalVouchers ?? totalCount} expenses recorded
           </p>
         </Card>
 </PermissionGate>
@@ -1178,7 +1178,7 @@ export default function GeneralPaymentsPage() {
 <Card className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold tracking-wider text-emerald-600 uppercase">
-              Disbursed & Settled
+              Posted Expenses
             </span>
             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           </div>
@@ -1186,7 +1186,7 @@ export default function GeneralPaymentsPage() {
             ৳{totalDisbursed.toLocaleString("en-IN")}
           </div>
           <p className="mt-1 text-[11px] text-slate-500">
-            Debited from Treasury accounts
+            Expenses already posted to the books
           </p>
         </Card>
 </PermissionGate>
@@ -1203,7 +1203,7 @@ export default function GeneralPaymentsPage() {
             ৳{totalPending.toLocaleString("en-IN")}
           </div>
           <p className="mt-1 text-[11px] text-amber-600/90 font-medium">
-            {pendingCount} Vouchers awaiting release
+            {pendingCount} expenses awaiting approval
           </p>
         </Card>
 </PermissionGate>
@@ -1259,7 +1259,7 @@ export default function GeneralPaymentsPage() {
                 : "text-slate-600 hover:bg-slate-100"
             }`}
           >
-            All Vouchers ({metrics?.totalVouchers ?? totalCount})
+            All Expenses ({metrics?.totalVouchers ?? totalCount})
           </button>
 
           <button
@@ -1290,7 +1290,7 @@ export default function GeneralPaymentsPage() {
             }`}
           >
             <CheckCircle2 className="h-3 w-3" />
-            Disbursed & Settled
+            Posted Expenses
           </button>
 
           <button
@@ -1302,7 +1302,7 @@ export default function GeneralPaymentsPage() {
             }`}
           >
             <Building2 className="h-3 w-3 text-blue-500" />
-            Wholesaler / Vendor Settlements
+            Wholesaler Expenses
           </button>
 
           <button
@@ -1334,7 +1334,7 @@ export default function GeneralPaymentsPage() {
         <ServerListToolbar
           search={listQuery.search}
           onSearchChange={listQuery.setSearch}
-          searchPlaceholder="Search voucher #, payee, PO #, cheque #, notes..."
+          searchPlaceholder="Search expense #, payee, reference, or notes..."
           loading={isLoading}
           sort={{
             value: `${listQuery.sortBy}:${listQuery.sortOrder}`,
@@ -1348,7 +1348,7 @@ export default function GeneralPaymentsPage() {
               { value: "createdAt:asc", label: "Issued (oldest first)" },
               { value: "amount:desc", label: "Amount high → low" },
               { value: "amount:asc", label: "Amount low → high" },
-              { value: "voucherNo:asc", label: "Voucher # A–Z" },
+              { value: "voucherNo:asc", label: "Expense # A–Z" },
             ],
           }}
           filters={[
@@ -1389,7 +1389,7 @@ export default function GeneralPaymentsPage() {
               options: [
                 { value: "all", label: "All Statuses" },
                 { value: "Pending Approval,Approved", label: "Pending Review (incl. Approved)" },
-                { value: "Disbursed", label: "Disbursed" },
+                { value: "Disbursed", label: "Posted" },
                 { value: "Approved", label: "Approved" },
                 { value: "Pending Approval", label: "Pending Approval" },
                 { value: "Draft", label: "Draft" },
@@ -1405,7 +1405,7 @@ export default function GeneralPaymentsPage() {
         <div className="flex items-center justify-between border-b border-slate-100 p-4">
           <div className="flex items-center gap-2">
             <h3 className="text-xs font-bold tracking-wide text-slate-900 uppercase">
-              Expense & Vendor Disbursement Register
+              Expense Register
             </h3>
             <Badge variant="secondary" className="text-[10px] font-bold">
               {totalCount} Records {totalPages > 1 ? `• Page ${listQuery.page} of ${totalPages}` : ""}
@@ -1420,11 +1420,11 @@ export default function GeneralPaymentsPage() {
           <Table>
             <TableHeader>
               <TableRow className="border-b border-slate-100 bg-slate-50/50 text-[11px] font-bold text-slate-600">
-                <TableHead className="py-3 pl-4">Voucher & Date</TableHead>
+                <TableHead className="py-3 pl-4">Expense & Date</TableHead>
                 <TableHead className="py-3">Payee & Particulars</TableHead>
                 <TableHead className="py-3">Category & Channel</TableHead>
                 <TableHead className="py-3 text-right">Gross & Withholdings</TableHead>
-                <TableHead className="py-3 text-right">Net Disbursed (৳)</TableHead>
+                <TableHead className="py-3 text-right">Net Expense (৳)</TableHead>
                 <TableHead className="py-3 text-center">Status</TableHead>
                 <TableHead className="py-3 pr-4 text-right">Actions</TableHead>
               </TableRow>
@@ -1434,7 +1434,7 @@ export default function GeneralPaymentsPage() {
                 <TableRow>
                   <TableCell colSpan={7} className="py-2 text-center">
                     <GlobalLoadingSpinner
-                      message="Loading payment records from database..."
+                      message="Loading expenses..."
                       className="py-0"
                     />
                   </TableCell>
@@ -1443,7 +1443,7 @@ export default function GeneralPaymentsPage() {
                 <TableRow>
                   <TableCell colSpan={7} className="py-12 text-center text-xs text-slate-400">
                     <AlertCircle className="mx-auto h-6 w-6 text-slate-300 mb-2" />
-                    No expense vouchers matching the current criteria.
+                    No expenses match the current criteria.
                   </TableCell>
                 </TableRow>
               ) : (
@@ -1546,7 +1546,7 @@ export default function GeneralPaymentsPage() {
                       <TableCell className="py-3.5 text-center align-top">
                         {v.status === "Disbursed" ? (
                           <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-bold">
-                            <CheckCircle2 className="mr-1 h-3 w-3" /> Disbursed
+                            <CheckCircle2 className="mr-1 h-3 w-3" /> Posted
                           </Badge>
                         ) : v.status === "Approved" ? (
                           <Badge className="bg-blue-50 text-blue-700 border-blue-200 text-[10px] font-bold">
@@ -1578,7 +1578,7 @@ export default function GeneralPaymentsPage() {
                                 onClick={() => handleOpenAuthModal(v)}
                                 className="h-7 border-amber-300 bg-amber-50/50 px-2 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
                               >
-                                <ShieldCheck className="mr-1 h-3 w-3 text-amber-600" /> Release
+                                <ShieldCheck className="mr-1 h-3 w-3 text-amber-600" /> Review
                               </Button>
 </PermissionGate>
                           )}
@@ -1655,10 +1655,10 @@ export default function GeneralPaymentsPage() {
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-[#0090FF]">
                 <Receipt className="h-4 w-4" />
               </span>
-              {editingId ? "Edit Payment Voucher" : "Record Expense & Vendor Payment"}
+              {editingId ? "Edit Expense" : "Record Expense"}
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
-              Disburse payments to pharmaceutical vendors, doctors, and staff with automated statutory tax calculations.
+              Record an expense for a payee. Staff Welfare includes a tax percentage and a VDS rate.
             </DialogDescription>
           </DialogHeader>
 
@@ -1667,7 +1667,7 @@ export default function GeneralPaymentsPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label className="text-xs font-medium text-slate-700">
-                  Voucher Serial # *
+                  Expense # *
                 </Label>
                 <Input
                   value={formData.voucherNo}
@@ -1681,7 +1681,7 @@ export default function GeneralPaymentsPage() {
 
               <div className="space-y-1">
                 <Label className="text-xs font-medium text-slate-700">
-                  Disbursement Date *
+                  Expense Date *
                 </Label>
                 <Input
                   value={formData.paymentDate}
@@ -1703,27 +1703,41 @@ export default function GeneralPaymentsPage() {
                 <Select
                   value={formData.payeeType}
                   onValueChange={(val) => {
-                    setFormData((prev) => ({
-                      ...prev,
-                      payeeType: val,
-                      category:
-                        val === "Wholesaler / Vendor"
-                          ? "Wholesaler Settlement"
-                          : val === "Doctor / Clinical"
-                          ? "Doctor Gifts & Promotional"
-                          : val === "Staff TA/DA"
-                          ? "Staff Welfare & Meals"
-                          : prev.category,
-                    }))
+                    setFormData((prev) => {
+                      const presetTds = [0, 2, 3, 5, 10]
+                      const presetVds = [0, 5, 7.5, 15]
+                      const tdsRate = val === "Staff TA/DA" || presetTds.includes(Number(prev.tdsRate)) ? prev.tdsRate : 0
+                      const vdsRate = val === "Staff TA/DA" || presetVds.includes(Number(prev.vdsRate)) ? prev.vdsRate : 0
+                      const grossVal = Math.max(0, Number(prev.grossAmount) || 0)
+                      const net = Number(Math.max(0, grossVal - (grossVal * tdsRate) / 100 - (grossVal * vdsRate) / 100).toFixed(2))
+                      return {
+                        ...prev,
+                        payeeType: val,
+                        wholesalerId: val === "Wholesaler / Vendor" ? prev.wholesalerId : "",
+                        tdsRate,
+                        vdsRate,
+                        amount: net > 0 ? net : grossVal,
+                        category:
+                          val === "Doctor / Clinical"
+                            ? "Doctor Gifts & Promotional"
+                            : val === "Staff TA/DA"
+                            ? "Staff Welfare & Meals"
+                            : prev.category === "Wholesaler Settlement"
+                            ? "General Operating Expense"
+                            : prev.category,
+                      }
+                    })
                   }}
                 >
                   <SelectTrigger className="h-8 bg-white">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="text-xs">
-                    <SelectItem value="Wholesaler / Vendor">Wholesaler / Vendor</SelectItem>
+                    {formData.payeeType === "Wholesaler / Vendor" && (
+                      <SelectItem value="Wholesaler / Vendor">Wholesaler / Vendor</SelectItem>
+                    )}
                     <SelectItem value="Doctor / Clinical">Doctor / Clinical KOL</SelectItem>
-                    <SelectItem value="Staff TA/DA">Staff TA/DA & Welfare</SelectItem>
+                    <SelectItem value="Staff TA/DA">Staff Welfare</SelectItem>
                     <SelectItem value="Facility & Utilities">Facility & Utilities</SelectItem>
                     <SelectItem value="Regulatory & DGDA">Regulatory & DGDA</SelectItem>
                     <SelectItem value="General / Other">General Operations</SelectItem>
@@ -1828,9 +1842,15 @@ export default function GeneralPaymentsPage() {
                   Statutory Tax Withholding (TDS & VDS)
                 </span>
                 <span className="text-[10px] text-slate-500 font-medium">
-                  Auto-calculates Net Disbursement
+                  Calculates the net expense after tax
                 </span>
               </div>
+
+              {formData.payeeType === "Staff TA/DA" && (
+                <p className="text-[11px] font-medium text-emerald-700">
+                  Staff Welfare tax is enabled. Enter the withholding percentage and the VDS rate.
+                </p>
+              )}
 
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 <div className="space-y-1">
@@ -1853,8 +1873,22 @@ export default function GeneralPaymentsPage() {
 
                 <div className="space-y-1">
                   <Label className="text-[11px] font-medium text-slate-600">
-                    TDS Rate (%)
+                    {formData.payeeType === "Staff TA/DA" ? "Tax percentage rate (%)" : "TDS Rate (%)"}
                   </Label>
+                  {formData.payeeType === "Staff TA/DA" ? (
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="any"
+                      value={formData.tdsRate}
+                      onChange={(e) => {
+                        const r = Math.min(100, Math.max(0, Number(e.target.value) || 0))
+                        handleTaxCalculation(formData.grossAmount, r, formData.vdsRate)
+                      }}
+                      className="h-8 bg-white font-mono text-xs"
+                    />
+                  ) : (
                   <Select
                     value={String(formData.tdsRate)}
                     onValueChange={(val) => {
@@ -1873,12 +1907,27 @@ export default function GeneralPaymentsPage() {
                       <SelectItem value="10">10% (Honorarium/Prof)</SelectItem>
                     </SelectContent>
                   </Select>
+                  )}
                 </div>
 
                 <div className="space-y-1">
                   <Label className="text-[11px] font-medium text-slate-600">
                     VDS Rate (%)
                   </Label>
+                  {formData.payeeType === "Staff TA/DA" ? (
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="any"
+                      value={formData.vdsRate}
+                      onChange={(e) => {
+                        const r = Math.min(100, Math.max(0, Number(e.target.value) || 0))
+                        handleTaxCalculation(formData.grossAmount, formData.tdsRate, r)
+                      }}
+                      className="h-8 bg-white font-mono text-xs"
+                    />
+                  ) : (
                   <Select
                     value={String(formData.vdsRate)}
                     onValueChange={(val) => {
@@ -1896,6 +1945,7 @@ export default function GeneralPaymentsPage() {
                       <SelectItem value="15">15% (Standard VAT)</SelectItem>
                     </SelectContent>
                   </Select>
+                  )}
                 </div>
               </div>
 
@@ -1917,7 +1967,7 @@ export default function GeneralPaymentsPage() {
                 </div>
 
                 <div className="text-right">
-                  <span className="block text-[10px] text-slate-400 uppercase font-semibold">Net Payout (BDT)</span>
+                  <span className="block text-[10px] text-slate-400 uppercase font-semibold">Net Expense (BDT)</span>
                   <span className="font-mono text-base font-extrabold text-emerald-700">
                     ৳{formData.amount.toLocaleString("en-IN")}
                   </span>
@@ -1930,7 +1980,7 @@ export default function GeneralPaymentsPage() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label className="text-xs font-medium text-slate-700">
-                    Disbursement Channel *
+                    Paid From *
                   </Label>
                   <Select
                     value={formData.fundingSource}
@@ -1963,7 +2013,7 @@ export default function GeneralPaymentsPage() {
 
                 <div className="space-y-1">
                   <Label className="text-xs font-medium text-slate-700">
-                    Payment Method *
+                    Expense Method *
                   </Label>
                   <Select
                     value={formData.paymentMethod}
@@ -1994,9 +2044,9 @@ export default function GeneralPaymentsPage() {
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <Label className="text-xs font-medium text-slate-700">
-                    Specific Treasury Account *
+                    Account *
                   </Label>
-                  <span className="text-[10px] text-slate-400">Live balance debited upon release</span>
+                  <span className="text-[10px] text-slate-400">Balance updates when the expense is posted</span>
                 </div>
 
                 <Select
@@ -2049,7 +2099,7 @@ export default function GeneralPaymentsPage() {
             {/* Voucher Lifecycle Status (Maker-Checker Release Option) */}
             <div className="space-y-1">
               <Label className="text-xs font-medium text-slate-700">
-                Voucher Authorization Stage *
+                Expense Status *
               </Label>
               <Select
                 value={formData.status}
@@ -2060,7 +2110,7 @@ export default function GeneralPaymentsPage() {
                 </SelectTrigger>
                 <SelectContent className="text-xs">
                   <SelectItem value="Disbursed">
-                    Disbursed & Settled (Immediate Treasury Debit)
+                    Posted (record the expense now)
                   </SelectItem>
                   <SelectItem value="Pending Approval">
                     Pending Clearance (Submit to Maker-Checker Queue)
@@ -2105,9 +2155,9 @@ export default function GeneralPaymentsPage() {
                     Saving...
                   </>
                 ) : editingId ? (
-                  "Save Voucher Changes"
+                  "Save Expense"
                 ) : (
-                  "Post Payment Voucher"
+                  "Save Expense"
                 )}
               </Button>
             </DialogFooter>
@@ -2121,10 +2171,10 @@ export default function GeneralPaymentsPage() {
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-amber-600" />
-              Authorize & Disburse Payment
+              Approve Expense
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
-              Maker-checker sign-off for fund release and statutory journal debit.
+              Review this expense, then post it, approve it, or send it back.
             </DialogDescription>
           </DialogHeader>
 
@@ -2144,7 +2194,7 @@ export default function GeneralPaymentsPage() {
                     </span>
                   </div>
                   <div className="text-right">
-                    <span className="text-[10px] text-slate-400 uppercase font-semibold">Net Payout</span>
+                    <span className="text-[10px] text-slate-400 uppercase font-semibold">Net Expense</span>
                     <div className="font-mono text-base font-black text-emerald-700">
                       ৳{authTarget.amount.toLocaleString("en-IN")}
                     </div>
@@ -2173,7 +2223,7 @@ export default function GeneralPaymentsPage() {
                         : "border-slate-200 bg-white text-slate-600"
                     }`}
                   >
-                    Disburse & Debit
+                    Post Expense
                   </button>
 
                   <button
@@ -2206,7 +2256,7 @@ export default function GeneralPaymentsPage() {
                 <>
                   <div className="space-y-1">
                     <Label className="text-xs font-medium text-slate-700">
-                      Disbursement Instrument / Cheque #
+                      Cheque or reference #
                     </Label>
                     <Input
                       placeholder="e.g. CQ-90214 / EBL-FT-9912"
@@ -2285,7 +2335,7 @@ export default function GeneralPaymentsPage() {
                   Processing...
                 </>
               ) : authAction === "disburse" ? (
-                "Release & Disburse Funds"
+                "Post Expense"
               ) : authAction === "approve" ? (
                 "Confirm Approval"
               ) : (
@@ -2308,7 +2358,7 @@ export default function GeneralPaymentsPage() {
                       AK PHARMA
                     </h2>
                     <p className="text-[11px] text-slate-500">
-                      Official Expense Payment Voucher / Disbursement Slip
+                      Official Expense Record
                     </p>
                   </div>
                   <div className="text-right">
@@ -2341,18 +2391,18 @@ export default function GeneralPaymentsPage() {
 
                   <div>
                     <p className="font-medium text-slate-500">
-                      Disbursed From ({printTarget.fundingSource}):
+                      Paid from ({printTarget.fundingSource}):
                     </p>
                     <p className="mt-0.5 font-semibold text-slate-800">
                       {printTarget.sourceDetail}
                     </p>
-                    <p className="mt-3 font-medium text-slate-500">Mode & Cheque #:</p>
+                    <p className="mt-3 font-medium text-slate-500">Expense method:</p>
                     <p className="font-mono font-semibold text-slate-800">
                       {printTarget.paymentMethod || "Cash"} {printTarget.chequeNumber ? `• ${printTarget.chequeNumber}` : ""}
                     </p>
                     <p className="mt-3 font-medium text-slate-500">Status:</p>
                     <p className="font-bold text-emerald-600">
-                      {printTarget.status === "Disbursed" ? "Settled & Disbursed" : printTarget.status}
+                      {printTarget.status === "Disbursed" ? "Posted" : printTarget.status}
                     </p>
                   </div>
                 </div>
@@ -2394,7 +2444,7 @@ export default function GeneralPaymentsPage() {
                     </div>
                   ) : (
                     <div className="flex flex-col gap-1 py-1 text-slate-600 sm:flex-row sm:justify-between">
-                      <span>General disbursement to {printTarget.payeeName}</span>
+                      <span>General expense for {printTarget.payeeName}</span>
                       <span className="font-mono text-sm font-bold text-slate-900">
                         ৳{(printTarget.grossAmount || printTarget.amount).toLocaleString("en-IN")}
                       </span>
@@ -2437,7 +2487,7 @@ export default function GeneralPaymentsPage() {
                     <strong className="block text-slate-900">
                       {printTarget.disbursedBy || "Managing Director"}
                     </strong>
-                    <span className="text-[9px]">Final Cheque Sign-off</span>
+                    <span className="text-[9px]">Posted By</span>
                   </div>
                 </div>
               </div>
@@ -2454,7 +2504,7 @@ export default function GeneralPaymentsPage() {
                   onClick={() => void handlePrint(printTarget, printParticulars)}
                   className="gap-1.5 bg-[#0090FF] text-xs font-semibold text-white hover:bg-[#0080e5]"
                 >
-                  <Printer className="h-4 w-4" /> Print Voucher
+                  <Printer className="h-4 w-4" /> Print Expense
                 </Button>
               </div>
             </div>
@@ -2467,14 +2517,14 @@ export default function GeneralPaymentsPage() {
         open={isDeleteModalOpen}
         onOpenChange={setIsDeleteModalOpen}
         onConfirm={handleConfirmDeleteVoucher}
-        title="Delete Payment Voucher"
-        description="Are you sure you want to delete this payment voucher? If this voucher was already disbursed, the associated treasury account balance will be automatically refunded."
+        title="Delete this expense?"
+        description="This expense will be removed. If it was already posted, the account balance is restored."
         itemName={
           voucherToDelete
-            ? `Voucher #${voucherToDelete.voucherNo} • Payee: ${voucherToDelete.payeeName} (৳${voucherToDelete.amount.toLocaleString("en-IN")})`
+            ? `Expense #${voucherToDelete.voucherNo} • Payee: ${voucherToDelete.payeeName} (৳${voucherToDelete.amount.toLocaleString("en-IN")})`
             : undefined
         }
-        confirmText="Delete Voucher"
+        confirmText="Delete Expense"
         cancelText="Cancel"
         isDeleting={isDeletingVoucher}
       />
