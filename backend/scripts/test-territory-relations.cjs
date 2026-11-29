@@ -19,6 +19,7 @@ const { territoryTargetService } = require('../dist/services/territoryTargetServ
 const { zoneAllocationService } = require('../dist/services/zoneAllocationService');
 const { auditLogService } = require('../dist/services/auditLogService');
 const { provisionUserSchema, updateUserSchema } = require('../dist/validations/rbacValidation');
+const { provisionUser } = require('../dist/controllers/rbacController');
 const { clientService } = require('../dist/services/clientService');
 const { doctorService } = require('../dist/services/doctorService');
 const { bulkImportDoctorSchema } = require('../dist/validations/doctorValidation');
@@ -138,6 +139,22 @@ test('provisioning requires a valid territory ID; updates may omit it', () => {
   assert.equal(provisionUserSchema.safeParse({ body }).success, false);
   assert.equal(provisionUserSchema.safeParse({ body: { ...body, territoryId: master.id } }).success, true);
   assert.equal(updateUserSchema.safeParse({ params: { id: otherId }, body: { name: 'Changed' } }).success, true);
+});
+
+test('the provisioning controller forwards the master territory ID to the service', async () => {
+  mock.method(rbacService, 'provisionUser', async payload => ({ id: otherId, territoryId: payload.territoryId }));
+  let statusCode = 0;
+  let body;
+  const req = { body: { name: 'Operator', email: 'operator@example.test', password: 'test-only-password', roleCode: role.code, territoryId: master.id } };
+  const res = { status(code) { statusCode = code; return this; }, json(payload) { body = payload; return this; } };
+  const next = error => { if (error) throw error; };
+
+  provisionUser(req, res, next);
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(statusCode, 201);
+  assert.equal(rbacService.provisionUser.mock.calls[0].arguments[0].territoryId, master.id);
+  assert.equal(body.data.territoryId, master.id);
 });
 
 test('provisioning persists the relation and returns its master data', async () => {

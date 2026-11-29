@@ -33,6 +33,27 @@ const generateNextVoucherCode = async (): Promise<string> => {
   return `${prefix}${String(nextNumber).padStart(4, "0")}`;
 };
 
+const removedExpenseCategories = ["Wholesaler Settlement", "Doctor Gifts & Promotional"];
+const removedPayeeTypes = ["Wholesaler / Vendor", "Doctor / Clinical"];
+
+const operatingExpenseWhere = {
+  NOT: {
+    OR: [
+      { category: { in: removedExpenseCategories } },
+      { payeeType: { in: removedPayeeTypes } },
+    ],
+  },
+};
+
+const assertOperatingExpense = (category?: string | null, payeeType?: string | null) => {
+  if (
+    (category && removedExpenseCategories.includes(category)) ||
+    (payeeType && removedPayeeTypes.includes(payeeType))
+  ) {
+    throw new AppError("Wholesale and doctor gift expenses are not recorded here", 400);
+  }
+};
+
 const formatDate = (date?: string) => {
   if (!date) return new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
   return date;
@@ -118,6 +139,8 @@ export const paymentService = {
       where.fundingSource = filters.fundingSource;
     }
 
+    where.AND = [...(Array.isArray(where.AND) ? where.AND : []), operatingExpenseWhere];
+
     // Allowlisted sort fields; unknown keys fall back to createdAt
     const allowedSortFields = [
       "createdAt",
@@ -181,7 +204,7 @@ export const paymentService = {
    * Aggregated KPI metrics for expense and vendor payments
    */
   async getVoucherMetrics() {
-    const all = await prisma.expenseVoucher.findMany();
+    const all = await prisma.expenseVoucher.findMany({ where: operatingExpenseWhere });
 
     let totalDisbursedBDT = 0;
     let totalPendingBDT = 0;
@@ -251,6 +274,7 @@ export const paymentService = {
    * Creates a new Expense Voucher with automatic TDS/VDS and treasury integration
    */
   async createVoucher(data: CreateVoucherInput, actorName?: string) {
+    assertOperatingExpense(data.category, data.payeeType);
     if (!data.payeeName?.trim()) {
       throw new AppError("Payee name is required", 400);
     }
@@ -394,6 +418,10 @@ export const paymentService = {
     if (!existing) {
       throw new AppError("Expense voucher not found", 404);
     }
+    assertOperatingExpense(
+      data.category !== undefined ? data.category : existing.category,
+      data.payeeType !== undefined ? data.payeeType : existing.payeeType
+    );
 
     const updateData: Record<string, any> = {};
 

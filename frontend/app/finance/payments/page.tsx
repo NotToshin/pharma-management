@@ -58,8 +58,6 @@ import {
   AlertCircle,
   FileText,
   XCircle,
-  Building2,
-  Stethoscope,
   Users,
   Layers,
   ArrowUpRight,
@@ -171,15 +169,6 @@ export interface FinancialAccount {
   isActive: boolean
 }
 
-export interface Wholesaler {
-  id: string
-  wholesalerCode: string
-  name: string
-  contactPerson: string
-  phone: string
-  territory: string
-}
-
 export interface VoucherMetrics {
   totalVouchers: number
   totalDisbursedBDT: number
@@ -265,7 +254,6 @@ function numberToWordsBDT(num: number): string {
 export default function GeneralPaymentsPage() {
   const [vouchers, setVouchers] = React.useState<ExpenseVoucher[]>([])
   const [accounts, setAccounts] = React.useState<FinancialAccount[]>([])
-  const [wholesalers, setWholesalers] = React.useState<Wholesaler[]>([])
   const [metrics, setMetrics] = React.useState<VoucherMetrics | null>(null)
   const [isLoading, setIsLoading] = React.useState(true)
   const [isRefreshing, setIsRefreshing] = React.useState(false)
@@ -286,7 +274,7 @@ export default function GeneralPaymentsPage() {
   const [totalCount, setTotalCount] = React.useState(0)
 
   // Apply a quick tab as server-side filters
-  const applyTab = (tab: "all" | "pending" | "disbursed" | "vendor" | "doctor" | "staff") => {
+  const applyTab = (tab: "all" | "pending" | "disbursed" | "staff") => {
     if (tab === "all") {
       listQuery.setFilter("status", "all")
       listQuery.setFilter("category", "all")
@@ -299,14 +287,6 @@ export default function GeneralPaymentsPage() {
       listQuery.setFilter("status", "Disbursed")
       listQuery.setFilter("category", "all")
       listQuery.setFilter("payeeType", "all")
-    } else if (tab === "vendor") {
-      listQuery.setFilter("category", "Wholesaler Settlement")
-      listQuery.setFilter("status", "all")
-      listQuery.setFilter("payeeType", "all")
-    } else if (tab === "doctor") {
-      listQuery.setFilter("category", "Doctor Gifts & Promotional")
-      listQuery.setFilter("status", "all")
-      listQuery.setFilter("payeeType", "all")
     } else {
       listQuery.setFilter("category", "Staff Welfare & Meals")
       listQuery.setFilter("status", "all")
@@ -314,13 +294,10 @@ export default function GeneralPaymentsPage() {
     }
   }
 
-  // Derive the highlighted tab from the active server filters
-  const activeTab: "all" | "pending" | "disbursed" | "vendor" | "doctor" | "staff" = (() => {
+  const activeTab: "all" | "pending" | "disbursed" | "staff" = (() => {
     const f = listQuery.filters
     if (f.status === "Pending Approval,Approved") return "pending"
     if (f.status === "Disbursed") return "disbursed"
-    if (f.category === "Wholesaler Settlement") return "vendor"
-    if (f.category === "Doctor Gifts & Promotional") return "doctor"
     if (f.category === "Staff Welfare & Meals") return "staff"
     return "all"
   })()
@@ -381,11 +358,10 @@ export default function GeneralPaymentsPage() {
     else setIsRefreshing(true)
 
     try {
-      const [vouchersRes, metricsRes, accountsRes, wholesalersRes] = await Promise.all([
+      const [vouchersRes, metricsRes, accountsRes] = await Promise.all([
         apiFetch(`/payments?${listQuery.queryKey}`),
         apiFetch("/payments/metrics"),
         apiFetch("/account-ledger/accounts"),
-        apiFetch("/wholesalers"),
       ])
 
       if (vouchersRes.ok) {
@@ -406,10 +382,6 @@ export default function GeneralPaymentsPage() {
         setAccounts(json.data || [])
       }
 
-      if (wholesalersRes.ok) {
-        const json = await wholesalersRes.json()
-        setWholesalers(json.data || [])
-      }
     } catch (err) {
       console.error("Failed to load payment data:", err)
       toast.error("Failed to load expenses.")
@@ -870,24 +842,6 @@ export default function GeneralPaymentsPage() {
     setIsFormOpen(true)
   }
 
-  const handleSelectWholesaler = (wholesalerId: string) => {
-    const found = wholesalers.find((w) => w.id === wholesalerId)
-    if (found) {
-      setFormData((prev) => ({
-        ...prev,
-        payeeName: found.name,
-        wholesalerId: found.id,
-        category: "Wholesaler Settlement",
-        notes: `Procurement clearance for ${found.name} (${found.wholesalerCode}).`,
-      }))
-    }
-  }
-
-  const selectedWholesalerSelectValue =
-    formData.wholesalerId ||
-    wholesalers.find((w) => w.name === formData.payeeName)?.id ||
-    ""
-
   const handleSelectFinancialAccount = (accountId: string) => {
     const acc = accounts.find((a) => a.id === accountId)
     if (acc) {
@@ -1118,7 +1072,7 @@ export default function GeneralPaymentsPage() {
             Expenses
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
-            Record operating expenses for staff welfare, doctors, facilities, and other payees, including tax and VDS where they apply.
+            Record operating expenses for staff welfare, facilities, and other payees, including tax and VDS where they apply.
           </p>
         </div>
 
@@ -1294,30 +1248,6 @@ export default function GeneralPaymentsPage() {
           </button>
 
           <button
-            onClick={() => applyTab("vendor")}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors ${
-              activeTab === "vendor"
-                ? "bg-blue-600 text-white"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            <Building2 className="h-3 w-3 text-blue-500" />
-            Wholesaler Expenses
-          </button>
-
-          <button
-            onClick={() => applyTab("doctor")}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors ${
-              activeTab === "doctor"
-                ? "bg-purple-600 text-white"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            <Stethoscope className="h-3 w-3 text-purple-500" />
-            Doctor & Clinical Gifts
-          </button>
-
-          <button
             onClick={() => applyTab("staff")}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors ${
               activeTab === "staff"
@@ -1361,8 +1291,6 @@ export default function GeneralPaymentsPage() {
               icon: <Filter className="mr-1.5 h-3 w-3 text-slate-400" />,
               options: [
                 { value: "all", label: "All Categories" },
-                { value: "Wholesaler Settlement", label: "Wholesaler Settlement" },
-                { value: "Doctor Gifts & Promotional", label: "Doctor Gifts & Promotional" },
                 { value: "Staff Welfare & Meals", label: "Staff Welfare & Meals" },
                 { value: "Meetings & Events", label: "Meetings & Events" },
                 { value: "General Operating Expense", label: "General Operating Expense" },
@@ -1469,13 +1397,7 @@ export default function GeneralPaymentsPage() {
                       {/* 2. Payee & Particulars */}
                       <TableCell className="py-3.5 align-top max-w-[280px]">
                         <div className="flex items-center gap-1.5">
-                          {v.payeeType === "Wholesaler / Vendor" ? (
-                            <Building2 className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                          ) : v.payeeType === "Doctor / Clinical" ? (
-                            <Stethoscope className="h-3.5 w-3.5 text-purple-600 shrink-0" />
-                          ) : (
-                            <Wallet className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                          )}
+                          <Wallet className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                           <strong className="block truncate font-semibold text-slate-900">
                             {v.payeeName}
                           </strong>
@@ -1694,7 +1616,7 @@ export default function GeneralPaymentsPage() {
               </div>
             </div>
 
-            {/* Row 2: Payee Classification & Wholesaler Selection */}
+            {/* Row 2: Payee classification and expense category */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label className="text-xs font-medium text-slate-700">
@@ -1713,18 +1635,11 @@ export default function GeneralPaymentsPage() {
                       return {
                         ...prev,
                         payeeType: val,
-                        wholesalerId: val === "Wholesaler / Vendor" ? prev.wholesalerId : "",
+                        wholesalerId: "",
                         tdsRate,
                         vdsRate,
                         amount: net > 0 ? net : grossVal,
-                        category:
-                          val === "Doctor / Clinical"
-                            ? "Doctor Gifts & Promotional"
-                            : val === "Staff TA/DA"
-                            ? "Staff Welfare & Meals"
-                            : prev.category === "Wholesaler Settlement"
-                            ? "General Operating Expense"
-                            : prev.category,
+                        category: val === "Staff TA/DA" ? "Staff Welfare & Meals" : prev.category,
                       }
                     })
                   }}
@@ -1733,10 +1648,6 @@ export default function GeneralPaymentsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="text-xs">
-                    {formData.payeeType === "Wholesaler / Vendor" && (
-                      <SelectItem value="Wholesaler / Vendor">Wholesaler / Vendor</SelectItem>
-                    )}
-                    <SelectItem value="Doctor / Clinical">Doctor / Clinical KOL</SelectItem>
                     <SelectItem value="Staff TA/DA">Staff Welfare</SelectItem>
                     <SelectItem value="Facility & Utilities">Facility & Utilities</SelectItem>
                     <SelectItem value="Regulatory & DGDA">Regulatory & DGDA</SelectItem>
@@ -1757,8 +1668,6 @@ export default function GeneralPaymentsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="text-xs">
-                    <SelectItem value="Wholesaler Settlement">Wholesaler Settlement</SelectItem>
-                    <SelectItem value="Doctor Gifts & Promotional">Doctor Gifts & Promotional</SelectItem>
                     <SelectItem value="Staff Welfare & Meals">Staff Welfare & Meals</SelectItem>
                     <SelectItem value="Meetings & Events">Meetings & Events</SelectItem>
                     <SelectItem value="General Operating Expense">General Operating Expense</SelectItem>
@@ -1767,58 +1676,19 @@ export default function GeneralPaymentsPage() {
               </div>
             </div>
 
-            {/* Payee Name & Quick Wholesaler Lookup */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-medium text-slate-700">
-                  Payee / Beneficiary Name *
-                </Label>
-                {formData.payeeType === "Wholesaler / Vendor" && wholesalers.length > 0 && (
-                  <span className="text-[10px] text-blue-600 font-semibold">
-                    Select registered wholesaler or type custom:
-                  </span>
-                )}
-              </div>
-
-              {formData.payeeType === "Wholesaler / Vendor" && wholesalers.length > 0 ? (
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <Select
-                    value={selectedWholesalerSelectValue}
-                    onValueChange={handleSelectWholesaler}
-                  >
-                    <SelectTrigger className="h-8 bg-white text-xs">
-                      <SelectValue placeholder="Pick Registered Wholesaler" />
-                    </SelectTrigger>
-                    <SelectContent className="text-xs">
-                      {wholesalers.map((w) => (
-                        <SelectItem key={w.id} value={w.id}>
-                          {w.name} ({w.wholesalerCode})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-
-                  <Input
-                    placeholder="Or enter custom payee name..."
-                    value={formData.payeeName}
-                    onChange={(e) =>
-                      setFormData({ ...formData, payeeName: e.target.value })
-                    }
-                    required
-                    className="h-8 font-semibold"
-                  />
-                </div>
-              ) : (
-                <Input
-                  placeholder="e.g. Enter payee, vendor, or clinician name"
-                  value={formData.payeeName}
-                  onChange={(e) =>
-                    setFormData({ ...formData, payeeName: e.target.value })
-                  }
-                  required
-                  className="h-8 font-semibold"
-                />
-              )}
+              <Label className="text-xs font-medium text-slate-700">
+                Payee / Beneficiary Name *
+              </Label>
+              <Input
+                placeholder="Enter the payee name"
+                value={formData.payeeName}
+                onChange={(e) =>
+                  setFormData({ ...formData, payeeName: e.target.value })
+                }
+                required
+                className="h-8 font-semibold"
+              />
             </div>
 
             {/* Optional Purchase Order Linking */}

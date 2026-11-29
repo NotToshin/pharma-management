@@ -51,13 +51,20 @@ export const getUsers = catchAsync(async (req: Request, res: Response) => {
 });
 
 export const provisionUser = catchAsync(async (req: Request, res: Response) => {
-  const { name, email, password, roleCode, territory } = req.body;
+  const { name, email, password, roleCode, territoryId, territory } = req.body;
 
-  if (!name || !email || !password || !roleCode) {
-    return sendResponse(res, 400, "Name, email, password, and role are required.");
+  if (!name || !email || !password || !roleCode || !territoryId) {
+    return sendResponse(res, 400, "Name, email, password, role, and territory are required.");
   }
 
-  const newUser = await rbacService.provisionUser({ name, email, password, roleCode, territory });
+  const newUser = await rbacService.provisionUser({
+    name,
+    email,
+    password,
+    roleCode,
+    territoryId,
+    territory,
+  });
   sendResponse(res, 201, "Operator account provisioned successfully", newUser);
 });
 

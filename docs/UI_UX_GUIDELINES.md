@@ -50,7 +50,7 @@ Import from `@/components/ui/...`.
 - **Card, dialog, sheet.** `Card` is `rounded-xl`. KPI blocks sometimes use bordered `div`s. Match the page. `Dialog` for create, edit, account, privileges, and delete. `Sheet` for wide editors such as purchase orders. `DropdownMenu` for profile actions. `Popover` with `Calendar` / `DatePicker` / `GlobalCalendar` for dates.
 - **Delete.** Every delete uses `DeleteConfirmationModal`. Do not use `window.confirm`.
 - **Table and badge.** `components/ui/table.tsx`. Dense rows, slate header, status badge, icon actions in the last column. No shared data grid. Badge colors follow the table above.
-- **Feedback.** Toaster is `top-right`, `richColors`, `closeButton`. Mutations use `toast.loading` then `toast.success` or `toast.error` with the same id. Invalid forms show inline `formErrors` plus a toast. Empty and loading copy is written on each page. `Skeleton` exists. There is no shared empty-state illustration.
+- **Feedback.** Toaster is `top-right`, `richColors`, `closeButton`, and stays `4000` ms (`duration={4000}`) so a toast is readable; do not shorten it below 3 seconds. Mutations use `toast.loading` then `toast.success` or `toast.error` with the same id. Invalid forms show inline `formErrors` plus a toast. Empty and loading copy is written on each page. `Skeleton` exists. There is no shared empty-state illustration.
 - **Boot.** “Loading...” then “Authenticating secure session...”. Forbidden module: rose panel, badge “Access Denied • 403 Forbidden”, link to `/dashboard`.
 
 Form dialogs: `space-y-4` between fields, `space-y-1` under the label, two short fields in `grid grid-cols-2 gap-3`, actions in `DialogFooter`.
