@@ -614,6 +614,7 @@ model SystemUser {
   id           String     @id @default(auto()) @map("_id") @db.ObjectId
   name         String
   email        String     @unique
+  avatar       String? // Cloudinary secure URL for the operator's profile picture
   passwordHash     String
   refreshTokenHash String?
   territory        String

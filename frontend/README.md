@@ -74,6 +74,8 @@ Create `.env.local`:
 NEXT_PUBLIC_API_URL="http://localhost:5000/api"
 ```
 
+Cloudinary credentials belong in `backend/.env`, not the frontend. Images upload directly from the browser through `components/image-uploader.tsx` using a short-lived signature from the authenticated API; the Express API stores only the returned secure URL.
+
 ## Key Features
 
 - **Authentication**: JWT-based auth with protected routes

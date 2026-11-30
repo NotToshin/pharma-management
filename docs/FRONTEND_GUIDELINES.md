@@ -16,6 +16,7 @@ frontend/
 ├── app/page.tsx            # redirects to /dashboard or /login
 ├── app/<area>/<screen>/page.tsx
 ├── components/app-sidebar.tsx
+├── components/image-uploader.tsx
 ├── components/permission-gate.tsx
 ├── components/server-list-controls.tsx
 ├── components/ui/          # shadcn primitives
@@ -24,6 +25,7 @@ frontend/
 ├── hooks/usePermission.ts
 ├── lib/api.ts
 ├── lib/auth.ts
+├── lib/cloudinary.ts
 ├── lib/permissions.ts
 ├── lib/validations/        # doctor, client, visit log
 └── middleware.ts
@@ -165,10 +167,23 @@ Each account links to `app/finance/bank-ledger/[id]/page.tsx`, which loads `GET 
 
 `feature` must be the catalog string. Super admins pass. An empty `permissions` array also passes. Once rows exist, a missing module is denied.
 
+## Image uploads (Cloudinary) and profile update
+
+`components/image-uploader.tsx` is the shared image picker/uploader. It is not tied to profile pictures: pass `value`, `name`, `onUploaded`, optional `variant` (`avatar` or `cover`), labels, `accept`, `maxSizeBytes`, and `resource`. Use it for any form image field instead of writing another file input.
+
+- Cloudinary configuration is backend-only: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` live in `backend/.env`. There are no Cloudinary variables in `frontend/.env.local`, and the API secret is never referenced in frontend code.
+- `lib/cloudinary.ts` first calls authenticated `POST /api/uploads/signature` with `{ resource }` through `apiFetch`. The API returns the Cloudinary upload URL, public API key, timestamp, SHA-1 signature, and signed parameters (`folder`, `public_id`, `allowed_formats`).
+- The browser then uploads directly to the returned Cloudinary URL with `file`, `api_key`, `timestamp`, `signature`, and the signed parameters. `XMLHttpRequest` supplies real upload progress. Do not add the Cloudinary SDK or an upload preset.
+- `resource` is one of `profile`, `medicine`, `product`, or `general`. The backend maps it to an isolated Cloudinary folder and signs the scope; it also restricts signed uploads to JPG, JPEG, PNG, and WebP. Use the matching resource when wiring product, medicine, or other image forms.
+- Client guards default to JPG, PNG, or WebP up to 5 MB and are configurable per field. The uploader shows an instant local preview and a progress bar, disables the input while busy, and reports signature/upload errors inline and through Sonner. A rejected `onUploaded` restores the previous image.
+- `onUploaded` may be synchronous (store the URL in form state and save later) or return a Promise (persist immediately; the uploader shows a saving state). Call `onBusyChange` to disable a parent form's submit button while uploading.
+- Current use is the Account Overview profile update in `components/app-shell.tsx` with `resource="profile"`. A successful upload is persisted immediately through `PATCH /api/auth/profile` as `{ avatar }` and updates `editAvatar`; **Save Changes** persists the display name as `{ name }`. Both responses update `user` / `ak_user` through `updateStoredUser` and dispatch `ak-user-updated` so the header and `AppSidebar` refresh immediately.
+- The backend validates only `https://res.cloudinary.com/.../image/upload/...` URLs.
+
 ## Lists, files, and new code
 
 New paging goes through `frontend/components/server-list-controls.tsx`: `useServerListQuery`, `ServerListToolbar`, `ServerListPagination`. The query string sends `page`, `limit`, `sortOrder`, plus `search` and `searchTerm` when the user typed, `sortBy` when set, and filters whose value is not `all`. Search, sort, filter, and page size reset to page 1. Render `meta.total` and `meta.totalPage` or `meta.totalPages`. Audit Logs, the RBAC operator table, Target Vs Achievement, Finance overview, Bank ledger, Payments, and Procurement orders already do this. Quick filter tabs on those screens call `setFilter` instead of slicing the list locally. Older screens still filter in memory. Extend the backend query schema before replacing that. Do not add a second pager. `components/ui/pagination.tsx` is the primitive the shared control uses.
 
-Excel: read `.xlsx` / `.xls` with `XLSX.read`, map rows, `POST` JSON to `/bulk-import`. Doctors and clients do this. Empty sheets toast and do not call the API. Avatars are `FileReader` data URLs stored on the local user, not uploaded.
+Excel: read `.xlsx` / `.xls` with `XLSX.read`, map rows, `POST` JSON to `/bulk-import`. Doctors and clients do this. Empty sheets toast and do not call the API. Images use `ImageUploader` and Cloudinary, not local data URLs.
 
 Use primitives in `components/ui`. Import `cn` from `@/lib/utils`. Do not add a form or data-fetching library for one screen. The root layout is a client component, so the document title is set in an effect, not `metadata`.

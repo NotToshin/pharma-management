@@ -238,6 +238,25 @@ export function isAuthenticated(): boolean {
 }
 
 /**
+ * Merges a server-returned profile change into the stored session user without
+ * touching tokens, then notifies mounted shells/sidebars so the updated name or
+ * avatar renders immediately across the application.
+ */
+export function updateStoredUser(patch: Partial<AuthUser>): AuthUser | null {
+  if (typeof window === "undefined") return null
+
+  const current = getStoredUser()
+  if (!current) return null
+
+  const updated: AuthUser = { ...current, ...patch }
+  const userJson = JSON.stringify(updated)
+  localStorage.setItem(STORAGE_USER, userJson)
+  localStorage.setItem(STORAGE_AK_USER, userJson)
+  window.dispatchEvent(new Event("ak-user-updated"))
+  return updated
+}
+
+/**
  * Retrieves the current refresh token from cookies or localStorage
  */
 export function getStoredRefreshToken(): string | null {

@@ -2,6 +2,7 @@ import express, { Application, Request, Response } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import authRoutes from "./routes/authRoutes";
+import uploadRoutes from "./routes/uploadRoutes";
 import doctorRoutes from "./routes/doctorRoutes";
 import staffRoutes from "./routes/staffRoutes";
 import salaryRoutes from "./routes/salaryRoutes";
@@ -74,6 +75,9 @@ app.use((req, res, next) => {
 // Authentication & Token Lifecycle
 app.use("/api/auth", authRoutes);
 app.use("/auth", authRoutes);
+
+// Signed Cloudinary upload signatures (authenticated)
+app.use("/api/uploads", uploadRoutes);
 
 // RBAC Permissions & Roles Matrix
 app.use("/api/rbac", rbacRoutes);

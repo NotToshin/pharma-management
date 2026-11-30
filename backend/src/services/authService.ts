@@ -11,6 +11,43 @@ import {
 import prisma from "../utils/prisma";
 import { auditLogService } from "./auditLogService";
 
+type AuthUserRecord = {
+  id: string;
+  name: string;
+  email: string;
+  avatar: string | null;
+  territoryId: string | null;
+  territory: string;
+  status: string;
+  territoryRef: { id: string; name: string; division: string | null; status: string } | null;
+  role: {
+    code: string;
+    name: string;
+    permissions?: any[];
+  };
+};
+
+/**
+ * Single serializer for every auth/session response so the stored operator
+ * profile (including the Cloudinary avatar URL) stays consistent after login,
+ * token refresh, and profile updates.
+ */
+function serializeAuthUser(user: AuthUserRecord) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role.code,
+    roleName: user.role.name,
+    territoryId: user.territoryId,
+    territoryRef: user.territoryRef,
+    territory: user.territoryRef?.name ?? user.territory,
+    status: user.status,
+    avatar: user.avatar ?? "",
+    permissions: user.role.permissions ?? [],
+  };
+}
+
 export const authService = {
   async login(email: string, password: string) {
     const cleanEmail = email.trim().toLowerCase();
@@ -96,19 +133,84 @@ export const authService = {
     return {
       accessToken,
       refreshToken,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role.code,
-        roleName: user.role.name,
-        territoryId: user.territoryId,
-          territoryRef: user.territoryRef,
-          territory: user.territoryRef?.name ?? user.territory,
-        status: user.status,
-        permissions: user.role.permissions,
-      },
+      user: serializeAuthUser(user),
     };
+  },
+
+  async updateProfile(userId: string, data: { name?: string; avatar?: string }) {
+    const existing = await prisma.systemUser.findUnique({
+      where: { id: userId },
+      include: {
+        territoryRef: true,
+        role: {
+          include: {
+            permissions: true,
+          },
+        },
+      },
+    });
+
+    if (!existing) {
+      throw new AppError("Authenticated user account was not found.", 404);
+    }
+
+    const updateData: { name?: string; avatar?: string } = {};
+    if (data.name !== undefined) {
+      updateData.name = data.name.trim();
+    }
+    if (data.avatar !== undefined) {
+      updateData.avatar = data.avatar;
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      throw new AppError("No profile changes supplied.", 400);
+    }
+
+    const nameChanged =
+      updateData.name !== undefined && updateData.name !== existing.name;
+    const avatarChanged =
+      updateData.avatar !== undefined && updateData.avatar !== existing.avatar;
+
+    if (!nameChanged && !avatarChanged) {
+      return serializeAuthUser(existing);
+    }
+
+    const updated = await prisma.systemUser.update({
+      where: { id: userId },
+      data: updateData,
+      include: {
+        territoryRef: true,
+        role: {
+          include: {
+            permissions: true,
+          },
+        },
+      },
+    });
+
+    const changedFields = [
+      nameChanged ? "name" : null,
+      avatarChanged ? "profile picture" : null,
+    ].filter(Boolean);
+
+    await auditLogService.recordAuditEvent({
+      actorId: updated.id,
+      actorName: updated.name,
+      actorEmail: updated.email,
+      actorRole: updated.role.name || updated.role.code,
+      module: "RBAC Security",
+      actionType: "Operator Profile Updated",
+      severity: "Routine",
+      entityTarget: `${updated.name} (${updated.email})`,
+      entityType: "SystemUser",
+      entityId: updated.id,
+      changeSummary: `Operator '${updated.name}' updated their ${changedFields.join(" and ")}.`,
+      priorPayload: { name: existing.name, avatar: existing.avatar },
+      newPayload: { name: updated.name, avatar: updated.avatar },
+      reasonForChange: "Self-service profile maintenance.",
+    });
+
+    return serializeAuthUser(updated);
   },
 
   async refreshToken(incomingRefreshToken: string | string[]) {
@@ -182,18 +284,7 @@ export const authService = {
       return {
         accessToken: newAccessToken,
         refreshToken: newRefreshToken,
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role.code,
-          roleName: user.role.name,
-          territoryId: user.territoryId,
-          territoryRef: user.territoryRef,
-          territory: user.territoryRef?.name ?? user.territory,
-          status: user.status,
-          permissions: user.role.permissions,
-        },
+        user: serializeAuthUser(user),
       };
     }
 

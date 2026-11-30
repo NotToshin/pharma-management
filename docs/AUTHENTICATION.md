@@ -27,10 +27,10 @@ Express sets HttpOnly cookies on the API host: `accessToken` (15 minutes) and `r
 | Cookie | `accessToken`, `token` | 15 minutes | Access JWT, readable by JavaScript |
 | Cookie | `refreshToken` | 7 days | Refresh JWT, readable by JavaScript |
 | Cookie | `ak_role`, `ak_rbac` | 7 days | Role text, and `"true"` if super admin or the user has an RBAC grant |
-| `localStorage` | `user`, `ak_user` | Until logout | User JSON, including `permissions` |
+| `localStorage` | `user`, `ak_user` | Until logout | User JSON, including `avatar` and `permissions` |
 | `localStorage` | `token`, `ak_token`, `refreshToken`, `ak_refreshToken` | Until logout | Token copies |
 
-The account dialog edits name and avatar in `localStorage` only. There is no profile API.
+The Account Overview dialog is the operator profile update. A successful image upload is persisted immediately with authenticated `PATCH /api/auth/profile` as `{ avatar }`; **Save Changes** persists the display name as `{ name }`. `avatar` must be a `https://res.cloudinary.com/.../image/upload/...` URL produced by a backend-signed Cloudinary upload. Login and refresh include `avatar`. Each returned user is merged into the stored session user and broadcast with the `ak-user-updated` window event so the header and sidebar update immediately.
 
 ## Login, refresh, logout
 
@@ -38,16 +38,19 @@ The login page calls `POST /api/auth/login` with `fetch`, not `apiFetch`. Auth r
 
 | Route | Result |
 |---|---|
-| `POST /api/auth/login` | Both tokens, HttpOnly cookies, user with `permissions` |
+| `POST /api/auth/login` | Both tokens, HttpOnly cookies, user with `permissions` and `avatar` |
+| `PATCH /api/auth/profile` | `requireAuth()`. Accepts `{ name? }` and/or `{ avatar? }` for the caller's own profile, updates only the supplied fields, and returns the refreshed user payload |
 | `POST /api/auth/refresh-token` | Body or cookie. Rotates both tokens when the hash matches |
 | `POST /api/auth/logout` | Uses the refresh **cookie** only. Invalid cookie still returns `200` and clears cookies |
 | `POST /api/rbac/login` | Access token only. No refresh token. The UI does not call this |
+
+`POST /api/uploads/signature` is also protected by `requireAuth()`; it returns a short-lived Cloudinary upload signature and never returns the API secret.
 
 `apiFetch` (`frontend/lib/api.ts`) refreshes if the access token is missing or inside 5 seconds of expiry. Concurrent callers share one refresh. It sends `Authorization: Bearer` plus `x-user-email`, `x-user-name`, and `x-user-role`. Those headers are for audit context, not authorization. On refresh failure it clears storage and redirects to `/login?expired=1`.
 
 The app shell shows “Authenticating secure session...” only while that check is in progress. A stored user with a live access token opens the page. A refresh token restores the session. Anything else clears the leftover cookies and uses a full navigation to `/login`, so a stale `ak_session` or refresh cookie cannot send the browser back to the same waiting screen.
 
-Login and refresh user payloads include `territoryId`, `territoryRef`, and the master territory name. Operator provisioning requires a master territory ID; editing credentials without an assignment change preserves it. Territory is an assignment, not an authorization grant or an automatic data-scope restriction. See [BACKEND_ARCHITECTURE.md](./BACKEND_ARCHITECTURE.md#territory-assignments).
+Login and refresh user payloads include `avatar`, `territoryId`, `territoryRef`, and the master territory name. The avatar is a Cloudinary secure URL uploaded from the browser after a backend signature, through the shared `ImageUploader`; the profile update endpoint stores it on `SystemUser.avatar`. Operator provisioning requires a master territory ID; editing credentials without an assignment change preserves it. Territory is an assignment, not an authorization grant or an automatic data-scope restriction. See [BACKEND_ARCHITECTURE.md](./BACKEND_ARCHITECTURE.md#territory-assignments).
 
 Refresh tries each candidate token. A hash mismatch continues to the next candidate so a parallel refresh does not kill the session. `status === "Restricted"` cannot log in or refresh (`403`). A null `refreshTokenHash` is `401`.
 

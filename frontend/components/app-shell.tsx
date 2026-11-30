@@ -31,8 +31,10 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
-import { Shield, User, LogOut, Camera, ShieldAlert, ArrowLeft } from "lucide-react"
+import { Shield, User, LogOut, ShieldAlert, ArrowLeft } from "lucide-react"
+import { toast } from "sonner"
 import { Toaster } from "@/components/ui/toaster"
+import { ImageUploader } from "@/components/image-uploader"
 import {
   clearAuthSession,
   getAccessToken,
@@ -40,8 +42,9 @@ import {
   getStoredUser,
   isTokenExpired,
   logout,
+  updateStoredUser,
 } from "@/lib/auth"
-import { ensureFreshAccessToken } from "@/lib/api"
+import { apiFetch, ensureFreshAccessToken, getEndpoint } from "@/lib/api"
 import { featureForPath, userCan } from "@/lib/permissions"
 
 const routeTitleMap: Record<string, string> = {
@@ -105,6 +108,8 @@ export function AppShell({
   const [isPrivilegesOpen, setIsPrivilegesOpen] = React.useState(false)
   const [editName, setEditName] = React.useState("Toshin")
   const [editAvatar, setEditAvatar] = React.useState("")
+  const [isSavingProfile, setIsSavingProfile] = React.useState(false)
+  const [isUploadingImage, setIsUploadingImage] = React.useState(false)
 
   const isLoginPage = pathname === "/login"
 
@@ -165,6 +170,23 @@ export function AppShell({
     }
   }, [pathname, isLoginPage])
 
+  // Keep the header avatar/name in sync when any component updates the stored
+  // session user (for example after a profile picture is persisted).
+  React.useEffect(() => {
+    const syncStoredProfile = () => {
+      const stored = getStoredUser()
+      if (!stored) return
+      setUserData((current) => ({
+        ...current,
+        name: stored.name || current.name,
+        avatar: stored.avatar || "",
+      }))
+    }
+
+    window.addEventListener("ak-user-updated", syncStoredProfile)
+    return () => window.removeEventListener("ak-user-updated", syncStoredProfile)
+  }, [])
+
   // Dynamic browser tab title
   React.useEffect(() => {
     const pageName = getPageTitle(pathname)
@@ -193,28 +215,96 @@ export function AppShell({
     logout()
   }
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
-    const updated = {
-      ...userData,
-      name: editName,
-      avatar: editAvatar,
+    if (isSavingProfile) return
+
+    const name = editName.trim()
+    if (!name) {
+      toast.error("Full name is required.")
+      return
     }
-    setUserData(updated)
-    localStorage.setItem("ak_user", JSON.stringify(updated))
-    setIsAccountOpen(false)
+
+    setIsSavingProfile(true)
+    const toastId = toast.loading("Saving profile...")
+
+    try {
+      const res = await apiFetch(getEndpoint("/auth/profile"), {
+        method: "PATCH",
+        body: JSON.stringify({ name }),
+      })
+      const json = await res.json().catch(() => null)
+
+      if (!res.ok) {
+        throw new Error(json?.message || "Unable to save your profile.")
+      }
+
+      const updatedUser = json?.data?.user
+      if (!updatedUser) {
+        throw new Error("The server returned an unexpected profile response.")
+      }
+
+      updateStoredUser(updatedUser)
+      setUserData((current) => ({
+        ...current,
+        name: updatedUser.name || name,
+        email: updatedUser.email || current.email,
+        role: updatedUser.role || current.role,
+        roleName: updatedUser.roleName || current.roleName,
+        territory: updatedUser.territory || current.territory,
+        avatar: updatedUser.avatar || "",
+        permissions: updatedUser.permissions || current.permissions,
+      }))
+      setEditName(updatedUser.name || name)
+      setEditAvatar(updatedUser.avatar || "")
+      setIsAccountOpen(false)
+      toast.success("Profile updated", { id: toastId })
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Unable to save your profile.",
+        { id: toastId }
+      )
+    } finally {
+      setIsSavingProfile(false)
+    }
   }
 
-  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) {
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setEditAvatar(reader.result as string)
+  const handleProfilePictureUploaded = React.useCallback(
+    async (avatarUrl: string) => {
+      const res = await apiFetch(getEndpoint("/auth/profile"), {
+        method: "PATCH",
+        body: JSON.stringify({ avatar: avatarUrl }),
+      })
+      const json = await res.json().catch(() => null)
+
+      if (!res.ok) {
+        throw new Error(json?.message || "Unable to save your profile picture.")
       }
-      reader.readAsDataURL(file)
-    }
-  }
+
+      const updatedUser = json?.data?.user
+      if (!updatedUser) {
+        throw new Error("The server returned an unexpected profile response.")
+      }
+
+      updateStoredUser(updatedUser)
+      setUserData((current) => ({
+        ...current,
+        name: updatedUser.name || current.name,
+        email: updatedUser.email || current.email,
+        role: updatedUser.role || current.role,
+        roleName: updatedUser.roleName || current.roleName,
+        territory: updatedUser.territory || current.territory,
+        avatar: updatedUser.avatar || "",
+        permissions: updatedUser.permissions || current.permissions,
+      }))
+      setEditAvatar(updatedUser.avatar || "")
+    },
+    []
+  )
+
+  const handleImageBusyChange = React.useCallback((busy: boolean) => {
+    setIsUploadingImage(busy)
+  }, [])
 
   // Prevent server-client hydration tree mismatches
   if (!mounted) {
@@ -313,7 +403,11 @@ export function AppShell({
                         <DropdownMenuSeparator className="my-1 bg-slate-100" />
 
                         <DropdownMenuItem
-                          onClick={() => setIsAccountOpen(true)}
+                          onClick={() => {
+                            setEditName(userData.name)
+                            setEditAvatar(userData.avatar || "")
+                            setIsAccountOpen(true)
+                          }}
                           className="cursor-pointer gap-2 rounded-lg py-2 text-slate-700 focus:bg-slate-50"
                         >
                           <User className="h-4 w-4 text-slate-500" />
@@ -394,7 +488,7 @@ export function AppShell({
                   Account Overview
                 </DialogTitle>
                 <DialogDescription className="text-xs text-slate-500">
-                  Manage your personal identity, avatar image, and assigned
+                  Manage your personal identity, profile picture, and assigned
                   territory.
                 </DialogDescription>
               </DialogHeader>
@@ -403,26 +497,20 @@ export function AppShell({
                 onSubmit={handleSaveProfile}
                 className="space-y-4 py-2 text-xs"
               >
-                <div className="flex flex-col items-center justify-center space-y-2 py-2">
-                  <Avatar className="h-20 w-20 rounded-2xl border-2 border-slate-200 shadow-sm">
-                    {editAvatar ? (
-                      <AvatarImage src={editAvatar} alt={editName} />
-                    ) : null}
-                    <AvatarFallback className="rounded-2xl bg-indigo-600 text-xl font-bold text-white">
-                      {editName.slice(0, 2).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-50">
-                    <Camera className="h-3.5 w-3.5 text-slate-500" />
-                    <span>Upload Avatar Image</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleAvatarUpload}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
+                <ImageUploader
+                  value={editAvatar}
+                  name={editName}
+                  variant="avatar"
+                  resource="profile"
+                  buttonLabel="Upload profile picture"
+                  changeButtonLabel="Change profile picture"
+                  uploadingMessage="Uploading profile picture..."
+                  savingMessage="Saving profile picture..."
+                  successMessage="Profile picture updated"
+                  description="JPG, PNG or WebP · max 5 MB"
+                  onUploaded={handleProfilePictureUploaded}
+                  onBusyChange={handleImageBusyChange}
+                />
 
                 <div className="space-y-1">
                   <Label className="font-semibold text-slate-700">
@@ -475,15 +563,21 @@ export function AppShell({
                     type="button"
                     variant="outline"
                     onClick={() => setIsAccountOpen(false)}
+                    disabled={isSavingProfile}
                     className="h-8 text-xs"
                   >
                     Cancel
                   </Button>
                   <Button
                     type="submit"
+                    disabled={isSavingProfile || isUploadingImage}
                     className="h-8 bg-[#0090FF] text-xs text-white hover:bg-[#0080e5]"
                   >
-                    Save Changes
+                    {isSavingProfile
+                      ? "Saving..."
+                      : isUploadingImage
+                        ? "Uploading image..."
+                        : "Save Changes"}
                   </Button>
                 </DialogFooter>
               </form>

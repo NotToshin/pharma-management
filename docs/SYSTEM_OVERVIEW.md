@@ -44,6 +44,8 @@ IDs are MongoDB ObjectIds. Embedded types, not collections: `OrderItem`, `Purcha
 
 `Client` and `Order` have no foreign key. Orders store `pharmacyName` and their own `contactNo` for invoice contact information. New order creation and editing require a contact number; older orders without it fall back to the client's phone on invoices. Collections store `orderId` and `invoiceNo` as strings. `Product` has many batches. `FinancialAccount` has debit and credit journal rows. `AuditLog` optionally points at `SystemUser`.
 
+`SystemUser.avatar` stores the operator's Cloudinary profile picture URL. The browser requests a backend signature and uploads the image directly; the secure URL is persisted through `PATCH /api/auth/profile`. The profile display name is saved through the same endpoint. Login, refresh, and profile responses return `avatar`.
+
 ## Modules
 
 Names come from `backend/src/constants/moduleCatalog.ts`. The sidebar is `frontend/components/app-sidebar.tsx`.
@@ -74,12 +76,12 @@ Names come from `backend/src/constants/moduleCatalog.ts`. The sidebar is `fronte
 - **Treasury.** `FinancialAccount.category` is `BANK` or `CASH`. `JournalTransaction.flowType` is `INFLOW`, `OUTFLOW`, `TRANSFER`, or `LOAN`. Balance changes run inside `prisma.$transaction` in the ledger, collection, payment, and settlement services. Editing a posted expense reverses the previous outflow and writes the revised amount, date, payee, and account onto the same bank-ledger line. Creating an account with an opening balance, or editing its balance, posts a journal entry instead of silently changing the number. Each account has a details statement page showing every journal transaction that credits or debits it, including opening balances and adjustments. An account linked to any business transaction, collection, expense voucher, or settlement cannot be deleted; opening-balance entries are removed with the account. `ExpenseVoucher` is the payments screen (TDS/VDS, line items). The expense page records staff welfare, facilities, regulatory, and general expenses. Wholesale settlements and doctor gift expenses are left off that page, including its form, filters, and register. Staff Welfare accepts a tax percentage and a VDS rate. `PartySettlement` allocates incoming or outgoing payments. Supplier payment creation filters the selected supplier's open purchase memos and applies the amount only to the memos that are checked. `TreasuryDeposit` is a cash or bank drop. No bank API.
 - **Payroll.** `Salary` is unique per `staffId` and `payPeriod`. `PaymentStatus` is `PENDING`, `PAID`, or `PROCESSING`. Wages are not sent to a bank.
 - **Employee IDs.** Staff onboarding previews the next available `AKP-YYYYNNN` ID (for example, `AKP-2026001`) and supports custom IDs in that form or the earlier `AKP-YYYY-NNN` form. Profile updates can change IDs while retaining the fixed `AKP-` prefix. The authenticated API validates format and uniqueness, generates IDs when omitted on creation, and synchronizes zone-allocation references when an ID changes.
+- **Profile update and image uploads.** The Account Overview dialog edits the operator's display name and profile picture. `components/image-uploader.tsx` is a reusable image picker: it previews the file, requests a short-lived signature from authenticated `POST /api/uploads/signature`, uploads directly to Cloudinary with signed parameters, and immediately persists the returned secure URL through `PATCH /api/auth/profile` (`{ avatar }`). **Save Changes** persists the display name with `{ name }`; the API verifies that an avatar is a Cloudinary image-delivery URL. The header and sidebar refresh immediately from the stored session. The Cloudinary API secret stays in the backend. The signature endpoint supports `profile`, `medicine`, `product`, and `general` resource folders.
 - **Audit.** `auditLogService.recordAuditEvent` stores actor, payloads, `sha256Hash`, and `previousHash`. Signature fields `signerName` and `signatureMeaning` are stored. There is no separate signing ceremony. Services write the log. A controller-only change does not.
 
 List screens that page should request `page`, `limit`, search, sort, and filters and render `meta`. Audit Logs and the RBAC operator table use `frontend/components/server-list-controls.tsx`. Older screens still filter in the browser.
 
-Excel import and export stay in the browser. Avatars are data URLs in `localStorage` key `ak_user`. Tender labels (Cash, Cheque, BEFTN / RTGS, Pay Order, bKash / Nagad) are recorded types, not a gateway.
-
+Excel import and export stay in the browser. Profile pictures are Cloudinary secure URLs persisted on `SystemUser.avatar` and mirrored in `localStorage` key `ak_user`; they are not data URLs. Tender labels (Cash, Cheque, BEFTN / RTGS, Pay Order, bKash / Nagad) are recorded types, not a gateway.
 ## Environment
 
 Names only. Do not copy values.
@@ -95,9 +97,12 @@ Names only. Do not copy values.
 | `SALT_ROUNDS` | No | bcrypt cost, default `12` |
 | `PORT` | No | Default `5000` |
 | `NODE_ENV` | No | `production` sets auth cookies `Secure` and `SameSite=None` |
+| `CLOUDINARY_CLOUD_NAME` | Yes for uploads | Backend Cloudinary cloud name |
+| `CLOUDINARY_API_KEY` | Yes for uploads | Backend Cloudinary API key |
+| `CLOUDINARY_API_SECRET` | Yes for uploads | Backend-only signing secret. Never add it to frontend env |
 | `NEXT_PUBLIC_API_URL` | No | Frontend API base. Code appends `/api` if missing |
 
-Missing required backend variables throw before listen. Config is `backend/src/config/index.ts`.
+Missing required backend variables throw before listen. Cloudinary variables are optional at startup; the upload-signature endpoint returns `503` until all three are set. Config is `backend/src/config/index.ts`.
 
 ## Run and deploy
 

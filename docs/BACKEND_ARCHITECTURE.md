@@ -37,6 +37,7 @@ Mounted in `app.ts`. Use the first path. Duplicate mounts keep old clients worki
 | Mount | Router |
 |---|---|
 | `/api/auth` and `/auth` | `authRoutes.ts` |
+| `/api/uploads` | `uploadRoutes.ts` |
 | `/api/rbac` | `rbacRoutes.ts` |
 | `/api/audit-logs` | `auditLogRoutes.ts` |
 | `/api/territories` | `territoryRoutes.ts` |
@@ -116,7 +117,9 @@ Token helpers and `requireAuth` / `requirePermission` behavior are in [AUTHENTIC
 | Routes | Guard |
 |---|---|
 | `/api/rbac/roles` and `/api/rbac/users` | `requireAuth("SUPER_ADMIN")` |
-| `/api/auth/*`, `/api/rbac/login` | Public. The service checks the password |
+| `POST /api/auth/login`, `POST /api/auth/refresh-token`, `POST /api/auth/logout`, `POST /api/rbac/login` | Public. The service checks the password or token |
+| `PATCH /api/auth/profile` | `requireAuth()`. Updates the caller's own name and/or Cloudinary avatar URL |
+| `POST /api/uploads/signature` | `requireAuth()`. Returns a short-lived signed Cloudinary upload payload |
 | `POST /api/territories` | `requireAuth()` plus create permission on `Territory Sales Breakdown` or `Target Vs Achievement` |
 | `PUT /api/territories/:id`, `DELETE /api/territories/:id` | `requireAuth()` plus `Territory Sales Breakdown` edit or delete permission |
 | `GET /api/collections/order-context/:orderId` | `requireAuth()` plus `requirePermission("Delivery Cash Collections", "read")` |
@@ -245,8 +248,30 @@ Account creation uses `initialBalance` to post an `INFLOW` or `OUTFLOW` journal 
 
 Journal references use a readable prefix plus a zero-padded sequence (`JRN-SPAY-001`, `JRN-BPAY-001`, `JRN-REV-001`, `JRN-OPEN-001`, `JRN-ADJ-001`). `src/utils/journalRef.ts` reads existing numeric suffixes and returns the next number; legacy random suffixes are ignored. `node scripts/renumber-journal-refs.cjs` previews converting legacy random references, and `--apply` renumbers them oldest-first. Numeric references are kept. Historical audit entries retain the reference text they recorded at the time.
 
+## Cloudinary signed uploads
+
+Images upload directly from the browser to Cloudinary, but only with a short-lived payload signed by the authenticated API. `POST /api/uploads/signature` is the only place the Cloudinary API secret is used.
+
+- The route calls `requireAuth()` and `validateBody(createUploadSignatureSchema)`. `resource` is one of `profile`, `medicine`, `product`, or `general`; it defaults to `general`.
+- `cloudinaryService.generateUploadSignature` resolves the folder (`ak-pharma/profile-pictures`, `ak-pharma/medicines`, `ak-pharma/products`, or `ak-pharma/uploads`), generates a random `public_id`, sets `timestamp` and `allowed_formats` (`jpg,jpeg,png,webp`), and signs the sorted parameters with SHA-1 plus `CLOUDINARY_API_SECRET`.
+- The response contains `uploadUrl`, `cloudName`, `apiKey`, `timestamp`, `signature`, `resource`, and the signed `params` object. The browser uploads `file`, `api_key`, `timestamp`, `signature`, and every signed param to `uploadUrl`. No upload preset is used.
+- Cloudinary rejects the upload if any signed field is changed, so the browser cannot choose another folder, overwrite a chosen public ID, or use another file format. Signatures are short-lived and the response is `Cache-Control: no-store`.
+- Backend config is in `src/config/index.ts` (`cloudinary.cloud_name`, `api_key`, `api_secret`). If any value is missing, the endpoint returns `503` with configuration guidance; the rest of the API still starts.
+- `resource` selects the signed Cloudinary folder only. It is not an authorization grant: the form that saves the returned URL must still enforce its own module permissions.
+- Use the same endpoint for new image fields by passing the appropriate `resource`; each business record still stores its own nullable Cloudinary URL column.
+
+## Image uploads and profile update
+
+Operators update their own name and profile picture from the Account Overview dialog. The browser requests a signature from `POST /api/uploads/signature`, uploads the image directly to Cloudinary, and the Express API never receives a file. A successful upload is persisted immediately with `PATCH /api/auth/profile` as `{ avatar }`, and the dialog's **Save Changes** action persists the display name as `{ name }`. Both requests target the same endpoint, which updates only the supplied fields.
+
+- The profile route calls `requireAuth()` and `validateBody(updateProfileSchema)`. The controller uses `req.user!.id`; the service updates only the supplied `SystemUser` fields, writes an `Operator Profile Updated` audit event, and returns the refreshed auth user.
+- `updateProfileSchema` requires at least one of `name` or `avatar`. `name` is trimmed (1–120 characters). `avatar` accepts only HTTPS URLs on `res.cloudinary.com` whose path contains `/image/upload/`, preventing arbitrary remote URLs while keeping Cloudinary credentials on the backend.
+- The uploader is a generic frontend component; the backend does not care which form field a Cloudinary URL belongs to. Other image fields should add their own nullable URL column and validation rather than reusing `SystemUser.avatar`.
+- `SystemUser.avatar` is nullable, so existing MongoDB operators require no backfill. `npx prisma generate` is required; MongoDB does not need a data migration for the added optional field.
+- Login and refresh responses include `avatar`. The backend reads the Cloudinary cloud name, API key, and secret; the frontend only receives the public key and signed upload payload.
+
 ## Other constraints
 
-There is no server file upload. Bulk import accepts a JSON array. Logs are `console` plus `AuditLog`. Passwords and refresh tokens are hashed. Express auth cookies are HttpOnly. Most business routes are still unauthenticated. There is no CORS allow-list.
+There is no server file upload or multipart parsing. Images go from the browser directly to Cloudinary using a backend-signed payload; the API stores only the validated URL. Bulk import accepts a JSON array. Logs are `console` plus `AuditLog`. Passwords and refresh tokens are hashed. Express auth cookies are HttpOnly. Most business routes are still unauthenticated. There is no CORS allow-list.
 
 New module: schema and `db push`, `validations/{module}Validation.ts`, `services/{module}Service.ts`, `controllers/{module}Controller.ts` with `catchAsync` and `sendResponse`, `routes/{module}Routes.ts` mounted in `app.ts`, then `ALL_SYSTEM_MODULES` and `ROUTE_FEATURES` if it is a permission screen. Sensitive mutations call `requireAuth()`.

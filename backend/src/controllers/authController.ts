@@ -24,6 +24,12 @@ export const login = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+export const updateProfile = catchAsync(async (req: Request, res: Response) => {
+  const user = await authService.updateProfile(req.user!.id, req.body);
+
+  sendResponse(res, 200, "Profile updated successfully", { user });
+});
+
 export const refreshToken = catchAsync(async (req: Request, res: Response) => {
   const cookieToken = req.cookies?.refreshToken;
   const bodyToken = req.body?.refreshToken;

@@ -44,6 +44,7 @@ Established conventions that are easy to miss:
 - New screens that belong in the permission matrix must be added to `backend/src/constants/moduleCatalog.ts` and `frontend/lib/permissions.ts` together.
 - `SystemRole` is login security. `Role` is an HR job title. Do not merge them.
 - Most existing API routes do not call `requireAuth`. That is a gap, not a pattern to copy. New sensitive routes should authenticate and authorize.
+- Images upload from the browser to Cloudinary using a short-lived signature from authenticated `POST /api/uploads/signature`, through the shared `frontend/components/image-uploader.tsx` (`frontend/lib/cloudinary.ts`). Cloudinary credentials live only in backend `.env` (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`). Persist only the returned secure URL; the operator profile saves the picture immediately with `{ avatar }` and the display name on Save Changes with `{ name }` through `PATCH /api/auth/profile`. Never add the Cloudinary API secret to frontend env or code.
 - List search, sort, filter, and pagination come from the backend. The frontend requests a page with `useServerListQuery` and renders `ServerListToolbar` plus `ServerListPagination` from `frontend/components/server-list-controls.tsx`. Do not slice or filter a full list in the browser when adding paging.
 
 ## Validation rules

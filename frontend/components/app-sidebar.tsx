@@ -318,8 +318,9 @@ export function AppSidebar({ onOpenAccount, onOpenPrivileges, ...props }: AppSid
   }, [])
 
   React.useEffect(() => {
-    const user = getStoredUser()
-    if (user) {
+    const syncCurrentUser = () => {
+      const user = getStoredUser()
+      if (!user) return
       setCurrentUser({
         name: user.name || "Administrator",
         email: user.email || "admin@akpharma.com",
@@ -329,15 +330,18 @@ export function AppSidebar({ onOpenAccount, onOpenPrivileges, ...props }: AppSid
       })
     }
 
+    syncCurrentUser()
     fetchClientCount()
 
     const handleUpdate = () => fetchClientCount()
     if (typeof window !== "undefined") {
       window.addEventListener("clients-updated", handleUpdate)
+      window.addEventListener("ak-user-updated", syncCurrentUser)
     }
     return () => {
       if (typeof window !== "undefined") {
         window.removeEventListener("clients-updated", handleUpdate)
+        window.removeEventListener("ak-user-updated", syncCurrentUser)
       }
     }
   }, [fetchClientCount])

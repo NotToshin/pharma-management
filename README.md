@@ -59,6 +59,9 @@ npm install
 # Example:
 # DATABASE_URL="mongodb+srv://<user>:<password>@cluster0.mongodb.net/pharma_management?retryWrites=true&w=majority"
 # JWT_SECRET="your-secret-key"
+# CLOUDINARY_CLOUD_NAME="your-cloud-name"
+# CLOUDINARY_API_KEY="your-public-api-key"
+# CLOUDINARY_API_SECRET="your-api-secret"   # backend only
 
 # Generate Prisma client, sync schema & seed initial admin
 npx prisma generate
