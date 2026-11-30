@@ -1,65 +1,4 @@
-import { territoryIdField } from "./territoryValidation";
 import { z } from "zod";
-
-export const collectionOrderContextParamSchema = z.object({
-  params: z.object({
-    orderId: z.string().regex(/^[a-f\d]{24}$/i, "Invalid order ID"),
-  }),
-});
-
-export const createCollectionSchema = z.object({
-  body: z.object({
-    receiptNo: z.string().optional(),
-    invoiceNo: z.string().min(1, "Invoice number is required"),
-    orderId: z.string().optional().nullable(),
-    clientCode: z.string().optional().nullable(),
-    chemistName: z.string().min(1, "Chemist name is required"),
-    territoryId: territoryIdField,
-    territory: z.string().min(1, "Territory is required"),
-    salesRepName: z.string().min(1, "Sales representative name is required"),
-    totalInvoiceAmount: z.coerce.number().positive("Total invoice amount must be positive"),
-    amountCollected: z.coerce.number().positive("Collected amount must be positive"),
-    dueAmountRemaining: z.coerce.number().min(0).optional().default(0),
-    collectionDate: z.string().optional(),
-    paymentMethod: z.enum(["Cash", "Cheque", "BEFTN / RTGS", "bKash / Nagad"]).optional().default("Cash"),
-    chequeNumber: z.string().optional().nullable(),
-    status: z
-      .enum(["Pending Vault Clearance", "Cleared & Deposited", "Bounced / Rejected"])
-      .optional()
-      .default("Pending Vault Clearance"),
-    destinationType: z.enum(["Cash Drawer", "Bank Account"]).optional().default("Cash Drawer"),
-    destinationName: z.string().optional().default("Head Office Cash Safe"),
-    financialAccountId: z.string().optional().nullable(),
-    notes: z.string().optional().or(z.literal("")),
-  }),
-});
-
-export const updateCollectionSchema = z.object({
-  params: z.object({
-    id: z.string().min(1, "Collection ID is required"),
-  }),
-  body: z.object({
-    receiptNo: z.string().optional(),
-    invoiceNo: z.string().min(1).optional(),
-    orderId: z.string().optional().nullable(),
-    clientCode: z.string().optional().nullable(),
-    chemistName: z.string().min(1).optional(),
-    territoryId: territoryIdField,
-    territory: z.string().min(1).optional(),
-    salesRepName: z.string().min(1).optional(),
-    totalInvoiceAmount: z.coerce.number().positive().optional(),
-    amountCollected: z.coerce.number().positive().optional(),
-    dueAmountRemaining: z.coerce.number().min(0).optional(),
-    collectionDate: z.string().optional(),
-    paymentMethod: z.enum(["Cash", "Cheque", "BEFTN / RTGS", "bKash / Nagad"]).optional(),
-    chequeNumber: z.string().optional().nullable(),
-    status: z.enum(["Pending Vault Clearance", "Cleared & Deposited", "Bounced / Rejected"]).optional(),
-    destinationType: z.enum(["Cash Drawer", "Bank Account"]).optional(),
-    destinationName: z.string().optional(),
-    financialAccountId: z.string().optional().nullable(),
-    notes: z.string().optional().or(z.literal("")),
-  }),
-});
 
 export const settleBulkCollectionSchema = z.object({
   body: z.object({
@@ -79,6 +18,24 @@ export const collectionIdParamSchema = z.object({
   }),
 });
 
+export const updateCollectionSchema = z.object({
+  params: z.object({
+    id: z.string().min(1, "Collection ID is required"),
+  }),
+  body: z.object({
+    invoiceNo: z.string().trim().min(1, "Invoice number is required").optional(),
+    chemistName: z.string().trim().min(1, "Client name is required").optional(),
+    territory: z.string().trim().min(1, "Territory is required").optional(),
+    territoryId: z.string().nullable().optional(),
+    salesRepName: z.string().trim().min(1, "Sales representative is required").optional(),
+    totalInvoiceAmount: z.coerce.number().positive("Invoice amount must be greater than zero").optional(),
+    collectionDate: z.string().trim().min(1, "Collection date is required").optional(),
+    notes: z.string().optional().or(z.literal("")),
+  }),
+});
+
+export type UpdateCollectionInput = z.infer<typeof updateCollectionSchema>["body"];
+
 export const queryCollectionSchema = z.object({
   query: z.object({
     page: z.string().optional(),
@@ -91,12 +48,12 @@ export const queryCollectionSchema = z.object({
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     tab: z.string().optional(),
-    sortBy: z.string().optional(),
+    sortBy: z
+      .enum(["createdAt", "collectionDate", "receiptNo", "invoiceNo", "chemistName", "totalInvoiceAmount", "amountCollected", "status"])
+      .optional(),
     sortOrder: z.enum(["asc", "desc"]).optional(),
   }),
 });
 
-export type CreateCollectionInput = z.infer<typeof createCollectionSchema>["body"];
-export type UpdateCollectionInput = z.infer<typeof updateCollectionSchema>["body"];
 export type SettleBulkCollectionInput = z.infer<typeof settleBulkCollectionSchema>["body"];
 export type QueryCollectionInput = z.infer<typeof queryCollectionSchema>["query"];

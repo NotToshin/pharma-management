@@ -6,6 +6,7 @@ import { calculateFefoMeta } from "./inventoryService";
 import { auditLogService } from "./auditLogService";
 import { loadOrderAttributionForTerritory, loadOrderAttributionSources, resolveOrderMio } from "./orderAttributionService";
 import type { UpdateOrderInput, UpdateOrderInvoiceInput } from "../validations/orderValidation";
+import { createInvoiceCollection, syncInvoiceCollection, invoiceReceiptNumber } from "./invoiceCollection";
 
 const ORDER_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 15_000 };
 
@@ -102,7 +103,10 @@ export const orderService = {
         ...(limit > 0 ? { skip: (page - 1) * limit, take: limit } : {}),
       }),
       prisma.deliveryCollection.findMany({
-        where: { status: { not: "Bounced / Rejected" } },
+        where: {
+          status: { not: "Bounced / Rejected" },
+          receiptNo: { not: { startsWith: "AKP-INV-" } },
+        },
         select: { orderId: true, invoiceNo: true, amountCollected: true },
       }),
       loadOrderAttributionSources(),
@@ -258,6 +262,7 @@ export const orderService = {
         select: {
           id: true,
           pharmacyName: true,
+          clientCode: true,
           territoryId: true,
           territory: true,
           assignedMio: true,
@@ -266,6 +271,8 @@ export const orderService = {
       const exactClients = matchingClients.filter(
         (client) => client.pharmacyName.trim().toLowerCase() === pharmacyName.toLowerCase()
       );
+      if (exactClients.length > 1) throw new AppError("Multiple clients match this pharmacy; resolve the duplicate before creating an order", 409);
+      if (data.status === "Cancelled") throw new AppError("Create an active order before cancelling it", 400);
       const finalTerritory = data.territory?.trim() ||
         (exactClients.length === 1 ? exactClients[0].territory?.trim() : "") || "";
       const assignment = await resolveTerritoryAssignment(
@@ -314,7 +321,7 @@ export const orderService = {
           deliveryMethod: data.deliveryMethod || "Sales Representative",
           status: data.status || "FEFO Allocated",
           challanNumber: data.challanNumber || generateChallanNumber(),
-          invoiceNumber: data.invoiceNumber || `INV-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+          invoiceNumber: data.invoiceNumber || finalOrderNumber.replace(/^SO-/, "INV-"),
           paymentTerms: data.paymentTerms?.trim() || null,
         },
       });
@@ -388,6 +395,7 @@ export const orderService = {
         });
       }
 
+      await createInvoiceCollection(tx, newOrder, exactClients[0]?.clientCode);
       return newOrder;
     }, ORDER_TRANSACTION_OPTIONS);
 
@@ -407,59 +415,75 @@ export const orderService = {
   },
 
   async updateOrderStatus(id: string, status: string) {
-    const existing = await prisma.order.findUnique({ where: { id } });
-    if (!existing) {
-      throw new AppError("Order not found", 404);
-    }
+    const { existing, updated } = await prisma.$transaction(async (tx) => {
+      const existing = await tx.order.findUnique({ where: { id } });
+      if (!existing) {
+        throw new AppError("Order not found", 404);
+      }
 
-    const isDelivered = status === "Delivered & Invoiced";
-    const invoiceNum = isDelivered && !existing.invoiceNumber
-      ? `INV-${new Date().getFullYear()}-${Math.floor(9020 + Math.random() * 80)}`
-      : undefined;
-
-    // If order was cancelled, restore allocated units to inventory and adjust client dues
-    if (status === "Cancelled" && existing.status !== "Cancelled") {
-      const items = Array.isArray(existing.itemsDetail) ? existing.itemsDetail : [];
-      for (const item of items) {
-        const desc = (item.description || "").replace(/\s*\(\d+\)$/, "").trim();
-        const qty = Number(item.quantity) || 0;
-        if (!desc || qty <= 0) continue;
-
-        const batch = await prisma.inventoryBatch.findFirst({
-          where: {
-            OR: [
-              { brandName: { contains: desc, mode: "insensitive" } },
-              { genericName: { contains: desc, mode: "insensitive" } },
-            ],
-          },
+      if (existing.status === "Cancelled" && status !== "Cancelled") throw new AppError("Cancelled orders cannot be reopened", 400);
+      if (status === "Cancelled" && existing.paidAmount > 0.009) throw new AppError("Reconcile collected payments before cancelling this order", 400);
+      if (status === "Cancelled") {
+        const registerEntry = await tx.deliveryCollection.findFirst({
+          where: { orderId: id, receiptNo: { startsWith: "AKP-INV-" } },
+          select: { status: true },
         });
+        if (registerEntry?.status === "Cleared & Deposited") {
+          throw new AppError("This invoice is already deposited. Reconcile the bank deposit before cancelling the order.", 400);
+        }
+      }
+      const isDelivered = status === "Delivered & Invoiced";
+      const invoiceNum = isDelivered && !existing.invoiceNumber
+        ? `INV-${new Date().getFullYear()}-${Math.floor(9020 + Math.random() * 80)}`
+        : undefined;
 
-        if (batch) {
-          const restored = await prisma.inventoryBatch.update({
-            where: { id: batch.id },
-            data: { availableUnits: { increment: qty } },
-          }).catch(() => null);
-          if (restored) {
-            await mirrorBatchQuantity(prisma, restored.id, restored.availableUnits).catch(() => null);
+      // If order was cancelled, restore allocated units to inventory and adjust client dues
+      if (status === "Cancelled" && existing.status !== "Cancelled") {
+        const items = Array.isArray(existing.itemsDetail) ? existing.itemsDetail : [];
+        for (const item of items) {
+          const desc = (item.description || "").replace(/\s*\(\d+\)$/, "").trim();
+          const qty = Number(item.quantity) || 0;
+          if (!desc || qty <= 0) continue;
+
+          const batch = await tx.inventoryBatch.findFirst({
+            where: {
+              OR: [
+                { brandName: { contains: desc, mode: "insensitive" } },
+                { genericName: { contains: desc, mode: "insensitive" } },
+              ],
+            },
+          });
+
+          if (batch) {
+            const restored = await tx.inventoryBatch.update({
+              where: { id: batch.id },
+              data: { availableUnits: { increment: qty } },
+            });
+            if (restored) {
+              await mirrorBatchQuantity(tx, restored.id, restored.availableUnits);
+            }
           }
+        }
+
+        if (existing.pharmacyName) {
+          await tx.client.updateMany({
+            where: { pharmacyName: { equals: existing.pharmacyName.trim(), mode: "insensitive" } },
+            data: { outstandingBalanceBDT: { decrement: remainingOrderDue(existing) } },
+          });
         }
       }
 
-      if (existing.pharmacyName) {
-        await prisma.client.updateMany({
-          where: { pharmacyName: { equals: existing.pharmacyName.trim(), mode: "insensitive" } },
-          data: { outstandingBalanceBDT: { decrement: remainingOrderDue(existing) } },
-        }).catch(() => null);
-      }
-    }
+      const updated = await tx.order.update({
+        where: { id },
+        data: {
+          status,
+          ...(invoiceNum ? { invoiceNumber: invoiceNum } : {}),
+        },
+      });
 
-    const updated = await prisma.order.update({
-      where: { id },
-      data: {
-        status,
-        ...(invoiceNum ? { invoiceNumber: invoiceNum } : {}),
-      },
-    });
+      await syncInvoiceCollection(tx, updated);
+      return { existing, updated };
+    }, ORDER_TRANSACTION_OPTIONS);
 
     await auditLogService.recordAuditEvent({
       module: "Sales & Deliveries",
@@ -509,6 +533,10 @@ export const orderService = {
       if (!Number.isFinite(orderValue)) throw new AppError("Order total is too large", 400);
 
       const invoiceReferences = [existing.invoiceNumber, existing.orderNumber].filter((value): value is string => !!value);
+      const registerEntry = await tx.deliveryCollection.findFirst({
+        where: { orderId: id, receiptNo: { startsWith: "AKP-INV-" } },
+        select: { status: true },
+      });
       const collections = await tx.deliveryCollection.findMany({
         where: {
           OR: [
@@ -516,6 +544,7 @@ export const orderService = {
             ...invoiceReferences.map(invoiceNo => ({ invoiceNo: { equals: invoiceNo, mode: "insensitive" as const } })),
           ],
           status: { not: "Bounced / Rejected" },
+          receiptNo: { not: { startsWith: "AKP-INV-" } },
         },
         select: { amountCollected: true },
       });
@@ -525,8 +554,13 @@ export const orderService = {
         throw new AppError("Order total cannot be less than the amount already collected", 400);
       }
       const pharmacyChanged = existing.pharmacyName.trim().toLowerCase() !== data.pharmacyName.toLowerCase();
-      if (pharmacyChanged && (paidAmount > 0 || collections.length > 0)) {
+      if (pharmacyChanged && paidAmount > 0) {
         throw new AppError("An order with collections cannot be moved to another pharmacy", 400);
+      }
+      if (registerEntry?.status === "Cleared & Deposited" && (
+        Math.abs(orderValue - Number(existing.orderValue)) > 0.009 || pharmacyChanged
+      )) {
+        throw new AppError("This invoice is already deposited. Reconcile the settlement before changing its total or pharmacy.", 400);
       }
 
       // Apply only quantity differences; price-only edits must not allocate stock again.
@@ -615,6 +649,13 @@ export const orderService = {
           ...(existing.status === "Settled" && paymentStatus !== "PAID" ? { status: "Delivered & Invoiced" } : {}),
         },
       });
+      await syncInvoiceCollection(tx, updated);
+      if (pharmacyChanged) {
+        await tx.deliveryCollection.updateMany({
+          where: { receiptNo: invoiceReceiptNumber(updated), orderId: id },
+          data: { clientCode: null },
+        });
+      }
       return { existing, updated };
     });
     await auditLogService.recordAuditEvent({
@@ -628,18 +669,22 @@ export const orderService = {
   },
 
   async updateOrderInvoice(id: string, data: UpdateOrderInvoiceInput) {
-    const existing = await prisma.order.findUnique({ where: { id } });
-    if (!existing) throw new AppError("Order not found", 404);
+    const { existing, updated } = await prisma.$transaction(async (tx) => {
+      const existing = await tx.order.findUnique({ where: { id } });
+      if (!existing) throw new AppError("Order not found", 404);
 
-    const assignment = hasTerritoryAssignment(data)
-      ? await resolveTerritoryAssignment(data, { required: true, currentId: existing.territoryId }) : {};
-    const updated = await prisma.order.update({
-      where: { id },
-      data: {
-        ...data,
-        ...assignment,
-        ...(data.paymentTerms !== undefined ? { paymentTerms: data.paymentTerms?.trim() || null } : {}),
-      },
+      const assignment = hasTerritoryAssignment(data)
+        ? await resolveTerritoryAssignment(data, { required: true, currentId: existing.territoryId, db: tx }) : {};
+      const updated = await tx.order.update({
+        where: { id },
+        data: {
+          ...data,
+          ...assignment,
+          ...(data.paymentTerms !== undefined ? { paymentTerms: data.paymentTerms?.trim() || null } : {}),
+        },
+      });
+      await syncInvoiceCollection(tx, updated);
+      return { existing, updated };
     });
     await auditLogService.recordAuditEvent({
       module: "Sales & Deliveries",
@@ -661,6 +706,8 @@ export const orderService = {
     if (!existing) {
       throw new AppError("Order not found", 404);
     }
+    const registerEntry = await prisma.deliveryCollection.findFirst({ where: { orderId: id } });
+    if (registerEntry) throw new AppError("This order has a permanent collections register entry. Cancel the order instead of deleting it.", 400);
 
     const alreadyPaid = Number(existing.paidAmount) || 0;
     if (alreadyPaid > 0.009) {

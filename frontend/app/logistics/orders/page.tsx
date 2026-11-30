@@ -2056,15 +2056,19 @@ function LogisticsOrdersContent() {
                         </PermissionGate>
                         <DropdownMenuSeparator />
 
-                        {ord.status !== "Cancelled" && (
+                        <PermissionGate feature="Delivery Cash Collections" action="view">
                           <DropdownMenuItem
-                            onClick={() => router.push(`/finance/collections?orderId=${ord.id}`)}
+                            onClick={() =>
+                              router.push(
+                                `/finance/collections?invoiceNo=${encodeURIComponent(ord.invoiceNumber || ord.orderNumber)}`
+                              )
+                            }
                             className="cursor-pointer text-xs font-semibold text-emerald-700"
                           >
                             <Wallet className="mr-2 h-3.5 w-3.5 text-emerald-600" />
-                            Record Cash Collection
+                            View Cash Collection
                           </DropdownMenuItem>
-                        )}
+                        </PermissionGate>
 
                         {ord.status === "Pending Credit Check" && (
                           <PermissionGate feature="Sales Orders" action="special">

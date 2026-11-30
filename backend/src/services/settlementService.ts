@@ -99,7 +99,11 @@ async function priorPurchasePaidMap() {
 
 async function priorSalesPaidMap() {
   const collections = await prisma.deliveryCollection.findMany({
-    where: { status: { not: "Bounced / Rejected" }, orderId: { not: null } },
+    where: {
+      status: { not: "Bounced / Rejected" },
+      orderId: { not: null },
+      receiptNo: { not: { startsWith: "AKP-INV-" } },
+    },
     select: { orderId: true, amountCollected: true },
   });
   const paid = new Map<string, number>();
@@ -238,7 +242,11 @@ async function applyDocumentPaid(
   const doc = await tx.order.findUnique({ where: { id: documentId } });
   if (!doc) throw new AppError("Sales order not found for this allocation", 404);
   const priorCollections = await tx.deliveryCollection.findMany({
-    where: { orderId: doc.id, status: { not: "Bounced / Rejected" } },
+    where: {
+      orderId: doc.id,
+      status: { not: "Bounced / Rejected" },
+      receiptNo: { not: { startsWith: "AKP-INV-" } },
+    },
     select: { amountCollected: true },
   });
   const collectionPaid = round2(

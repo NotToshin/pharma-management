@@ -45,7 +45,7 @@ beforeEach(() => {
         update: async ({ data }) => (draft.order = { ...draft.order, ...data }),
       },
       territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
-      deliveryCollection: { findMany: async () => draft.collections },
+      deliveryCollection: { findMany: async () => draft.collections, findFirst: async () => null, updateMany: async () => ({ count: 0 }) },
       inventoryBatch: {
         findMany: async ({ where }) => draft.stock.filter(batch => batch.brandName.toLowerCase() === where.OR[0].brandName.equals),
         update: async ({ where, data }) => {
@@ -208,6 +208,7 @@ test('creating an order persists a fixed discount amount independently of percen
       findUnique: async () => null,
       create: async ({ data }) => ({ id, ...data }),
     },
+    deliveryCollection: { create: async ({ data }) => ({ id: "collection-a", ...data }), updateMany: async () => ({ count: 0 }) },
     territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
     client: { findMany: async () => [], updateMany: async () => ({ count: 0 }) },
     mioZoneAllocation: { findMany: async () => [] },
@@ -227,6 +228,7 @@ test('creating an order persists its contact number independently of the client 
       findUnique: async () => null,
       create: async ({ data }) => ({ id, ...data }),
     },
+    deliveryCollection: { create: async ({ data }) => ({ id: "collection-a", ...data }), updateMany: async () => ({ count: 0 }) },
     territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
     client: { findMany: async () => [], updateMany: async () => ({ count: 0 }) },
     mioZoneAllocation: { findMany: async () => [] },
@@ -263,7 +265,8 @@ test('creating an order allocates FEFO stock once per touched batch with atomic 
         findUnique: async () => null,
         create: async ({ data }) => ({ id, ...data }),
       },
-      territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
+      deliveryCollection: { create: async ({ data }) => ({ id: "collection-a", ...data }), updateMany: async () => ({ count: 0 }) },
+    territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
       client: {
         findMany: async () => [{ id: 'client-a', pharmacyName: 'Test Pharmacy', territoryId, territory: 'Test Territory', assignedMio: 'Officer' }],
         updateMany: async args => { clientUpdates.push(args); return { count: 1 }; },
@@ -329,6 +332,7 @@ test('split product rows deduct each touched batch exactly once', async () => {
       findUnique: async () => null,
       create: async ({ data }) => ({ id, ...data }),
     },
+    deliveryCollection: { create: async ({ data }) => ({ id: "collection-a", ...data }), updateMany: async () => ({ count: 0 }) },
     territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
     client: { findMany: async () => [], updateMany: async () => ({ count: 0 }) },
     inventoryBatch: {
@@ -361,6 +365,7 @@ test('stock deduction failures abort order creation and never audit a partial or
       findUnique: async () => null,
       create: async ({ data }) => ({ id, ...data }),
     },
+    deliveryCollection: { create: async ({ data }) => ({ id: "collection-a", ...data }), updateMany: async () => ({ count: 0 }) },
     territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
     client: { findMany: async () => [], updateMany: async () => ({ count: 0 }) },
     inventoryBatch: {
@@ -385,6 +390,7 @@ test('an unresolved MIO reads only the assigned territory instead of every attri
       findUnique: async () => null,
       create: async ({ data }) => ({ id, ...data }),
     },
+    deliveryCollection: { create: async ({ data }) => ({ id: "collection-a", ...data }), updateMany: async () => ({ count: 0 }) },
     territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
     client: {
       findMany: async () => [{ id: 'client-a', pharmacyName: 'Test Pharmacy', territoryId, territory: 'Test Territory', assignedMio: null }],

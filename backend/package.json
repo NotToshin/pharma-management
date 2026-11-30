@@ -14,6 +14,8 @@
     "territories:backfill": "tsx scripts/backfill-territories.ts",
     "test:territories": "tsc && node --test scripts/test-territory-relations.cjs scripts/test-territory-management.cjs",
     "test:orders": "tsc && node --test scripts/test-order-edit.cjs",
+    "test:collections": "tsc && node --test scripts/test-invoice-collections.cjs",
+    "collections:backfill": "tsx scripts/backfill-invoice-collections.ts",
     "accounts:backfill-openings": "node scripts/backfill-account-openings.cjs",
     "journal:renumber-refs": "node scripts/renumber-journal-refs.cjs"
   },

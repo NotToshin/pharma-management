@@ -139,7 +139,7 @@ export const requireAuth = (...allowedRoles: string[]) => {
  */
 export const requirePermission = (
   moduleName: string | readonly string[],
-  action: "read" | "create" | "edit" | "delete"
+  action: "read" | "create" | "edit" | "delete" | "specialGranted"
 ) => {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {

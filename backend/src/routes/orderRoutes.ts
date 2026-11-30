@@ -23,10 +23,10 @@ const router = Router();
 
 router.get("/", validateQuery(getOrdersQuerySchema), getAllOrders);
 router.get("/stats", getOrderStats);
-router.post("/", validateBody(createOrderSchema), createOrder);
+router.post("/", requireAuth(), requirePermission("Sales Orders", "create"), validateBody(createOrderSchema), createOrder);
 router.patch("/:id", requireAuth(), requirePermission("Sales Orders", "edit"), validateParams(updateOrderSchema), validateBody(updateOrderSchema), updateOrder);
-router.patch("/:id/invoice", validateParams(updateOrderInvoiceSchema), validateBody(updateOrderInvoiceSchema), updateOrderInvoice);
-router.put("/:id", validateParams(updateOrderStatusSchema), validateBody(updateOrderStatusSchema), updateOrderStatus);
-router.delete("/:id", validateParams(orderIdParamSchema), deleteOrder);
+router.patch("/:id/invoice", requireAuth(), requirePermission("Sales Orders", "edit"), validateParams(updateOrderInvoiceSchema), validateBody(updateOrderInvoiceSchema), updateOrderInvoice);
+router.put("/:id", requireAuth(), requirePermission("Sales Orders", "edit"), validateParams(updateOrderStatusSchema), validateBody(updateOrderStatusSchema), updateOrderStatus);
+router.delete("/:id", requireAuth(), requirePermission("Sales Orders", "delete"), validateParams(orderIdParamSchema), deleteOrder);
 
 export default router;
