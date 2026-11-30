@@ -170,6 +170,7 @@ const navSections: NavSection[] = [
         icon: Wallet,
         subItems: [
           { title: "Treasury Overview", href: "/finance/overview" },
+          { title: "Profit & Loss", href: "/finance/profit-loss" },
           { title: "Bank Accounts Ledger", href: "/finance/bank-ledger" },
         ],
       },

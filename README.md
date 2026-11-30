@@ -9,7 +9,7 @@ An enterprise-grade Pharmaceutical ERP and Field Force Automation platform desig
 - **📦 Inventory & Warehouse**: Batch-level inventory management with First-Expired, First-Out (FEFO) tracking, automated expiry warnings, and stock adjustments.
 - **🩺 Doctor Registry & Field Force (MIO)**: Territory mapping, Medical Information Officer (MIO) visit logging, doctor profiling, and target analytics.
 - **💼 Sales & Procurement**: Complete lifecycle management for purchase orders, client invoicing, sales orders, and logistics delivery.
-- **💳 Finance & Treasury**: Double-entry accounting ledger, bank and cash account monitoring, treasury deposits, and expense vouchers.
+- **💳 Finance & Treasury**: Double-entry accounting ledger, bank and cash account monitoring, treasury deposits, expense vouchers, and management profit & loss with period comparison and profitability trends.
 - **👥 HR & Payroll**: Staff onboarding, employee records, attendance, and automated salary processing.
 - **🛡️ RBAC & Audit Trails**: Granular role-based access control across 28+ system modules with audit logging and JWT authentication.
 

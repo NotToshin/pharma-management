@@ -61,6 +61,7 @@ const routeTitleMap: Record<string, string> = {
   "/logistics/orders": "Sales Orders",
   "/sales/clients": "Pharmacy Clients",
   "/finance/overview": "Treasury Overview",
+  "/finance/profit-loss": "Profit & Loss",
   "/finance/bank-ledger": "Bank Accounts Ledger",
   "/finance/collections": "Delivery Cash Collections",
   "/finance/expenses": "Expenses",

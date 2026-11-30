@@ -55,7 +55,7 @@ import {
   Filter,
   CheckCircle2,
   AlertTriangle,
-  Clock,
+  ArrowRight,
   FileText,
   KeyRound,
   Boxes,
@@ -66,11 +66,6 @@ import {
   Fingerprint,
   RefreshCw,
   PlusCircle,
-  Hash,
-  Copy,
-  Check,
-  Printer,
-  Sparkles,
   Truck,
   MapPin,
   LineChart,
@@ -120,6 +115,230 @@ export interface AuditStats {
   severityBreakdown: Record<string, number>
 }
 
+// Internal record plumbing that adds no meaning to a statutory change comparison.
+const IGNORED_PAYLOAD_KEYS = new Set([
+  "id",
+  "_id",
+  "createdAt",
+  "updatedAt",
+  "deletedAt",
+  "password",
+  "passwordHash",
+  "refreshTokenHash",
+])
+
+interface AuditPayloadChange {
+  key: string
+  label: string
+  before: string
+  after: string
+  added: boolean
+  removed: boolean
+}
+
+function stablePayloadString(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(stablePayloadString).join(",")}]`
+  }
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stablePayloadString(record[key])}`)
+      .join(",")}}`
+  }
+  return JSON.stringify(value) ?? "null"
+}
+
+function parseAuditPayload(raw?: string | null): Record<string, unknown> | null {
+  if (!raw || raw === "null") return null
+  try {
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null
+  } catch {
+    return null
+  }
+}
+
+function isOpaqueObjectId(value: unknown): boolean {
+  return typeof value === "string" && /^[a-f\d]{24}$/i.test(value)
+}
+
+function humanizeField(key: string): string {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+}
+
+function formatAuditValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—"
+  if (typeof value === "boolean") return value ? "Yes" : "No"
+  if (typeof value === "number") return value.toLocaleString("en-US")
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
+      const parsed = new Date(trimmed)
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toLocaleString("en-GB", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "Asia/Dhaka",
+        })
+      }
+    }
+    return trimmed
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "—"
+    if (value.every((item) => item === null || typeof item !== "object")) {
+      return value.map((item) => String(item)).join(", ")
+    }
+    return `${value.length} items`
+  }
+  if (typeof value === "object") {
+    const record = value as Record<string, unknown>
+    const label = record.name ?? record.label ?? record.title
+    if (typeof label === "string" && label.trim()) return label.trim()
+    try {
+      return JSON.stringify(value)
+    } catch {
+      return String(value)
+    }
+  }
+  return String(value)
+}
+
+function buildPayloadChanges(
+  priorPayload?: string | null,
+  newPayload?: string | null
+): AuditPayloadChange[] {
+  const prior = parseAuditPayload(priorPayload)
+  const next = parseAuditPayload(newPayload)
+  if (!prior && !next) return []
+
+  const keys = new Set([...Object.keys(prior || {}), ...Object.keys(next || {})])
+  const changes: AuditPayloadChange[] = []
+
+  for (const key of keys) {
+    if (IGNORED_PAYLOAD_KEYS.has(key)) continue
+
+    const inPrior = Boolean(prior && key in prior)
+    const inNext = Boolean(next && key in next)
+    const beforeValue = prior?.[key]
+    const afterValue = next?.[key]
+
+    // Raw Mongo object ids are plumbing, not a statutory value change.
+    if (/Id$/.test(key) && (isOpaqueObjectId(beforeValue) || isOpaqueObjectId(afterValue))) {
+      continue
+    }
+
+    if (inPrior && inNext && stablePayloadString(beforeValue) === stablePayloadString(afterValue)) {
+      continue
+    }
+
+    // Creation events only need the fields that actually carry data.
+    if (!prior && (afterValue === null || afterValue === undefined || afterValue === "")) {
+      continue
+    }
+    if (!prior && Array.isArray(afterValue) && afterValue.length === 0) continue
+
+    changes.push({
+      key,
+      label: humanizeField(key),
+      before: inPrior ? formatAuditValue(beforeValue) : "—",
+      after: inNext ? formatAuditValue(afterValue) : "—",
+      added: !inPrior,
+      removed: !inNext,
+    })
+  }
+
+  return changes.sort((a, b) => a.label.localeCompare(b.label))
+}
+
+function AuditPayloadDiff({
+  priorPayload,
+  newPayload,
+}: {
+  priorPayload?: string | null
+  newPayload?: string | null
+}) {
+  const [expanded, setExpanded] = React.useState(false)
+  const changes = React.useMemo(
+    () => buildPayloadChanges(priorPayload, newPayload),
+    [priorPayload, newPayload]
+  )
+  const hasPayload = React.useMemo(
+    () => Boolean(parseAuditPayload(priorPayload) || parseAuditPayload(newPayload)),
+    [priorPayload, newPayload]
+  )
+  const visibleChanges = expanded ? changes : changes.slice(0, 8)
+  const hiddenCount = changes.length - visibleChanges.length
+
+  if (changes.length === 0) {
+    return (
+      <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-3.5 text-[11px] text-slate-500">
+        {hasPayload
+          ? "No field-level differences between the recorded states."
+          : "No before/after values were captured for this event."}
+      </div>
+    )
+  }
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-slate-100">
+      {visibleChanges.map((change) => (
+        <div key={change.key} className="border-b border-slate-100 p-3 last:border-b-0">
+          <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
+            {change.label}
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+            {change.added ? (
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-500">
+                Not previously set
+              </span>
+            ) : (
+              <span
+                className={`rounded px-1.5 py-0.5 break-words ${
+                  change.removed
+                    ? "bg-rose-50 text-rose-700"
+                    : "bg-rose-50/70 text-rose-700 line-through"
+                }`}
+              >
+                {change.before}
+              </span>
+            )}
+            <ArrowRight className="h-3 w-3 shrink-0 text-slate-400" />
+            {change.removed ? (
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-500">Removed</span>
+            ) : (
+              <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold break-words text-emerald-800">
+                {change.after}
+              </span>
+            )}
+          </div>
+        </div>
+      ))}
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="w-full px-3 py-2 text-left text-[11px] font-semibold text-[#0090FF] hover:bg-blue-50/60"
+        >
+          Show {hiddenCount} more changed {hiddenCount === 1 ? "field" : "fields"}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export default function AuditLogsPage() {
   const [logs, setLogs] = React.useState<AuditLogEntry[]>([])
   const [stats, setStats] = React.useState<AuditStats | null>(null)
@@ -161,8 +380,6 @@ export default function AuditLogsPage() {
     reasonForChange: "",
     signatureMeaning: "Authorship",
   })
-
-  const [copiedHash, setCopiedHash] = React.useState<string | null>(null)
 
   // Current session user
   const currentUser = React.useMemo(() => {
@@ -372,15 +589,7 @@ export default function AuditLogsPage() {
     }
   }
 
-  // 8. Copy Hash with feedback
-  const handleCopyHash = (text: string) => {
-    navigator.clipboard.writeText(text)
-    setCopiedHash(text)
-    toast.success("Cryptographic hash copied to clipboard")
-    setTimeout(() => setCopiedHash(null), 2000)
-  }
-
-  // 9. Statutory Export
+  // 8. Statutory Export
   const handleExportExcel = () => {
     const data = logs.map((l) => ({
       "Audit Reference": l.auditRef,
@@ -415,7 +624,7 @@ export default function AuditLogsPage() {
     toast.success("21 CFR Part 11 certified Excel ledger exported successfully")
   }
 
-  // 10. Printable Regulatory Certificate
+  // 9. Printable Regulatory Certificate
   const handlePrintCertificate = () => {
     window.print()
   }
@@ -654,7 +863,7 @@ export default function AuditLogsPage() {
               CHRONOLOGICAL AUDIT EVENT JOURNAL (21 CFR PART 11)
             </h3>
             <p className="mt-0.5 text-xs text-slate-400">
-              Click any log entry to inspect cryptographic hashes, originating IP, and payload state transitions
+              Click any log entry to review who acted, what was affected, and the before/after values.
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -895,87 +1104,98 @@ export default function AuditLogsPage() {
                   </Badge>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-slate-200/60 pt-3 text-xs text-slate-600">
-                  <span>
+                <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-200/60 pt-3 text-xs text-slate-600">
+                  <span className="shrink-0">
                     Timestamp: <strong>{selectedEntry.formattedTimestamp || selectedEntry.timestamp}</strong>
                   </span>
-                  <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                    <Fingerprint className="h-3.5 w-3.5" />
-                    {selectedEntry.verifiedSignature ? "Signed & Valid" : "Unsigned"}
+                  <span
+                    className={`flex min-w-0 items-center gap-1 text-[11px] font-semibold ${
+                      selectedEntry.verifiedSignature ? "text-emerald-700" : "text-amber-700"
+                    }`}
+                  >
+                    <Fingerprint className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">
+                      {selectedEntry.verifiedSignature
+                        ? `Signed by ${selectedEntry.signerName || selectedEntry.actorName}`
+                        : "Unsigned"}
+                    </span>
                   </span>
                 </div>
               </div>
 
               {/* Event Metadata */}
               <div className="flex-1 space-y-5 p-6 text-xs">
-                {/* Operator Context */}
+                {/* Who performed the action */}
                 <div>
                   <h4 className="mb-2 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                    Operating User & Network Context
+                    Who Performed This Action
+                  </h4>
+                  <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-3.5">
+                    <div className="flex items-center gap-3">
+                      <Avatar className="h-9 w-9 rounded-full border border-slate-200">
+                        <AvatarFallback className="bg-slate-100 text-[11px] font-bold text-slate-700">
+                          {selectedEntry.actorName
+                            ? selectedEntry.actorName.slice(0, 2).toUpperCase()
+                            : "OP"}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-slate-900">
+                          {selectedEntry.actorName}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-500">
+                          {selectedEntry.actorRole}
+                        </p>
+                        <p className="truncate font-mono text-[10px] text-slate-400">
+                          {selectedEntry.actorEmail}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* What was affected */}
+                <div>
+                  <h4 className="mb-2 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
+                    What Was Affected
                   </h4>
                   <div className="space-y-2 rounded-xl border border-slate-100 bg-slate-50/50 p-3.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Executing User:</span>
-                      <span className="font-bold text-slate-900">
-                        {selectedEntry.actorName}
+                    <div>
+                      <span className="mb-0.5 block font-medium text-slate-500">
+                        Target record:
+                      </span>
+                      <span className="break-words font-mono font-bold text-slate-900">
+                        {selectedEntry.entityTarget}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Corporate Account:</span>
-                      <span className="font-mono text-slate-800">
-                        {selectedEntry.actorEmail}
-                      </span>
+                    <div className="flex items-center justify-between border-t border-slate-200/60 pt-2">
+                      <span className="text-slate-500">Module:</span>
+                      <span className="font-medium text-slate-800">{selectedEntry.module}</span>
                     </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Security Role:</span>
-                      <span className="font-medium text-slate-800">
-                        {selectedEntry.actorRole}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between border-t border-slate-200/60 pt-1.5">
-                      <span className="text-slate-500">Client Host IP:</span>
-                      <span className="font-mono font-medium text-slate-800">
-                        {selectedEntry.ipAddress}
-                      </span>
-                    </div>
-                    {selectedEntry.userAgent && (
-                      <div className="border-t border-slate-200/60 pt-1.5">
-                        <span className="text-slate-500 block mb-0.5">User Agent:</span>
-                        <span className="font-mono text-[10px] text-slate-600 break-all">
-                          {selectedEntry.userAgent}
+                    {selectedEntry.entityType && (
+                      <div className="flex items-center justify-between border-t border-slate-200/60 pt-2">
+                        <span className="text-slate-500">Record type:</span>
+                        <span className="font-medium text-slate-800">
+                          {selectedEntry.entityType}
                         </span>
                       </div>
                     )}
                   </div>
                 </div>
 
-                {/* Target & Summary */}
+                {/* What happened */}
                 <div>
                   <h4 className="mb-2 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                    Target Entity & Action Summary
+                    What Happened
                   </h4>
                   <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/50 p-3.5">
-                    <div>
-                      <span className="mb-0.5 block text-slate-500 font-medium">
-                        Target Entity:
-                      </span>
-                      <span className="font-mono font-bold text-slate-900">
-                        {selectedEntry.entityTarget}
-                      </span>
-                    </div>
-                    <div className="border-t border-slate-200/60 pt-2">
-                      <span className="mb-0.5 block text-slate-500 font-medium">
-                        Audit Narrative:
-                      </span>
-                      <p className="leading-relaxed text-slate-800">
-                        {selectedEntry.changeSummary}
-                      </p>
-                    </div>
+                    <p className="leading-relaxed text-slate-800">
+                      {selectedEntry.changeSummary}
+                    </p>
                     {selectedEntry.reasonForChange && (
                       <div className="border-t border-slate-200/60 pt-2">
-                        <span className="mb-1 inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 uppercase">
-                          <FileText className="h-3 w-3" />
-                          21 CFR Part 11 Reason For Change:
+                        <span className="mb-1 block text-[10px] font-bold tracking-wide text-slate-400 uppercase">
+                          Reason / Justification
                         </span>
                         <p className="rounded-lg border border-blue-100 bg-blue-50/60 p-2 text-xs text-blue-900">
                           {selectedEntry.reasonForChange}
@@ -985,155 +1205,19 @@ export default function AuditLogsPage() {
                   </div>
                 </div>
 
-                {/* Pre vs Post Payload */}
+                {/* Before vs after */}
                 <div>
-                  <h4 className="mb-2 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                    State Payload Diff (Before vs. After)
+                  <h4 className="mb-1 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
+                    Before vs After
                   </h4>
-                  <div className="space-y-2.5">
-                    {selectedEntry.priorPayload ? (
-                      <div className="rounded-lg border border-rose-100 bg-rose-50/40 p-3">
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-[10px] font-bold text-rose-700 uppercase">
-                            Previous State Payload
-                          </span>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleCopyHash(selectedEntry.priorPayload || "")}
-                            className="h-5 px-1.5 text-[10px] text-rose-700 hover:bg-rose-100"
-                          >
-                            <Copy className="h-2.5 w-2.5 mr-1" /> Copy
-                          </Button>
-                        </div>
-                        <pre className="font-mono text-[10px] break-all whitespace-pre-wrap text-rose-950 max-h-40 overflow-y-auto">
-                          {(() => {
-                            try {
-                              return JSON.stringify(JSON.parse(selectedEntry.priorPayload), null, 2)
-                            } catch {
-                              return selectedEntry.priorPayload
-                            }
-                          })()}
-                        </pre>
-                      </div>
-                    ) : (
-                      <div className="rounded-lg border border-slate-100 bg-slate-50/50 p-2 text-[11px] text-slate-400 italic">
-                        No previous record state (Genesis creation event)
-                      </div>
-                    )}
-
-                    {selectedEntry.newPayload && (
-                      <div className="rounded-lg border border-emerald-100 bg-emerald-50/40 p-3">
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-[10px] font-bold text-emerald-700 uppercase">
-                            Committed State Payload
-                          </span>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleCopyHash(selectedEntry.newPayload || "")}
-                            className="h-5 px-1.5 text-[10px] text-emerald-700 hover:bg-emerald-100"
-                          >
-                            <Copy className="h-2.5 w-2.5 mr-1" /> Copy
-                          </Button>
-                        </div>
-                        <pre className="font-mono text-[10px] break-all whitespace-pre-wrap text-emerald-950 max-h-48 overflow-y-auto">
-                          {(() => {
-                            try {
-                              return JSON.stringify(JSON.parse(selectedEntry.newPayload), null, 2)
-                            } catch {
-                              return selectedEntry.newPayload
-                            }
-                          })()}
-                        </pre>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Digital Signature Details */}
-                <div>
-                  <h4 className="mb-2 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                    21 CFR Part 11 Electronic Signature Seal
-                  </h4>
-                  <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-3.5 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Printed Signer:</span>
-                      <span className="font-bold text-slate-900">
-                        {selectedEntry.signerName || selectedEntry.actorName}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Signature Meaning:</span>
-                      <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-[10px]">
-                        {selectedEntry.signatureMeaning || "Authorship"}
-                      </Badge>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Signing Date & Time:</span>
-                      <span className="font-mono text-slate-700">
-                        {selectedEntry.signedAt
-                          ? new Date(selectedEntry.signedAt).toLocaleString("en-GB")
-                          : selectedEntry.formattedTimestamp || selectedEntry.timestamp}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between border-t border-slate-200/60 pt-2">
-                      <span className="text-slate-500">Signature Attestation:</span>
-                      <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Valid Statutory Manifestation
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Cryptographic SHA-256 Checksums */}
-                <div>
-                  <h4 className="mb-2 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                    Cryptographic Integrity Hashes (Merkle Linked)
-                  </h4>
-                  <div className="space-y-2">
-                    {/* Previous Hash */}
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] font-semibold text-slate-500 uppercase flex items-center gap-1">
-                          <Hash className="h-3 w-3" /> Previous Block Hash
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleCopyHash(selectedEntry.previousHash || "")}
-                          className="h-5 px-1.5 text-[10px] text-slate-600 hover:bg-slate-200"
-                        >
-                          <Copy className="h-2.5 w-2.5 mr-1" />
-                          Copy
-                        </Button>
-                      </div>
-                      <div className="font-mono text-[10px] break-all text-slate-700">
-                        {selectedEntry.previousHash || "0000000000000000000000000000000000000000000000000000000000000000"}
-                      </div>
-                    </div>
-
-                    {/* Current Block Hash */}
-                    <div className="rounded-lg border border-slate-800 bg-slate-900 p-2.5">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] font-semibold text-slate-400 uppercase flex items-center gap-1">
-                          <ShieldCheck className="h-3 w-3 text-emerald-400" /> Current Block Hash (SHA-256)
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleCopyHash(selectedEntry.sha256Hash)}
-                          className="h-5 px-1.5 text-[10px] text-slate-300 hover:bg-slate-800"
-                        >
-                          <Copy className="h-2.5 w-2.5 mr-1" />
-                          Copy
-                        </Button>
-                      </div>
-                      <div className="font-mono text-[10px] break-all text-emerald-400">
-                        {selectedEntry.sha256Hash}
-                      </div>
-                    </div>
-                  </div>
+                  <p className="mb-2 text-[11px] text-slate-400">
+                    Only values that differ between the recorded states are shown.
+                  </p>
+                  <AuditPayloadDiff
+                    key={selectedEntry.id}
+                    priorPayload={selectedEntry.priorPayload}
+                    newPayload={selectedEntry.newPayload}
+                  />
                 </div>
               </div>
 
@@ -1156,16 +1240,6 @@ export default function AuditLogsPage() {
                   >
                     <Fingerprint className="h-3.5 w-3.5 text-emerald-600" />
                     Affix Signature
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      navigator.clipboard.writeText(JSON.stringify(selectedEntry, null, 2))
-                      toast.success("Complete JSON audit entry copied to clipboard")
-                    }}
-                    className="h-8 bg-[#0090FF] text-xs font-semibold text-white hover:bg-[#0080e5]"
-                  >
-                    Copy JSON
                   </Button>
                 </div>
               </div>

@@ -54,6 +54,7 @@ Mounted in `app.ts`. Use the first path. Duplicate mounts keep old clients worki
 | `/api/inventory` | `inventoryRoutes.ts` |
 | `/api/dashboard` | `dashboardRoutes.ts` |
 | `/api/finance-overview` | `financeOverviewRoutes.ts` |
+| `/api/profit-loss` and `/api/finance/profit-loss` | `profitLossRoutes.ts` |
 | `/api/doctors` | `doctorRoutes.ts` |
 | `/api/visit-logs` and `/api/doctor-visit-logs` | `doctorVisitLogRoutes.ts` |
 | `/api/staff` | `staffRoutes.ts` |
@@ -240,7 +241,20 @@ npm run collections:backfill
 npm run collections:backfill -- --apply
 ```
 
-The script creates one missing `AKP-INV-<orderNumber>` row per order, sets its amount to the order value, zeroes all due fields, and is idempotent. Legacy `AKP-COL-*` due receipts are reported but left untouched and excluded from the register. Review the preview before applying.
+The script creates one missing `AKP-INV-<orderNumber>` row per order, gives unpaid pending rows their full outstanding due, preserves the deposited amount on cleared rows and the collected balance on Due rows, and is idempotent. Legacy `AKP-COL-*` due receipts are reported but left untouched and excluded from the register. Review the preview before applying.
+
+## Profit and loss
+
+`GET /api/profit-loss?from=YYYY-MM-DD&to=YYYY-MM-DD` (alias `/api/finance/profit-loss`) requires `requireAuth()` and the `Profit & Loss` read grant. Dates default to the current calendar month. `profitLossService` builds a management-accounts statement from existing records; no new schema is required.
+
+- **Revenue** is `Order.orderValue` for non-cancelled orders dated in the period.
+- **COGS** comes from order line quantities times a weighted-average batch purchase cost (brand match from `ProductBatch`, then `InventoryBatch`). Unmatched lines fall back to 50% of their allocated sales value, and the response reports `cogsCoveragePct` and `cogsEstimated`; the UI exposes that estimate.
+- **Operating expenses** are `ExpenseVoucher` rows in `Disbursed` status, excluding supplier/wholesaler payee types and inventory-purchase categories. Expense categories are grouped for the cost mix.
+- **Payroll** includes salary slips whose `payPeriod` overlaps the period, split into paid and pending. Using an overlapping month includes the full month's payroll.
+- **Inventory write-offs** are approved negative `StockAdjustment` rows for write-off, damage, or count-discrepancy types.
+- The response includes current and previous-period summaries, period-over-period changes, a 12-month trend, territory and top-client gross-profit rankings, the expense mix, and methodology notes. Tax, depreciation, interest, and financing costs are not recorded in this statement.
+
+The controller uses `catchAsync`/`sendResponse`; query validation enforces ISO date strings. Results are computed in the service from the raw date strings because historical finance records store display-formatted dates.
 
 ## Stock valuation and medicine movements
 

@@ -173,6 +173,14 @@ export const ALL_SYSTEM_MODULES: SystemModule[] = [
     ],
   },
   {
+    module: "Profit & Loss",
+    route: "/finance/profit-loss",
+    category: "Finance & Treasury",
+    specialAction: null,
+    actions: ["read"],
+    overviews: [],
+  },
+  {
     module: "Bank Accounts Ledger",
     route: "/finance/bank-ledger",
     category: "Finance & Treasury",
