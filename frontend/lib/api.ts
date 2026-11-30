@@ -84,19 +84,35 @@ function handleSessionExpiry() {
   window.location.href = next;
 }
 
+function postRefreshToken(refreshToken: string): Promise<Response> {
+  return fetch(`${getApiUrl()}/auth/refresh-token`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refreshToken }),
+  });
+}
+
 async function requestFreshAccessToken(): Promise<string | null> {
-  const storedRefreshToken = getStoredRefreshToken();
+  let storedRefreshToken = getStoredRefreshToken();
   if (!storedRefreshToken) {
     handleSessionExpiry();
     return null;
   }
 
-  const refreshRes = await fetch(`${getApiUrl()}/auth/refresh-token`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refreshToken: storedRefreshToken }),
-  });
+  let refreshRes = await postRefreshToken(storedRefreshToken);
+
+  if (refreshRes.status === 401) {
+    // Refresh tokens are single-use. A parallel refresh in another tab may have
+    // rotated this token between our read and the request, so give that tab a
+    // moment to persist the new copy before treating the session as expired.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const latestRefreshToken = getStoredRefreshToken();
+    if (latestRefreshToken && latestRefreshToken !== storedRefreshToken) {
+      storedRefreshToken = latestRefreshToken;
+      refreshRes = await postRefreshToken(storedRefreshToken);
+    }
+  }
 
   if (!refreshRes.ok) {
     if (refreshRes.status === 401 || refreshRes.status === 403) {

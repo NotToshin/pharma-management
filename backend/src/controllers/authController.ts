@@ -13,9 +13,10 @@ export const login = catchAsync(async (req: Request, res: Response) => {
 
   const result = await authService.login(email, password);
 
-  // Set tokens strictly as cross-origin HttpOnly cookies
-  res.cookie("accessToken", result.accessToken, getAccessTokenCookieOptions());
-  res.cookie("refreshToken", result.refreshToken, getRefreshTokenCookieOptions());
+  // Set tokens strictly as cross-origin HttpOnly cookies. The cookie lifetime is
+  // read from each token's `exp` so it always matches the configured JWT expiry.
+  res.cookie("accessToken", result.accessToken, getAccessTokenCookieOptions(result.accessToken));
+  res.cookie("refreshToken", result.refreshToken, getRefreshTokenCookieOptions(result.refreshToken));
 
   sendResponse(res, 200, "Login successful", {
     user: result.user,
@@ -40,8 +41,8 @@ export const refreshToken = catchAsync(async (req: Request, res: Response) => {
   const result = await authService.refreshToken(incomingRefreshToken);
 
   // Rotate tokens: set new access and refresh token strictly in HttpOnly cookies
-  res.cookie("accessToken", result.accessToken, getAccessTokenCookieOptions());
-  res.cookie("refreshToken", result.refreshToken, getRefreshTokenCookieOptions());
+  res.cookie("accessToken", result.accessToken, getAccessTokenCookieOptions(result.accessToken));
+  res.cookie("refreshToken", result.refreshToken, getRefreshTokenCookieOptions(result.refreshToken));
 
   sendResponse(res, 200, "Token refreshed successfully", {
     user: result.user,

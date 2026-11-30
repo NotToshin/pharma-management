@@ -25,8 +25,8 @@ const config = {
     secret: requireEnv("JWT_SECRET"),
     access_secret: requireEnv("JWT_ACCESS_SECRET"),
     refresh_secret: requireEnv("JWT_REFRESH_SECRET"),
-    access_expires_in: (process.env.JWT_ACCESS_EXPIRES_IN || "15m") as SignOptions["expiresIn"],
-    refresh_expires_in: (process.env.JWT_REFRESH_EXPIRES_IN || "7d") as SignOptions["expiresIn"],
+    access_expires_in: (process.env.JWT_ACCESS_EXPIRES_IN || "5m") as SignOptions["expiresIn"],
+    refresh_expires_in: (process.env.JWT_REFRESH_EXPIRES_IN || "30d") as SignOptions["expiresIn"],
   },
   // Signed Cloudinary uploads. The secret stays on the server and is only used
   // to sign short-lived upload parameters.

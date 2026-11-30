@@ -34,13 +34,18 @@ const STORAGE_AK_TOKEN = "ak_token"
 const STORAGE_USER = "user"
 const STORAGE_AK_USER = "ak_user"
 
+// Fallbacks only. Real cookie lifetimes come from the JWT `exp` claims so the
+// browser never drops a token the server still accepts.
+const DEFAULT_ACCESS_MAX_AGE = 5 * 60 // 5 minutes
+const DEFAULT_REFRESH_MAX_AGE = 30 * 24 * 60 * 60 // 30 days
+
 /**
  * Sets a browser cookie with standard security attributes
  */
 export function setCookie(
   name: string,
   value: string,
-  maxAgeSeconds: number = 7 * 24 * 60 * 60
+  maxAgeSeconds: number = DEFAULT_REFRESH_MAX_AGE
 ) {
   if (typeof document === "undefined") return
 
@@ -122,6 +127,22 @@ export function decodeTokenPayload(token: string): any | null {
 }
 
 /**
+ * Cookie lifetime for a token, taken from its `exp` claim so the browser keeps
+ * the token for exactly as long as the API accepts it.
+ */
+function getTokenRemainingSeconds(
+  token: string | undefined,
+  fallbackSeconds: number
+): number {
+  if (!token) return fallbackSeconds
+
+  const payload = decodeTokenPayload(token)
+  if (!payload || typeof payload.exp !== "number") return fallbackSeconds
+
+  return Math.max(Math.floor(payload.exp - Date.now() / 1000), 0)
+}
+
+/**
  * Sets auth session profile, accessToken, and refreshToken in localStorage and cookies.
  */
 export function setAuthSession({
@@ -130,19 +151,30 @@ export function setAuthSession({
   refreshToken,
 }: AuthSessionData) {
   if (typeof window !== "undefined") {
+    const accessMaxAge = getTokenRemainingSeconds(
+      accessToken,
+      DEFAULT_ACCESS_MAX_AGE
+    )
+    const refreshMaxAge = getTokenRemainingSeconds(
+      refreshToken,
+      DEFAULT_REFRESH_MAX_AGE
+    )
+    // The session flag follows the refresh token, so edge middleware keeps the
+    // operator signed in for the whole refresh window (30 days by default).
+    const maxAge = refreshToken ? refreshMaxAge : DEFAULT_REFRESH_MAX_AGE
+
     // Non-sensitive session flag for Next.js edge middleware awareness
-    const maxAge = 7 * 24 * 60 * 60 // 7 days
     setCookie("ak_session", "true", maxAge)
 
     if (accessToken) {
-      setCookie(COOKIE_ACCESS_TOKEN, accessToken, 15 * 60)
-      setCookie(COOKIE_TOKEN_ALIAS, accessToken, 15 * 60)
+      setCookie(COOKIE_ACCESS_TOKEN, accessToken, accessMaxAge)
+      setCookie(COOKIE_TOKEN_ALIAS, accessToken, accessMaxAge)
       localStorage.setItem(STORAGE_TOKEN, accessToken)
       localStorage.setItem(STORAGE_AK_TOKEN, accessToken)
     }
 
     if (refreshToken) {
-      setCookie(COOKIE_REFRESH_TOKEN, refreshToken, maxAge)
+      setCookie(COOKIE_REFRESH_TOKEN, refreshToken, refreshMaxAge)
       localStorage.setItem("refreshToken", refreshToken)
       localStorage.setItem("ak_refreshToken", refreshToken)
     }

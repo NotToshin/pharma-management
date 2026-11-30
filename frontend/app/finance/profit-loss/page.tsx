@@ -184,6 +184,7 @@ function KpiCard({
   invertChange = false,
   icon: Icon,
   tone = "blue",
+  valueClassName = "text-slate-900",
 }: {
   label: string
   value: string
@@ -192,23 +193,24 @@ function KpiCard({
   invertChange?: boolean
   icon: React.ElementType
   tone?: "blue" | "emerald" | "amber" | "rose" | "slate"
+  valueClassName?: string
 }) {
   const tones = {
-    blue: "bg-blue-50 text-[#0090FF]",
-    emerald: "bg-emerald-50 text-emerald-600",
-    amber: "bg-amber-50 text-amber-600",
-    rose: "bg-rose-50 text-rose-600",
-    slate: "bg-slate-100 text-slate-600",
+    blue: "bg-blue-50/80 text-[#0090FF] ring-1 ring-blue-100",
+    emerald: "bg-emerald-50/80 text-emerald-600 ring-1 ring-emerald-100",
+    amber: "bg-amber-50/80 text-amber-600 ring-1 ring-amber-100",
+    rose: "bg-rose-50/80 text-rose-600 ring-1 ring-rose-100",
+    slate: "bg-slate-100 text-slate-600 ring-1 ring-slate-200",
   }
   return (
     <Card className="border-slate-200 bg-white p-4 shadow-none">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[10px] font-bold tracking-[0.12em] text-slate-500 uppercase">{label}</p>
+        <p className="text-[10px] font-bold tracking-[0.12em] text-slate-400 uppercase">{label}</p>
         <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${tones[tone]}`}>
-          <Icon className="h-4 w-4" />
+          <Icon className="h-3.5 w-3.5" />
         </span>
       </div>
-      <p className="mt-2 font-mono text-2xl font-extrabold tracking-tight text-slate-900">{value}</p>
+      <p className={`mt-2 font-mono text-2xl font-extrabold tracking-tight ${valueClassName}`}>{value}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {change !== undefined && <ChangeIndicator value={change} invert={invertChange} />}
         <span className="text-[10px] text-slate-400">{detail}</span>
@@ -359,70 +361,81 @@ export default function ProfitLossPage() {
   return (
     <div className="mx-auto max-w-[1360px] space-y-6 pb-12 font-sans text-slate-900">
       <Card className="border-slate-200 bg-white p-6 shadow-none">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
-          <div>
-            <Badge variant="outline" className="border-blue-200 bg-blue-50 text-[9px] font-bold tracking-[0.12em] text-[#0090FF] uppercase">
-              <TrendingUp className="mr-1 h-3 w-3" /> Finance & Treasury · Profitability
+        <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+          <div className="min-w-0 xl:max-w-[460px]">
+            <Badge variant="outline" className="border-slate-200 bg-white text-[9px] font-bold tracking-[0.12em] text-slate-500 uppercase">
+              <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-[#0090FF]" />
+              Finance & Treasury · Profitability
             </Badge>
-            <h1 className="mt-2 text-xl font-bold tracking-tight text-slate-900">Profit & Loss</h1>
-            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
+            <h1 className="mt-3 text-xl font-bold tracking-tight text-slate-900">Profit & Loss</h1>
+            <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-slate-500">
               Revenue, cost of goods, payroll and operating expenses for the selected period, with a rolling 12-month profitability view.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void load(true)}
-              disabled={isRefreshing}
-              className="h-8 gap-1.5 text-xs"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`} /> Refresh
-            </Button>
-            <Button
-              size="sm"
-              onClick={handleExport}
-              className="h-8 gap-1.5 bg-slate-900 text-xs text-white hover:bg-slate-800"
-            >
-              <Download className="h-3.5 w-3.5" /> Export
-            </Button>
-          </div>
-        </div>
 
-        <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-4">
-          <div className="w-[170px] space-y-1">
-            <p className="text-[10px] font-bold tracking-wide text-slate-500 uppercase">Period</p>
-            <Select value={preset} onValueChange={applyPreset}>
-              <SelectTrigger className="h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="text-xs">
-                <SelectItem value="this-month">This Month</SelectItem>
-                <SelectItem value="last-month">Last Month</SelectItem>
-                <SelectItem value="this-quarter">This Quarter</SelectItem>
-                <SelectItem value="ytd">Year to Date</SelectItem>
-                <SelectItem value="custom">Custom Range</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="flex w-full flex-col gap-3 xl:w-auto xl:items-end">
+            <div className="flex w-full items-center justify-between gap-2 xl:w-auto xl:justify-end">
+              <span className="text-[9px] font-bold tracking-[0.12em] text-slate-400 uppercase xl:hidden">
+                Reporting period
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void load(true)}
+                  disabled={isRefreshing}
+                  className="h-8 gap-1.5 border-slate-200 text-xs text-slate-600 hover:bg-slate-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin" : ""}`} /> Refresh
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleExport}
+                  className="h-8 gap-1.5 bg-[#0090FF] text-xs text-white hover:bg-[#0080e5]"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export
+                </Button>
+              </div>
+            </div>
+
+            <div className="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3 xl:w-auto">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="w-full space-y-1 sm:w-[140px]">
+                  <p className="text-[9px] font-bold tracking-[0.12em] text-slate-400 uppercase">Period</p>
+                  <Select value={preset} onValueChange={applyPreset}>
+                    <SelectTrigger className="h-8 border-slate-200 bg-white text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="text-xs">
+                      <SelectItem value="this-month">This Month</SelectItem>
+                      <SelectItem value="last-month">Last Month</SelectItem>
+                      <SelectItem value="this-quarter">This Quarter</SelectItem>
+                      <SelectItem value="ytd">Year to Date</SelectItem>
+                      <SelectItem value="custom">Custom Range</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="w-full space-y-1 sm:w-[240px]">
+                  <p className="text-[9px] font-bold tracking-[0.12em] text-slate-400 uppercase">Date Range</p>
+                  <DateRangePicker
+                    id="pnl-date-range"
+                    value={range}
+                    onChange={(next) => {
+                      setPreset("custom")
+                      setRange(next)
+                    }}
+                    size="sm"
+                    placeholder="Select date range"
+                    clearable={false}
+                    className="border-slate-200 bg-white font-mono"
+                  />
+                </div>
+              </div>
+              <p className="mt-2 text-[10px] text-slate-400 sm:text-right">
+                {data.period.days} days · compared with {data.period.previousLabel}
+              </p>
+            </div>
           </div>
-          <div className="w-[285px] space-y-1">
-            <p className="text-[10px] font-bold tracking-wide text-slate-500 uppercase">Date Range</p>
-            <DateRangePicker
-              id="pnl-date-range"
-              value={range}
-              onChange={(next) => {
-                setPreset("custom")
-                setRange(next)
-              }}
-              size="sm"
-              placeholder="Select date range"
-              clearable={false}
-              className="font-mono"
-            />
-          </div>
-          <Badge variant="outline" className="mb-1 border-slate-200 bg-slate-50 text-[10px] text-slate-500">
-            {data.period.days} days · compared with {data.period.previousLabel}
-          </Badge>
         </div>
       </Card>
 
@@ -442,6 +455,7 @@ export default function ProfitLossPage() {
           change={data.previous.grossProfitChangePct}
           icon={TrendingUp}
           tone={summary.grossProfit >= 0 ? "emerald" : "rose"}
+          valueClassName={summary.grossProfit >= 0 ? "text-slate-900" : "text-rose-600"}
         />
         <KpiCard
           label="Operating Expenses"
@@ -459,6 +473,7 @@ export default function ProfitLossPage() {
           change={data.previous.netProfitChangePct}
           icon={isProfit ? TrendingUp : TrendingDown}
           tone={isProfit ? "emerald" : "rose"}
+          valueClassName={isProfit ? "text-slate-900" : "text-rose-600"}
         />
       </div>
 
@@ -483,7 +498,21 @@ export default function ProfitLossPage() {
                   formatter={(value, name) => [formatSignedCurrency(Number(value || 0)), String(name || "")]}
                   contentStyle={{ borderRadius: 10, border: "1px solid #e2e8f0", fontSize: 11 }}
                 />
-                <Legend wrapperStyle={{ fontSize: 10, paddingTop: 8 }} />
+                <Legend
+                  content={() => (
+                    <div className="flex flex-wrap items-center justify-center gap-4 pt-2 text-[10px] text-slate-500">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-sm bg-[#0090FF]" /> Revenue
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-sm bg-amber-500" /> Operating expenses
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-0.5 w-4 rounded-full bg-emerald-500" /> Net profit
+                      </span>
+                    </div>
+                  )}
+                />
                 <Bar dataKey="revenue" name="Revenue" fill="#0090FF" radius={[3, 3, 0, 0]} maxBarSize={18} />
                 <Bar dataKey="operatingExpenses" name="Operating expenses" fill="#f59e0b" radius={[3, 3, 0, 0]} maxBarSize={18} />
                 <Line type="monotone" dataKey="netProfit" name="Net profit" stroke="#10b981" strokeWidth={2} dot={{ r: 2 }} />
@@ -531,7 +560,9 @@ export default function ProfitLossPage() {
                   key={row.key}
                   className={`flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 ${
                     isTotal
-                      ? "mt-2 bg-slate-900 text-white"
+                      ? row.amount >= 0
+                        ? "mt-2 border border-emerald-200 bg-emerald-50 text-emerald-950"
+                        : "mt-2 border border-rose-200 bg-rose-50 text-rose-950"
                       : isSubtotal
                         ? "bg-slate-50 font-bold text-slate-900"
                         : isExpense
@@ -540,7 +571,7 @@ export default function ProfitLossPage() {
                   }`}
                 >
                   <span className={`text-[11px] ${isTotal ? "font-bold" : ""}`}>{row.label}</span>
-                  <span className={`shrink-0 font-mono text-[11px] font-semibold ${isTotal ? (row.amount >= 0 ? "text-emerald-300" : "text-rose-300") : isExpense ? "text-rose-600" : ""}`}>
+                  <span className={`shrink-0 font-mono text-[11px] font-semibold ${isTotal ? (row.amount >= 0 ? "text-emerald-700" : "text-rose-600") : isExpense ? "text-slate-500" : ""}`}>
                     {isExpense ? `−${formatCurrency(Math.abs(row.amount))}` : formatSignedCurrency(row.amount)}
                   </span>
                 </div>
@@ -581,7 +612,7 @@ export default function ProfitLossPage() {
           </div>
           {data.expenseBreakdown.length > 0 ? (
             <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row">
-              <div className="h-[190px] w-full sm:w-[190px]">
+              <div className="relative h-[190px] w-full sm:w-[190px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
@@ -599,6 +630,12 @@ export default function ProfitLossPage() {
                     <Tooltip formatter={(value) => formatCurrency(Number(value || 0))} contentStyle={{ borderRadius: 10, border: "1px solid #e2e8f0", fontSize: 11 }} />
                   </PieChart>
                 </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <p className="text-[8px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Costs</p>
+                  <p className="mt-0.5 font-mono text-[13px] font-bold text-slate-900">
+                    {compactCurrency(summary.totalOperatingExpenses)}
+                  </p>
+                </div>
               </div>
               <div className="w-full space-y-1.5">
                 {data.expenseBreakdown.slice(0, 6).map((row, index) => (
@@ -638,7 +675,7 @@ export default function ProfitLossPage() {
           </div>
           <div className="mt-3">
             <Table>
-              <TableHeader>
+              <TableHeader className="bg-slate-50/60">
                 <TableRow>
                   <TableHead className="h-8 text-[9px] font-bold tracking-wide text-slate-500 uppercase">Territory</TableHead>
                   <TableHead className="h-8 text-right text-[9px] font-bold tracking-wide text-slate-500 uppercase">Revenue</TableHead>
@@ -653,13 +690,13 @@ export default function ProfitLossPage() {
                   </TableRow>
                 ) : (
                   data.territory.map((row) => (
-                    <TableRow key={row.territory} className="text-[11px]">
+                    <TableRow key={row.territory} className="text-[11px] hover:bg-slate-50/60">
                       <TableCell className="py-2.5 font-semibold text-slate-800">{row.territory}</TableCell>
                       <TableCell className="py-2.5 text-right font-mono text-slate-600">{formatCurrency(row.revenue)}</TableCell>
                       <TableCell className={`py-2.5 text-right font-mono font-semibold ${row.grossProfit >= 0 ? "text-emerald-700" : "text-rose-600"}`}>
                         {formatSignedCurrency(row.grossProfit)}
                       </TableCell>
-                      <TableCell className="py-2.5 text-right font-mono text-slate-500">{row.marginPct.toFixed(1)}%</TableCell>
+                      <TableCell className={`py-2.5 text-right font-mono ${row.marginPct >= 0 ? "text-slate-500" : "text-rose-500"}`}>{row.marginPct.toFixed(1)}%</TableCell>
                     </TableRow>
                   ))
                 )}
@@ -670,8 +707,11 @@ export default function ProfitLossPage() {
             <div className="mt-3 border-t border-slate-100 pt-3">
               <p className="text-[9px] font-bold tracking-[0.12em] text-slate-400 uppercase">Top clients by gross profit</p>
               <div className="mt-2 space-y-1.5">
-                {data.topClients.slice(0, 4).map((client) => (
+                {data.topClients.slice(0, 4).map((client, index) => (
                   <div key={client.client} className="flex items-center gap-2 text-[10px]">
+                    <span className="w-4 shrink-0 font-mono text-[9px] text-slate-300">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
                     <span className="min-w-0 flex-1 truncate text-slate-600">{client.client}</span>
                     <span className="shrink-0 font-mono font-semibold text-slate-800">{formatCurrency(client.grossProfit)}</span>
                     <span className="w-10 shrink-0 text-right text-slate-400">{client.marginPct.toFixed(1)}%</span>

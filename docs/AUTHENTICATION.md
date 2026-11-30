@@ -10,23 +10,25 @@ Signed in `backend/src/middlewares/token.ts`.
 
 | Token | Env | Expiry | Payload |
 |---|---|---|---|
-| Access | `JWT_ACCESS_SECRET` | `JWT_ACCESS_EXPIRES_IN`, default `15m` | `userId`, `email`, `role` (role **code**) |
-| Refresh | `JWT_REFRESH_SECRET` | `JWT_REFRESH_EXPIRES_IN`, default `7d` | `userId`, `tokenId` |
+| Access | `JWT_ACCESS_SECRET` | `JWT_ACCESS_EXPIRES_IN`, default `5m` | `userId`, `email`, `role` (role **code**) |
+| Refresh | `JWT_REFRESH_SECRET` | `JWT_REFRESH_EXPIRES_IN`, default `30d` | `userId`, `tokenId` |
 
 `JWT_SECRET` is required at startup and is not used to sign tokens.
 
 The refresh token is stored as a SHA-256 hash on `SystemUser.refreshTokenHash`. Login and refresh replace that hash, so only the latest refresh token matches. Logout sets it to `null`. `lastLogin` is formatted in `Asia/Dhaka`. Login writes audit action `Operator Authenticated`. Logout writes `Operator Session Terminated`.
 
-Express sets HttpOnly cookies on the API host: `accessToken` (15 minutes) and `refreshToken` (7 days). Production uses `Secure` and `SameSite=None`. The login JSON also returns both tokens. Do not remove them unless `frontend/middleware.ts` and `apiFetch` change together.
+Express sets HttpOnly cookies on the API host: `accessToken` (5 minutes) and `refreshToken` (30 days). Their `maxAge` is read from the signed token's `exp` claim, so changing either `JWT_*_EXPIRES_IN` value changes the cookie lifetime automatically. Production uses `Secure` and `SameSite=None`. The login JSON also returns both tokens. Do not remove them unless `frontend/middleware.ts` and `apiFetch` change together.
+
+The session is sliding. Every refresh rotates the refresh token and re-sets every session cookie, so an operator who returns at least once every 30 days stays signed in without logging in again. An access token is short-lived by design: `apiFetch` silently exchanges the refresh token when the access token is missing or within 5 seconds of expiry.
 
 `setAuthSession` in `frontend/lib/auth.ts` copies the session for the Next.js app:
 
 | Store | Name | Life | Contents |
 |---|---|---|---|
-| Cookie | `ak_session` | 7 days | `"true"`. Not a JWT. Middleware treats this as logged in |
-| Cookie | `accessToken`, `token` | 15 minutes | Access JWT, readable by JavaScript |
-| Cookie | `refreshToken` | 7 days | Refresh JWT, readable by JavaScript |
-| Cookie | `ak_role`, `ak_rbac` | 7 days | Role text, and `"true"` if super admin or the user has an RBAC grant |
+| Cookie | `ak_session` | 30 days (refresh token lifetime) | `"true"`. Not a JWT. Middleware treats this as logged in |
+| Cookie | `accessToken`, `token` | 5 minutes | Access JWT, readable by JavaScript |
+| Cookie | `refreshToken` | 30 days | Refresh JWT, readable by JavaScript |
+| Cookie | `ak_role`, `ak_rbac` | 30 days (refresh token lifetime) | Role text, and `"true"` if super admin or the user has an RBAC grant |
 | `localStorage` | `user`, `ak_user` | Until logout | User JSON, including `avatar` and `permissions` |
 | `localStorage` | `token`, `ak_token`, `refreshToken`, `ak_refreshToken` | Until logout | Token copies |
 
@@ -53,6 +55,8 @@ The app shell shows “Authenticating secure session...” only while that check
 Login and refresh user payloads include `avatar`, `territoryId`, `territoryRef`, and the master territory name. The avatar is a Cloudinary secure URL uploaded from the browser after a backend signature, through the shared `ImageUploader`; the profile update endpoint stores it on `SystemUser.avatar`. Operator provisioning requires a master territory ID; editing credentials without an assignment change preserves it. Territory is an assignment, not an authorization grant or an automatic data-scope restriction. See [BACKEND_ARCHITECTURE.md](./BACKEND_ARCHITECTURE.md#territory-assignments).
 
 Refresh tries each candidate token. A hash mismatch continues to the next candidate so a parallel refresh does not kill the session. `status === "Restricted"` cannot log in or refresh (`403`). A null `refreshTokenHash` is `401`.
+
+Because refresh rotates the token, two tabs can race. On a `401` from the refresh endpoint, `apiFetch` waits 250 ms and re-reads the stored token once; if another tab produced a new token it retries with that copy instead of clearing the session. A genuine rotation (another login) still signs the older session out, and the next failed refresh sends the operator to `/login?expired=1`.
 
 ## Where checks live
 

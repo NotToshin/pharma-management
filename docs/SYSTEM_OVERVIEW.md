@@ -93,8 +93,8 @@ Names only. Do not copy values.
 | `JWT_SECRET` | Yes | Loaded at startup. Signing uses the two secrets below |
 | `JWT_ACCESS_SECRET` | Yes | Access token |
 | `JWT_REFRESH_SECRET` | Yes | Refresh token |
-| `JWT_ACCESS_EXPIRES_IN` | No | Default `15m` |
-| `JWT_REFRESH_EXPIRES_IN` | No | Default `7d` |
+| `JWT_ACCESS_EXPIRES_IN` | No | Default `5m` |
+| `JWT_REFRESH_EXPIRES_IN` | No | Default `30d`. Session cookies follow the signed token expiry |
 | `SALT_ROUNDS` | No | bcrypt cost, default `12` |
 | `PORT` | No | Default `5000` |
 | `NODE_ENV` | No | `production` sets auth cookies `Secure` and `SameSite=None` |

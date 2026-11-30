@@ -95,7 +95,7 @@ export const loginOperator = catchAsync(async (req: Request, res: Response) => {
   const result = await rbacService.loginOperator(email, password);
 
   // Set tokens as HttpOnly cookies
-  res.cookie("accessToken", result.token, getAccessTokenCookieOptions());
+  res.cookie("accessToken", result.token, getAccessTokenCookieOptions(result.token));
 
   sendResponse(res, 200, "Login successful", result);
 });
