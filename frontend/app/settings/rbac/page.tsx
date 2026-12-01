@@ -237,6 +237,7 @@ export default function RBACManagementPage() {
   const [editName, setEditName] = React.useState("")
   const [editEmail, setEditEmail] = React.useState("")
   const [editRoleCode, setEditRoleCode] = React.useState("")
+  const [editDivision, setEditDivision] = React.useState("")
   const [editTerritory, setEditTerritory] = React.useState("")
   const [editPassword, setEditPassword] = React.useState("")
   const [showEditPassword, setShowEditPassword] = React.useState(false)
@@ -438,6 +439,19 @@ export default function RBACManagementPage() {
   const divisionTerritoryMap = React.useMemo(() => groupTerritories(dbTerritories), [dbTerritories])
   const divisionList = Object.keys(divisionTerritoryMap).sort()
 
+  // The edit form mirrors the provisioning form: a division groups its active
+  // territories, and the operator's current (possibly inactive) territory stays
+  // selectable so an existing assignment is never silently dropped.
+  const editedTerritoryRecord = React.useMemo(
+    () => dbTerritories.find((t) => t.id === editTerritory) || null,
+    [dbTerritories, editTerritory]
+  )
+  const editDivisionTerritoryMap = React.useMemo(
+    () => groupTerritories(dbTerritories, editedTerritoryRecord?.name),
+    [dbTerritories, editedTerritoryRecord]
+  )
+  const editDivisionList = Object.keys(editDivisionTerritoryMap).sort()
+
   const matchStaffToRole = React.useCallback(
     (staff: StaffDirectoryItem, availableRoles: SystemRole[]): string => {
       const staffRoleName = (staff.role?.name || "").toLowerCase().trim()
@@ -625,6 +639,14 @@ export default function RBACManagementPage() {
       setProvTerritory(available[0].id)
     } else {
       setProvTerritory("")
+    }
+  }
+
+  const handleEditDivisionChange = (newDivision: string) => {
+    setEditDivision(newDivision)
+    const available = editDivisionTerritoryMap[newDivision] || []
+    if (!available.some((t) => t.id === editTerritory)) {
+      setEditTerritory(available[0]?.id || "")
     }
   }
 
@@ -881,8 +903,13 @@ export default function RBACManagementPage() {
     setEditName(user.name)
     setEditEmail(user.email)
     setEditRoleCode(user.roleCode)
-    setEditTerritory(user.territoryId || dbTerritories.find(t => t.name.toLowerCase() === user.territory?.toLowerCase())?.id || "")
+    const matchedTerritory =
+      dbTerritories.find((t) => t.id === user.territoryId) ||
+      dbTerritories.find((t) => t.name.toLowerCase() === user.territory?.toLowerCase())
+    setEditTerritory(matchedTerritory?.id || user.territoryId || "")
+    setEditDivision(matchedTerritory?.division || "General Division")
     setEditPassword("")
+    setShowEditPassword(false)
     setIsEditUserOpen(true)
   }
 
@@ -2144,33 +2171,35 @@ export default function RBACManagementPage() {
 
       {/* 6. Edit Operator & Reassign Role Modal */}
       <Dialog open={isEditUserOpen} onOpenChange={setIsEditUserOpen}>
-        <DialogContent className="rounded-xl bg-white sm:max-w-[480px]">
+        <DialogContent className="rounded-xl bg-white sm:max-w-[520px]">
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-slate-900">
               Edit Operator & Reassign Role
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
-              Super Admin Control: Modify operator identity details, reassign their operational
-              security role, or reset password credentials.
+              Update the operator identity, division and territory station, security role, or
+              reset the database password.
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleSaveEditUser} className="space-y-3.5 py-2 text-xs">
-            <div className="space-y-1">
-              <Label className="font-semibold text-slate-700">Operator Full Name *</Label>
-              <Input
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                required
-                className="h-8 text-xs"
-              />
-            </div>
-
+            {/* Row 1: Operator Full Name & Login Email */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Operator Full Name *</Label>
+                <Input
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  required
+                  autoComplete="off"
+                  className="h-8 text-xs"
+                />
+              </div>
+
+              <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <Label className="font-semibold text-slate-700">Login Email</Label>
-                  <span className="text-[10px] font-medium text-slate-400">Cannot be edited</span>
+                  <Label className="text-xs font-semibold text-slate-700">Login Email (Username)</Label>
+                  <span className="text-[10px] text-slate-400">Read-only</span>
                 </div>
                 <Input
                   type="email"
@@ -2178,76 +2207,107 @@ export default function RBACManagementPage() {
                   disabled
                   readOnly
                   tabIndex={-1}
-                  className="h-8 font-mono text-xs bg-slate-100 text-slate-500 cursor-not-allowed border-slate-200 select-none focus-visible:ring-0"
+                  className="h-8 font-mono text-xs bg-slate-50 text-slate-500 cursor-not-allowed"
                   title="Operator email address cannot be edited"
                 />
               </div>
+            </div>
 
-              <div className="space-y-1">
-                <Label className="font-semibold text-slate-700">Territory Station</Label>
-                <Select value={editTerritory} onValueChange={setEditTerritory}>
-                  <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select territory" /></SelectTrigger>
-                  <SelectContent className="max-h-60 text-xs">
-                    {dbTerritories.filter(t => t.status === "Active" || t.id === editTerritory).map(t => (
-                      <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+            {/* Row 2: Division & Territory Station */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Division (Dropdown) *</Label>
+                <Select value={editDivision} onValueChange={handleEditDivisionChange}>
+                  <SelectTrigger className="h-8 bg-white text-xs">
+                    <SelectValue placeholder="Select Division" />
+                  </SelectTrigger>
+                  <SelectContent className="text-xs">
+                    {editDivisionList.map((div) => (
+                      <SelectItem key={div} value={div}>
+                        {div}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Territory Station (Dropdown) *</Label>
+                <Select
+                  value={editTerritory}
+                  onValueChange={setEditTerritory}
+                  disabled={!editDivision}
+                >
+                  <SelectTrigger className="h-8 bg-white text-xs">
+                    <SelectValue placeholder={editDivision ? "Select Territory" : "Choose Division First"} />
+                  </SelectTrigger>
+                  <SelectContent className="text-xs max-h-56">
+                    {(editDivisionTerritoryMap[editDivision] || []).map((terr) => (
+                      <SelectItem key={terr.id} value={terr.id}>
+                        {terr.name}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
             </div>
 
-            <div className="space-y-1">
-              <Label className="font-semibold text-slate-700">
-                Reassign Security Role Tier *
-              </Label>
-              <Select value={editRoleCode} onValueChange={setEditRoleCode}>
-                <SelectTrigger className="h-8 bg-white text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="text-xs">
-                  {roles.map((r) => (
-                    <SelectItem key={r.id} value={r.code}>
-                      {r.name} ({r.code})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-[10px] text-slate-400">
-                Reassigning role immediately updates functional privileges and module visibility.
+            {dbTerritories.length === 0 && (
+              <p className="text-xs text-amber-700">
+                No territories available. Create a master territory in Target Vs Achievement before
+                editing an operator.
               </p>
-            </div>
+            )}
 
-            <div className="space-y-1">
-              <Label className="font-semibold text-slate-700">
-                Reset Password <span className="font-normal text-slate-400">(Optional)</span>
-              </Label>
-              <div className="relative">
-                <Lock className="absolute top-2.5 left-2.5 h-3.5 w-3.5 text-slate-400" />
-                <Input
-                  type={showEditPassword ? "text" : "password"}
-                  placeholder="Leave blank to keep existing password"
-                  value={editPassword}
-                  onChange={(e) => setEditPassword(e.target.value)}
-                  minLength={6}
-                  className="h-8 pl-8 pr-8 font-mono text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowEditPassword(!showEditPassword)}
-                  className="absolute top-2 right-2.5 text-slate-400 hover:text-slate-600 focus:outline-none transition-colors"
-                  tabIndex={-1}
-                  aria-label={showEditPassword ? "Hide password" : "Show password"}
-                >
-                  {showEditPassword ? (
-                    <EyeOff className="h-3.5 w-3.5" />
-                  ) : (
-                    <Eye className="h-3.5 w-3.5" />
-                  )}
-                </button>
+            {/* Row 3: Assign Security Role & Reset Password */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Assign Security Role *</Label>
+                <Select value={editRoleCode} onValueChange={setEditRoleCode}>
+                  <SelectTrigger className="h-8 bg-white text-xs">
+                    <SelectValue placeholder="Select Security Role" />
+                  </SelectTrigger>
+                  <SelectContent className="text-xs">
+                    {roles.map((r) => (
+                      <SelectItem key={r.id} value={r.code}>
+                        {r.name} ({r.code})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-              <p className="text-[10px] text-slate-400">
-                Minimum 6 characters. Leave blank if password remains unchanged.
-              </p>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold text-slate-700">Reset Password</Label>
+                  <span className="text-[10px] text-slate-400">Optional</span>
+                </div>
+                <div className="relative">
+                  <Lock className="absolute top-2.5 left-2.5 h-3.5 w-3.5 text-slate-400" />
+                  <Input
+                    type={showEditPassword ? "text" : "password"}
+                    placeholder="Min. 6 characters"
+                    value={editPassword}
+                    onChange={(e) => setEditPassword(e.target.value)}
+                    minLength={6}
+                    autoComplete="new-password"
+                    className="h-8 pl-8 pr-8 font-mono text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowEditPassword(!showEditPassword)}
+                    className="absolute top-2 right-2.5 text-slate-400 hover:text-slate-600 focus:outline-none transition-colors"
+                    tabIndex={-1}
+                    aria-label={showEditPassword ? "Hide password" : "Show password"}
+                  >
+                    {showEditPassword ? (
+                      <EyeOff className="h-3.5 w-3.5" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
             </div>
 
             <DialogFooter className="pt-2">
