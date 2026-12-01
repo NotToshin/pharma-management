@@ -36,6 +36,8 @@ CORS is credential-aware and uses an explicit origin allow-list from `CORS_ORIGI
 
 Mounted in `app.ts`. Use the first path. Duplicate mounts keep old clients working. Do not add another alias without a caller.
 
+`GET /api` (including `/api/`) returns a `200` JSON status response through `sendResponse`, with `data.health` pointing to `/api/health`. It confirms the API is running without querying the database. Unknown paths still reach `notFoundHandler` and return `404`.
+
 | Mount | Router |
 |---|---|
 | `/api/auth` and `/auth` | `authRoutes.ts` |

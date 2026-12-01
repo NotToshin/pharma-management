@@ -20,6 +20,7 @@ import paymentRoutes from "./routes/paymentRoutes";
 import collectionRoutes from "./routes/collectionRoutes";
 import settlementRoutes from "./routes/settlementRoutes";
 import { globalErrorHandler, notFoundHandler } from "./errors";
+import { sendResponse } from "./utils/response";
 
 import { actorContextMiddleware } from "./middlewares/actorContextMiddleware";
 
@@ -148,6 +149,12 @@ app.get(["/api/health", "/health"], (req: Request, res: Response) => {
     service: "AK Pharma Backend API",
     uptimeSeconds: process.uptime(),
     timestamp: new Date().toISOString(),
+  });
+});
+
+app.get("/api", (req: Request, res: Response) => {
+  sendResponse(res, 200, "AK Pharma Backend API is running!", {
+    health: "/api/health",
   });
 });
 

@@ -23,6 +23,8 @@ UI `http://localhost:3000`. API `http://localhost:5000/api`. Pages call Express 
 
 Business JSON from `sendResponse`: `{ success, statusCode, message, data, meta }`. `GET /health` and `GET /api/health` return `{ status, service, uptimeSeconds, timestamp }` instead.
 
+`GET /api` returns a successful JSON status response with a link to `/api/health`; it does not check database connectivity. Unknown API paths return `404`.
+
 ## Data
 
 IDs are MongoDB ObjectIds. Embedded types, not collections: `OrderItem`, `PurchaseOrderItem`, `ExpenseVoucherLineItem`, `SettlementAllocation`, `AdvanceDraw`. Money is `Float` BDT. Many business dates are strings (`orderDate`, `visitDate`, `expiryDate`).
