@@ -42,7 +42,7 @@ Routes are files. There is no `pages/` router. Shared UI stays in `components/ui
 
 ## Routing
 
-`frontend/middleware.ts` ignores `api`, static files, and `favicon.ico`. It cannot read `localStorage`.
+`frontend/middleware.ts` ignores `api`, static files, and `favicon.ico`. It cannot read `localStorage`. The page gate reads only the non-sensitive `ak_session=true` cookie; `accessToken` and `refreshToken` are HttpOnly and belong to the API, so the middleware never reads or clears them.
 
 - `/` → `/dashboard` or `/login`
 - `/login` with a session → `/dashboard`
@@ -66,6 +66,8 @@ Icons live in `public/icons/` (`icon-192.png`, `icon-512.png`, `maskable-512.png
 Page state is `useState`. There is no server-data cache. After a mutation, call that page's `fetchData()`. Session keys and refresh behavior are in [AUTHENTICATION.md](./AUTHENTICATION.md). `usePermission` reads the stored user and the `ak-permissions-updated` window event.
 
 Authenticated calls use `apiFetch` from `frontend/lib/api.ts`. Login uses plain `fetch`.
+
+Never read, write, or decode a JWT in the browser. `accessToken` and `refreshToken` exist only as HttpOnly cookies set by the API: no `document.cookie`, `js-cookie`, `localStorage`, or manual `Authorization` header. `apiFetch` already sends `credentials: "include"` and handles the `401` silent refresh, so new API calls must go through it rather than a bare `fetch`. The only client cookies are the non-sensitive `ak_session`, `ak_role`, and `ak_rbac` flags.
 
 ```typescript
 const res = await apiFetch(getEndpoint("/doctors"), {
@@ -143,12 +145,12 @@ The booking form's Discount block exposes **Percentage** and **Fixed amount** in
 - The table has invoice/date, pharmacy, territory/MIO, invoice amount, status, settled destination, and actions only; there are no due, collected, partial-payment, or delete columns.
 - Search, tabs, filtering, and pagination run on the backend. Tabs are All Invoices, In Hand, and Deposited. The legacy due-based `AKP-COL-*` receipts are excluded.
 - Settlement uses the existing `FinancialAccount` list and `specialGranted` permission. A signed-in user without that grant can view the register but cannot settle.
-- Existing orders can be registered with `npm run collections:backfill` in `backend` (preview first, then `--apply`). The script creates missing invoice rows and normalizes their amount; it leaves legacy due receipts untouched but excluded.
+- Existing orders can be registered with `npm run collections:backfill` in `backend` (preview first, then `--apply`). The script converts legacy receipts linked by `orderId` and creates missing invoice rows; unlinked legacy receipts remain excluded.
 - The Sales Orders row action **View Cash Collection** links to this register filtered by that invoice.
 
 ## Profit and loss
 
-`app/finance/profit-loss/page.tsx` is the management-accounts P&L. It is grouped under **Finance & Treasury → Accounts & Cash** and requires the `Profit & Loss` read feature. The page calls `GET /api/profit-loss?from=YYYY-MM-DD&to=YYYY-MM-DD` with `apiFetch`; default range is the current calendar month. Period presets are This Month, Last Month, This Quarter, Year to Date, and Custom Range. The from/to control is the shared `DateRangePicker` (`components/ui/date-range-picker.tsx`): one popover calendar selects the start and end dates, displays `dd MMM yyyy – dd MMM yyyy`, and commits only after the second date is chosen.
+`app/finance/profit-loss/page.tsx` is the management-accounts P&L. It is grouped under **Finance & Treasury → Accounts & Cash** and requires the `Profit & Loss` read feature. The page calls `GET /api/profit-loss?from=YYYY-MM-DD&to=YYYY-MM-DD` with `apiFetch`; the default range is the full current calendar year. Period presets are This Year, This Month, Last Month, Last 6 Months, and Custom Range. The from/to control is the shared `DateRangePicker` (`components/ui/date-range-picker.tsx`): one popover calendar selects the start and end dates, displays `dd MMM yyyy – dd MMM yyyy`, and commits only after the second date is chosen.
 
 The page shows four KPI cards (revenue, gross profit, operating expenses, net profit/loss) with previous-period changes, a rolling 12-month `ComposedChart` for revenue/operating expenses/net profit, a statement card, an expense-mix donut, territory gross-profit table, top clients, and a methodology note. `summary.cogsEstimated` and `summary.cogsCoveragePct` must be surfaced; do not present the COGS estimate as audited. Export writes Summary, Statement, 12-Month Trend, Territory, and Expenses sheets through `xlsx`.
 

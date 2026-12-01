@@ -1,6 +1,7 @@
 import express, { Application, Request, Response } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import config from "./config";
 import authRoutes from "./routes/authRoutes";
 import uploadRoutes from "./routes/uploadRoutes";
 import doctorRoutes from "./routes/doctorRoutes";
@@ -24,23 +25,31 @@ import { actorContextMiddleware } from "./middlewares/actorContextMiddleware";
 
 const app: Application = express();
 
+// Credentialed CORS needs an explicit origin: `*` is invalid with cookies.
+// Requests without an Origin header (server-to-server, curl, same-origin) are
+// allowed; unknown browser origins get no CORS headers, so the browser blocks
+// the response.
+const corsOptions: cors.CorsOptions = {
+  origin: (origin, callback) => {
+    if (!origin || config.cors.origins.includes(origin)) {
+      return callback(null, origin || true);
+    }
+    return callback(null, false);
+  },
+  methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+  allowedHeaders: [
+    "Content-Type",
+    "X-Requested-With",
+    "x-user-email",
+    "x-user-name",
+    "x-user-role",
+  ],
+  credentials: true,
+};
+
 // --- Core Middlewares ---
-app.use(
-  cors({
-    origin: (origin, callback) => callback(null, origin || true),
-    methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-    allowedHeaders: [
-      "Content-Type",
-      "Authorization",
-      "X-Requested-With",
-      "x-user-email",
-      "x-user-name",
-      "x-user-role",
-    ],
-    credentials: true,
-  })
-);
-app.options("*", cors({ origin: (origin, callback) => callback(null, origin || true), credentials: true }));
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 app.use(express.json());
 app.use(cookieParser());
 app.use(actorContextMiddleware);

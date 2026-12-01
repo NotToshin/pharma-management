@@ -221,18 +221,18 @@ function KpiCard({
 
 export default function ProfitLossPage() {
   const today = React.useMemo(() => new Date(), [])
-  const [preset, setPreset] = React.useState("this-month")
+  const [preset, setPreset] = React.useState("this-year")
   const [range, setRange] = React.useState<DateRange>(() => ({
-    from: firstOfMonth(today),
-    to: today,
+    from: new Date(today.getFullYear(), 0, 1),
+    to: new Date(today.getFullYear(), 11, 31),
   }))
   const [data, setData] = React.useState<PnlResponse | null>(null)
   const [isLoading, setIsLoading] = React.useState(true)
   const [isRefreshing, setIsRefreshing] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
-  const fromIso = isoDate(range.from || firstOfMonth(today))
-  const toIso = isoDate(range.to || today)
+  const fromIso = isoDate(range.from || new Date(today.getFullYear(), 0, 1))
+  const toIso = isoDate(range.to || new Date(today.getFullYear(), 11, 31))
 
   const load = React.useCallback(
     async (quiet = false) => {
@@ -268,16 +268,21 @@ export default function ProfitLossPage() {
   const applyPreset = (value: string) => {
     setPreset(value)
     const now = new Date()
-    if (value === "this-month") {
+    if (value === "this-year") {
+      setRange({
+        from: new Date(now.getFullYear(), 0, 1),
+        to: new Date(now.getFullYear(), 11, 31),
+      })
+    } else if (value === "this-month") {
       setRange({ from: firstOfMonth(now), to: now })
     } else if (value === "last-month") {
       const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1)
       setRange({ from: firstOfMonth(previous), to: lastOfMonth(previous) })
-    } else if (value === "this-quarter") {
-      const quarterStart = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1)
-      setRange({ from: quarterStart, to: now })
-    } else if (value === "ytd") {
-      setRange({ from: new Date(now.getFullYear(), 0, 1), to: now })
+    } else if (value === "last-6-months") {
+      setRange({
+        from: new Date(now.getFullYear(), now.getMonth() - 5, 1),
+        to: now,
+      })
     }
   }
 
@@ -407,10 +412,10 @@ export default function ProfitLossPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="text-xs">
+                      <SelectItem value="this-year">This Year</SelectItem>
                       <SelectItem value="this-month">This Month</SelectItem>
                       <SelectItem value="last-month">Last Month</SelectItem>
-                      <SelectItem value="this-quarter">This Quarter</SelectItem>
-                      <SelectItem value="ytd">Year to Date</SelectItem>
+                      <SelectItem value="last-6-months">Last 6 Months</SelectItem>
                       <SelectItem value="custom">Custom Range</SelectItem>
                     </SelectContent>
                   </Select>

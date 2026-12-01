@@ -17,20 +17,28 @@ Signed in `backend/src/middlewares/token.ts`.
 
 The refresh token is stored as a SHA-256 hash on `SystemUser.refreshTokenHash`. Login and refresh replace that hash, so only the latest refresh token matches. Logout sets it to `null`. `lastLogin` is formatted in `Asia/Dhaka`. Login writes audit action `Operator Authenticated`. Logout writes `Operator Session Terminated`.
 
-Express sets HttpOnly cookies on the API host: `accessToken` (5 minutes) and `refreshToken` (30 days). Their `maxAge` is read from the signed token's `exp` claim, so changing either `JWT_*_EXPIRES_IN` value changes the cookie lifetime automatically. Production uses `Secure` and `SameSite=None`. The login JSON also returns both tokens. Do not remove them unless `frontend/middleware.ts` and `apiFetch` change together.
+Express sets the session cookies on the API host and nowhere else:
 
-The session is sliding. Every refresh rotates the refresh token and re-sets every session cookie, so an operator who returns at least once every 30 days stays signed in without logging in again. An access token is short-lived by design: `apiFetch` silently exchanges the refresh token when the access token is missing or within 5 seconds of expiry.
+| Cookie | Lifetime | Contents |
+|---|---|---|
+| `accessToken` | `JWT_ACCESS_EXPIRES_IN`, default 5 minutes | Access JWT |
+| `refreshToken` | `JWT_REFRESH_EXPIRES_IN`, default 30 days | Refresh JWT |
 
-`setAuthSession` in `frontend/lib/auth.ts` copies the session for the Next.js app:
+Both use `httpOnly: true`, `secure: true`, `path: "/"`, and `sameSite: "lax"` in development or `"none"` in production (the Next.js frontend and the API are different sites there). `maxAge` is read from the signed token's `exp` claim, so changing either `JWT_*_EXPIRES_IN` value changes the cookie lifetime automatically. Chrome, Edge, and Firefox treat `http://localhost` as a secure context, so local development works without HTTPS; other browsers require HTTPS for `Secure` cookies. Login, refresh, and `POST /api/rbac/login` never include a token in their JSON body. Browser scripts must never receive, store, or send a JWT themselves.
+
+CORS uses an explicit allow-list (`config.cors.origins`, from the comma-separated `CORS_ORIGINS` env value) with `credentials: true`; a wildcard origin is never used. Local development defaults to `http://localhost:3000` and `http://127.0.0.1:3000`. Production must set `CORS_ORIGINS` to the deployed frontend origin. Requests without an `Origin` header (server-to-server, curl) are allowed.
+
+The session is sliding. Every refresh rotates the refresh token and re-sets every session cookie, so an operator who returns at least once every 30 days stays signed in without logging in again. An access token is short-lived by design: `apiFetch` silently exchanges the refresh cookie when a request returns `401`.
+
+`setAuthSession` in `frontend/lib/auth.ts` stores only non-sensitive data so the Next.js app can render and route without touching a token:
 
 | Store | Name | Life | Contents |
 |---|---|---|---|
-| Cookie | `ak_session` | 30 days (refresh token lifetime) | `"true"`. Not a JWT. Middleware treats this as logged in |
-| Cookie | `accessToken`, `token` | 5 minutes | Access JWT, readable by JavaScript |
-| Cookie | `refreshToken` | 30 days | Refresh JWT, readable by JavaScript |
-| Cookie | `ak_role`, `ak_rbac` | 30 days (refresh token lifetime) | Role text, and `"true"` if super admin or the user has an RBAC grant |
+| Cookie | `ak_session` | 30 days | `"true"`. Not a JWT. Middleware treats this as logged in |
+| Cookie | `ak_role`, `ak_rbac` | 30 days | Role text, and `"true"` if super admin or the user has an RBAC grant |
 | `localStorage` | `user`, `ak_user` | Until logout | User JSON, including `avatar` and `permissions` |
-| `localStorage` | `token`, `ak_token`, `refreshToken`, `ak_refreshToken` | Until logout | Token copies |
+
+`setAuthSession` accepts `{ user }` only. On sign-in and on shell boot, `purgeLegacyClientTokens` also expires any legacy `accessToken` / `refreshToken` / `token` / `ak_token` cookie left by the old client and removes legacy `localStorage` token keys. That cleanup never reads a JWT and the browser ignores it for the HttpOnly cookies. `accessToken` and `refreshToken` belong to the API; browser code cannot read, write, or delete them (`document.cookie` cannot modify an HttpOnly cookie).
 
 The Account Overview dialog is the operator profile update. A successful image upload is persisted immediately with authenticated `PATCH /api/auth/profile` as `{ avatar }`; **Save Changes** persists the display name as `{ name }`. `avatar` must be a `https://res.cloudinary.com/.../image/upload/...` URL produced by a backend-signed Cloudinary upload. Login and refresh include `avatar`. Each returned user is merged into the stored session user and broadcast with the `ak-user-updated` window event so the header and sidebar update immediately.
 
@@ -40,34 +48,34 @@ The login page calls `POST /api/auth/login` with `fetch`, not `apiFetch`. Auth r
 
 | Route | Result |
 |---|---|
-| `POST /api/auth/login` | Both tokens, HttpOnly cookies, user with `permissions` and `avatar` |
+| `POST /api/auth/login` | Sets both HttpOnly cookies. Returns `{ user }` with `permissions` and `avatar`. No token in JSON |
 | `PATCH /api/auth/profile` | `requireAuth()`. Accepts `{ name? }` and/or `{ avatar? }` for the caller's own profile, updates only the supplied fields, and returns the refreshed user payload |
-| `POST /api/auth/refresh-token` | Body or cookie. Rotates both tokens when the hash matches |
-| `POST /api/auth/logout` | Uses the refresh **cookie** only. Invalid cookie still returns `200` and clears cookies |
-| `POST /api/rbac/login` | Access token only. No refresh token. The UI does not call this |
+| `POST /api/auth/refresh-token` | Reads `req.cookies.refreshToken` only. Rotates both cookies when the hash matches. A request body is ignored |
+| `POST /api/auth/logout` | Uses the refresh **cookie** only. Invalid cookie still returns `200` and clears every auth cookie with matching options |
+| `POST /api/rbac/login` | Sets an access cookie only. No refresh token. Returns `{ user }`. The UI does not call this |
 
 `POST /api/uploads/signature` is also protected by `requireAuth()`; it returns a short-lived Cloudinary upload signature and never returns the API secret.
 
-`apiFetch` (`frontend/lib/api.ts`) refreshes if the access token is missing or inside 5 seconds of expiry. Concurrent callers share one refresh. It sends `Authorization: Bearer` plus `x-user-email`, `x-user-name`, and `x-user-role`. Those headers are for audit context, not authorization. On refresh failure it clears storage and redirects to `/login?expired=1`.
+`apiFetch` (`frontend/lib/api.ts`) sends `credentials: "include"` on every request and never builds an `Authorization` header. On `401` it calls `POST /api/auth/refresh-token` (concurrent callers share one request) and retries the original request. It still sends `x-user-email`, `x-user-name`, and `x-user-role` for audit context. On refresh failure it clears the client flags and redirects to `/login?expired=1`.
 
-The app shell shows “Authenticating secure session...” only while that check is in progress. A stored user with a live access token opens the page. A refresh token restores the session. Anything else clears the leftover cookies and uses a full navigation to `/login`, so a stale `ak_session` or refresh cookie cannot send the browser back to the same waiting screen.
+The app shell shows “Authenticating secure session...” only while that check is in progress. A cached session user opens the page directly. Without one, the shell silently refreshes through the HttpOnly cookie to restore the profile. Anything else clears the leftover flags and uses a full navigation to `/login`, so a stale `ak_session` cannot send the browser back to the same waiting screen.
 
 Login and refresh user payloads include `avatar`, `territoryId`, `territoryRef`, and the master territory name. The avatar is a Cloudinary secure URL uploaded from the browser after a backend signature, through the shared `ImageUploader`; the profile update endpoint stores it on `SystemUser.avatar`. Operator provisioning requires a master territory ID; editing credentials without an assignment change preserves it. Territory is an assignment, not an authorization grant or an automatic data-scope restriction. See [BACKEND_ARCHITECTURE.md](./BACKEND_ARCHITECTURE.md#territory-assignments).
 
-Refresh tries each candidate token. A hash mismatch continues to the next candidate so a parallel refresh does not kill the session. `status === "Restricted"` cannot log in or refresh (`403`). A null `refreshTokenHash` is `401`.
+Refresh reads the single HttpOnly refresh cookie. A missing or rotated cookie is `401`. `status === "Restricted"` cannot log in or refresh (`403`). A null `refreshTokenHash` is `401`.
 
-Because refresh rotates the token, two tabs can race. On a `401` from the refresh endpoint, `apiFetch` waits 250 ms and re-reads the stored token once; if another tab produced a new token it retries with that copy instead of clearing the session. A genuine rotation (another login) still signs the older session out, and the next failed refresh sends the operator to `/login?expired=1`.
+Because refresh rotates the token, two tabs can race. On a `401` from the refresh endpoint, `apiFetch` waits 250 ms and retries once; by then the browser holds the cookie the other tab received, so the shared session survives. A genuine rotation (another login) still signs the older session out, and the next failed refresh sends the operator to `/login?expired=1`.
 
 ## Where checks live
 
 | Check | File | What it does |
 |---|---|---|
-| Page session | `frontend/middleware.ts` | Allows the page if `ak_session=true`, a non-expired `refreshToken` cookie, or a non-expired access cookie (`accessToken`, `token`, `ak_token`). Otherwise `/login`. `/login?expired=1` stays on the login page and clears those cookies |
+| Page session | `frontend/middleware.ts` | Allows the page only when `ak_session=true`. It cannot read `localStorage` and does not read token cookies (they are HttpOnly and may belong to another host). Otherwise `/login`. `/login?expired=1` stays on the login page and clears the flags plus the retired `token` / `ak_token` aliases |
 | RBAC page | same file | `/settings/rbac` also needs super-admin role text or `ak_rbac=true`, else `/dashboard?unauthorized=rbac`. Session stays active |
 | Page UI | `frontend/app/layout.tsx` | Hides a catalogued page when `userCan(..., "view")` is false. Unknown paths are allowed |
 | Buttons | `frontend/components/permission-gate.tsx` | `userCan` in `frontend/lib/permissions.ts`. `view` maps to `read`. Cards use `overview:<key>` |
-| Audit actor | `backend/src/middlewares/actorContextMiddleware.ts` | Every API request. Does **not** reject a missing or invalid token. May attribute the audit from `x-user-email` |
-| API auth | `backend/src/middlewares/requireAuth.ts` | Bearer token first, then the access cookie. Loads the role from the database, not from `x-user-role` |
+| Audit actor | `backend/src/middlewares/actorContextMiddleware.ts` | Every API request. Reads the access cookie only. Does **not** reject a missing or invalid token. May attribute the audit from `x-user-email` |
+| API auth | `backend/src/middlewares/requireAuth.ts` | `req.cookies.accessToken` only; there is no `Authorization` header fallback. Loads the role from the database, not from `x-user-role` |
 | Module action | same file | `requirePermission(moduleName, "read" \| "create" \| "edit" \| "delete" \| "specialGranted")`. A module-name array accepts that action on any listed module; single-module checks are unchanged |
 
 `/api/rbac/roles` and `/api/rbac/users` call `requireAuth("SUPER_ADMIN")`. Territory master creation calls `requireAuth()` and accepts create permission on `Territory Sales Breakdown` or `Target Vs Achievement`. Territory update and delete authenticate and require the matching action on `Territory Sales Breakdown`. All order mutations call `requireAuth()` and check the matching `Sales Orders` create/edit/delete permission. Collection list/detail/metrics routes require the `Delivery Cash Collections` read grant; invoice editing requires the edit grant; `POST /api/collections/settle` requires `specialGranted`. Automatic invoice entries created during sales booking use the Sales Orders create authorization. `GET /api/profit-loss` requires the `Profit & Loss` read grant. Most other business routes do not authenticate. Do not copy that gap.

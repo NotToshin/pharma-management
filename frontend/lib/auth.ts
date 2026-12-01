@@ -1,7 +1,10 @@
 /**
  * AK Pharma Authentication & Session Utilities
- * Provides cookie-based and local storage token management
- * compatible with Next.js Client Components, Server Components, and Edge Middleware.
+ *
+ * The API owns the session: `accessToken` and `refreshToken` live only in
+ * HttpOnly cookies, so this module never reads, writes, or decodes a JWT.
+ * It keeps the non-sensitive Next.js session flags and the cached user profile
+ * that the client shell renders.
  */
 import { getApiUrl } from "./api"
 
@@ -20,32 +23,36 @@ export interface AuthUser {
 }
 
 export interface AuthSessionData {
-  accessToken?: string
-  refreshToken?: string
   user?: AuthUser
 }
 
-const COOKIE_ACCESS_TOKEN = "accessToken"
-const COOKIE_TOKEN_ALIAS = "token"
-const COOKIE_REFRESH_TOKEN = "refreshToken"
+const COOKIE_SESSION = "ak_session"
+const COOKIE_ROLE = "ak_role"
+const COOKIE_RBAC = "ak_rbac"
 
-const STORAGE_TOKEN = "token"
-const STORAGE_AK_TOKEN = "ak_token"
 const STORAGE_USER = "user"
 const STORAGE_AK_USER = "ak_user"
 
-// Fallbacks only. Real cookie lifetimes come from the JWT `exp` claims so the
-// browser never drops a token the server still accepts.
-const DEFAULT_ACCESS_MAX_AGE = 5 * 60 // 5 minutes
-const DEFAULT_REFRESH_MAX_AGE = 30 * 24 * 60 * 60 // 30 days
+// Session flags follow the refresh-token window. The real token expiry lives in
+// the HttpOnly cookies, so this is only a client-side hint for the Next.js
+// middleware and the boot screen.
+const DEFAULT_SESSION_MAX_AGE = 30 * 24 * 60 * 60 // 30 days
 
 /**
- * Sets a browser cookie with standard security attributes
+ * Names used by the retired client-side token session. They are deleted, never
+ * read or written, so a browser that signed in before the HttpOnly migration
+ * cannot keep an exposed JWT in `document.cookie` or local storage.
+ */
+const LEGACY_TOKEN_COOKIES = ["accessToken", "refreshToken", "token", "ak_token"]
+const LEGACY_TOKEN_STORAGE_KEYS = ["token", "ak_token", "refreshToken", "ak_refreshToken"]
+
+/**
+ * Sets a non-sensitive browser cookie (session flag, role text).
  */
 export function setCookie(
   name: string,
   value: string,
-  maxAgeSeconds: number = DEFAULT_REFRESH_MAX_AGE
+  maxAgeSeconds: number = DEFAULT_SESSION_MAX_AGE
 ) {
   if (typeof document === "undefined") return
 
@@ -56,7 +63,7 @@ export function setCookie(
 }
 
 /**
- * Gets a cookie value by name from document.cookie
+ * Gets a non-sensitive cookie value by name from document.cookie
  */
 export function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null
@@ -72,130 +79,63 @@ export function getCookie(name: string): string | null {
 }
 
 /**
- * Deletes a cookie by name
+ * Deletes a non-sensitive cookie by name. HttpOnly session cookies cannot be
+ * touched here, which is exactly the protection we want.
  */
-export function deleteCookie(name: string) {
+function deleteCookie(name: string) {
   if (typeof document === "undefined") return
   document.cookie = `${name}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax`
 }
 
 /**
- * Checks if a JWT token is expired (without heavy external libraries)
+ * One-way cleanup of the previous JS-managed token session. It only expires and
+ * removes; it never reads a token value. HttpOnly session cookies ignore these
+ * writes, so the current session is unaffected.
  */
-export function isTokenExpired(token: string): boolean {
-  if (!token) return true
-  try {
-    const parts = token.split(".")
-    if (parts.length !== 3) return true
+export function purgeLegacyClientTokens() {
+  if (typeof window === "undefined") return
 
-    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/")
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split("")
-        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-        .join("")
-    )
-    const decoded = JSON.parse(jsonPayload)
-
-    if (!decoded.exp) return false
-    // Buffer by 5 seconds
-    return decoded.exp * 1000 <= Date.now() + 5000
-  } catch {
-    return true
+  for (const name of LEGACY_TOKEN_COOKIES) {
+    deleteCookie(name)
+  }
+  for (const key of LEGACY_TOKEN_STORAGE_KEYS) {
+    try {
+      localStorage.removeItem(key)
+    } catch {
+      // Storage can be unavailable in private mode; nothing else to clean.
+    }
   }
 }
 
 /**
- * Decodes user payload from JWT token
+ * Stores the session user profile and the non-sensitive flags the Next.js
+ * middleware reads. Tokens are intentionally not part of this payload.
  */
-export function decodeTokenPayload(token: string): any | null {
-  if (!token) return null
-  try {
-    const parts = token.split(".")
-    if (parts.length !== 3) return null
-    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/")
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split("")
-        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-        .join("")
-    )
-    return JSON.parse(jsonPayload)
-  } catch {
-    return null
-  }
-}
+export function setAuthSession({ user }: AuthSessionData) {
+  if (typeof window === "undefined") return
 
-/**
- * Cookie lifetime for a token, taken from its `exp` claim so the browser keeps
- * the token for exactly as long as the API accepts it.
- */
-function getTokenRemainingSeconds(
-  token: string | undefined,
-  fallbackSeconds: number
-): number {
-  if (!token) return fallbackSeconds
+  // Drop any JWT left behind by an older build before the new session starts.
+  purgeLegacyClientTokens()
 
-  const payload = decodeTokenPayload(token)
-  if (!payload || typeof payload.exp !== "number") return fallbackSeconds
+  // Non-sensitive session flag for Next.js edge middleware awareness
+  setCookie(COOKIE_SESSION, "true", DEFAULT_SESSION_MAX_AGE)
 
-  return Math.max(Math.floor(payload.exp - Date.now() / 1000), 0)
-}
-
-/**
- * Sets auth session profile, accessToken, and refreshToken in localStorage and cookies.
- */
-export function setAuthSession({
-  user,
-  accessToken,
-  refreshToken,
-}: AuthSessionData) {
-  if (typeof window !== "undefined") {
-    const accessMaxAge = getTokenRemainingSeconds(
-      accessToken,
-      DEFAULT_ACCESS_MAX_AGE
-    )
-    const refreshMaxAge = getTokenRemainingSeconds(
-      refreshToken,
-      DEFAULT_REFRESH_MAX_AGE
-    )
-    // The session flag follows the refresh token, so edge middleware keeps the
-    // operator signed in for the whole refresh window (30 days by default).
-    const maxAge = refreshToken ? refreshMaxAge : DEFAULT_REFRESH_MAX_AGE
-
-    // Non-sensitive session flag for Next.js edge middleware awareness
-    setCookie("ak_session", "true", maxAge)
-
-    if (accessToken) {
-      setCookie(COOKIE_ACCESS_TOKEN, accessToken, accessMaxAge)
-      setCookie(COOKIE_TOKEN_ALIAS, accessToken, accessMaxAge)
-      localStorage.setItem(STORAGE_TOKEN, accessToken)
-      localStorage.setItem(STORAGE_AK_TOKEN, accessToken)
-    }
-
-    if (refreshToken) {
-      setCookie(COOKIE_REFRESH_TOKEN, refreshToken, refreshMaxAge)
-      localStorage.setItem("refreshToken", refreshToken)
-      localStorage.setItem("ak_refreshToken", refreshToken)
-    }
-
-    if (user) {
-      const userRole = user.role || user.roleName || (user as any).roleCode || ""
-      setCookie("ak_role", userRole, maxAge)
-      const hasRbac = Boolean(
-        isUserSuperAdmin(user) ||
-        user.permissions?.some(
-          (p: any) =>
-            (p.module || "").toLowerCase().includes("role permission") ||
-            (p.module || "").toLowerCase().includes("rbac")
-        )
+  if (user) {
+    const userRole = user.role || user.roleName || (user as any).roleCode || ""
+    setCookie(COOKIE_ROLE, userRole, DEFAULT_SESSION_MAX_AGE)
+    const hasRbac = Boolean(
+      isUserSuperAdmin(user) ||
+      user.permissions?.some(
+        (p: any) =>
+          (p.module || "").toLowerCase().includes("role permission") ||
+          (p.module || "").toLowerCase().includes("rbac")
       )
-      setCookie("ak_rbac", hasRbac ? "true" : "false", maxAge)
-      const userJson = JSON.stringify(user)
-      localStorage.setItem(STORAGE_USER, userJson)
-      localStorage.setItem(STORAGE_AK_USER, userJson)
-      window.dispatchEvent(new Event("ak-permissions-updated"))
-    }
+    )
+    setCookie(COOKIE_RBAC, hasRbac ? "true" : "false", DEFAULT_SESSION_MAX_AGE)
+    const userJson = JSON.stringify(user)
+    localStorage.setItem(STORAGE_USER, userJson)
+    localStorage.setItem(STORAGE_AK_USER, userJson)
+    window.dispatchEvent(new Event("ak-permissions-updated"))
   }
 }
 
@@ -222,26 +162,6 @@ export function isUserSuperAdmin(user?: AuthUser | null): boolean {
 }
 
 /**
- * Retrieves the current access token, preferring one that has not expired.
- * An expired cookie must not hide a newer token stored after a silent refresh.
- */
-export function getAccessToken(): string | null {
-  const candidates: string[] = []
-  const cookieToken =
-    getCookie(COOKIE_ACCESS_TOKEN) || getCookie(COOKIE_TOKEN_ALIAS)
-  if (cookieToken) candidates.push(cookieToken)
-
-  if (typeof window !== "undefined") {
-    const stored =
-      localStorage.getItem(STORAGE_TOKEN) ||
-      localStorage.getItem(STORAGE_AK_TOKEN)
-    if (stored) candidates.push(stored)
-  }
-
-  return candidates.find((token) => !isTokenExpired(token)) || candidates[0] || null
-}
-
-/**
  * Retrieves the currently stored user profile
  */
 export function getStoredUser(): AuthUser | null {
@@ -259,12 +179,12 @@ export function getStoredUser(): AuthUser | null {
 }
 
 /**
- * Checks whether user currently has an active session
+ * Checks whether the browser still holds a session flag or a cached user. The
+ * API remains the authority: a stale flag is corrected by the first 401.
  */
 export function isAuthenticated(): boolean {
-  if (typeof document !== "undefined") {
-    const hasSessionCookie = Boolean(getCookie("ak_session") || getCookie("accessToken") || getCookie("token"))
-    if (hasSessionCookie) return true
+  if (typeof document !== "undefined" && getCookie(COOKIE_SESSION) === "true") {
+    return true
   }
   return Boolean(getStoredUser())
 }
@@ -289,44 +209,19 @@ export function updateStoredUser(patch: Partial<AuthUser>): AuthUser | null {
 }
 
 /**
- * Retrieves the current refresh token from cookies or localStorage
- */
-export function getStoredRefreshToken(): string | null {
-  const candidates: string[] = []
-
-  if (typeof window !== "undefined") {
-    const stored =
-      localStorage.getItem("refreshToken") ||
-      localStorage.getItem("ak_refreshToken")
-    if (stored) candidates.push(stored)
-  }
-
-  const cookieToken = getCookie(COOKIE_REFRESH_TOKEN)
-  if (cookieToken) candidates.push(cookieToken)
-
-  return candidates.find((token) => !isTokenExpired(token)) || null
-}
-
-/**
- * Clears session data from localStorage and non-sensitive frontend cookies
+ * Clears the client-side session flags and cached profile. The HttpOnly session
+ * cookies are cleared by the API (logout) or simply expire; JavaScript cannot
+ * and does not touch them.
  */
 export function clearAuthSession() {
-  // Clear frontend session flag
-  deleteCookie("ak_session")
-  deleteCookie("ak_role")
-  deleteCookie("ak_rbac")
-  deleteCookie(COOKIE_ACCESS_TOKEN)
-  deleteCookie(COOKIE_TOKEN_ALIAS)
-  deleteCookie(COOKIE_REFRESH_TOKEN)
+  deleteCookie(COOKIE_SESSION)
+  deleteCookie(COOKIE_ROLE)
+  deleteCookie(COOKIE_RBAC)
 
-  // Clear localStorage
   if (typeof window !== "undefined") {
-    localStorage.removeItem(STORAGE_TOKEN)
-    localStorage.removeItem(STORAGE_AK_TOKEN)
     localStorage.removeItem(STORAGE_USER)
     localStorage.removeItem(STORAGE_AK_USER)
-    localStorage.removeItem("refreshToken")
-    localStorage.removeItem("ak_refreshToken")
+    purgeLegacyClientTokens()
   }
 }
 
@@ -337,16 +232,15 @@ export async function logout(apiUrl?: string) {
   try {
     const baseApi = apiUrl ? apiUrl.replace(/\/$/, "") : getApiUrl()
 
-    const token = getAccessToken()
     const user = getStoredUser()
     const headers: Record<string, string> = { "Content-Type": "application/json" }
-    if (token) headers["Authorization"] = `Bearer ${token}`
     if (user?.email) headers["x-user-email"] = user.email
     if (user?.name) headers["x-user-name"] = user.name
     const userRole = user?.role || (user as any)?.roleCode || (user as any)?.roleName
     if (userRole) headers["x-user-role"] = userRole
 
-    // Call backend to invalidate refresh token and record audit trail
+    // Call backend to invalidate the refresh token and record the audit trail.
+    // The browser attaches the HttpOnly cookies; no token header is needed.
     await fetch(`${baseApi}/auth/logout`, {
       method: "POST",
       credentials: "include",

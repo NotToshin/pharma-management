@@ -2,52 +2,16 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
 /**
- * Checks if a JWT token is expired
+ * The API keeps `accessToken` and `refreshToken` in HttpOnly cookies, so this
+ * middleware never reads them. It only checks the non-sensitive `ak_session`
+ * flag written after a successful login. The API still authenticates every
+ * request; a forged flag can open a page but not a single protected endpoint.
+ *
+ * `token` and `ak_token` are the retired client-managed aliases. They are the
+ * only cookie names deleted here: `accessToken` / `refreshToken` belong to the
+ * API and must not be cleared by the frontend host.
  */
-function isTokenExpired(token: string): boolean {
-  if (!token) return true
-  try {
-    const parts = token.split(".")
-    if (parts.length !== 3) return true
-
-    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/")
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split("")
-        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-        .join("")
-    )
-    const decoded = JSON.parse(jsonPayload)
-
-    if (!decoded.exp) return false
-    return decoded.exp * 1000 <= Date.now()
-  } catch {
-    return true
-  }
-}
-
-/**
- * Safely extracts user role from token or cookie
- */
-function getUserRole(token?: string, cookieRole?: string): string | null {
-  if (cookieRole) return cookieRole
-  if (!token) return null
-  try {
-    const parts = token.split(".")
-    if (parts.length !== 3) return null
-    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/")
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split("")
-        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-        .join("")
-    )
-    const decoded = JSON.parse(jsonPayload)
-    return decoded.role || null
-  } catch {
-    return null
-  }
-}
+const LEGACY_CLIENT_COOKIES = ["token", "ak_token"]
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
@@ -61,23 +25,8 @@ export function middleware(request: NextRequest) {
     return NextResponse.next()
   }
 
-  // 2. Read session flag or access token from cookies
-  const sessionFlag = request.cookies.get("ak_session")?.value
-  const accessTokenCookie =
-    request.cookies.get("accessToken")?.value ||
-    request.cookies.get("token")?.value ||
-    request.cookies.get("ak_token")?.value
-
-  const refreshTokenCookie = request.cookies.get("refreshToken")?.value
-  const hasRefreshSession = Boolean(
-    refreshTokenCookie && !isTokenExpired(refreshTokenCookie)
-  )
-  // An expired access token is recoverable while the 7-day session or refresh token remains.
-  const hasValidSession = Boolean(
-    sessionFlag === "true" ||
-    hasRefreshSession ||
-    (accessTokenCookie && !isTokenExpired(accessTokenCookie))
-  )
+  // 2. Session awareness comes from the non-sensitive flag only
+  const hasValidSession = request.cookies.get("ak_session")?.value === "true"
   const isLoginPage = pathname === "/login"
   const isRootPage = pathname === "/"
 
@@ -91,11 +40,11 @@ export function middleware(request: NextRequest) {
 
   // 4. Authenticated user visiting /login -> redirect directly to /dashboard.
   // expired=1 is an explicit sign-in request from the app shell. Honor it and
-  // drop leftover session cookies so they cannot bounce the browser back.
+  // drop the client-side session flags so they cannot bounce the browser back.
   if (isLoginPage) {
     if (request.nextUrl.searchParams.get("expired") === "1") {
       const response = NextResponse.next()
-      for (const name of ["ak_session", "accessToken", "token", "ak_token", "refreshToken"]) {
+      for (const name of ["ak_session", "ak_role", "ak_rbac", ...LEGACY_CLIENT_COOKIES]) {
         response.cookies.delete(name)
       }
       return response
@@ -112,33 +61,14 @@ export function middleware(request: NextRequest) {
     if (pathname && pathname !== "/dashboard") {
       loginUrl.searchParams.set("from", pathname)
     }
-    if (
-      accessTokenCookie &&
-      isTokenExpired(accessTokenCookie) &&
-      !hasRefreshSession &&
-      sessionFlag !== "true"
-    ) {
-      loginUrl.searchParams.set("expired", "1")
-    }
-
-    const response = NextResponse.redirect(loginUrl)
-
-    // Invalidate expired cookie on the response
-    if (accessTokenCookie) {
-      response.cookies.delete("accessToken")
-      response.cookies.delete("token")
-      response.cookies.delete("ak_token")
-    }
-
-    return response
+    return NextResponse.redirect(loginUrl)
   }
 
   // 6. RBAC Route Protection: /settings/rbac is restricted to accounts with Super Admin or RBAC permission
   if (pathname.startsWith("/settings/rbac")) {
     const roleCookie = request.cookies.get("ak_role")?.value
     const rbacFlag = request.cookies.get("ak_rbac")?.value
-    const userRole = getUserRole(accessTokenCookie, roleCookie)
-    const normalizedRole = (userRole || "").replace(/[\s_]+/g, "").toUpperCase()
+    const normalizedRole = (roleCookie || "").replace(/[\s_]+/g, "").toUpperCase()
 
     // If role is detected and neither SUPERADMIN nor RBAC permitted, redirect to dashboard (keep session active, no logout)
     const isSuperAdminRole =

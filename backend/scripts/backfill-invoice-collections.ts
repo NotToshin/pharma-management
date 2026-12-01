@@ -9,24 +9,13 @@ const prisma = new PrismaClient();
 const apply = process.argv.includes("--apply");
 const normalize = (value: string) => value.trim().toLowerCase();
 
+type Receipt = Awaited<ReturnType<typeof prisma.deliveryCollection.findMany>>[number];
+
 async function main() {
-  const [orders, automaticRows, clients, legacyRows] = await Promise.all([
+  const [orders, receipts, clients] = await Promise.all([
     prisma.order.findMany({ orderBy: { createdAt: "asc" } }),
-    prisma.deliveryCollection.findMany({
-      where: { receiptNo: { startsWith: "AKP-INV-" } },
-      select: {
-        id: true,
-        receiptNo: true,
-        orderId: true,
-        status: true,
-        totalInvoiceAmount: true,
-        amountCollected: true,
-      },
-    }),
+    prisma.deliveryCollection.findMany({ orderBy: { createdAt: "asc" } }),
     prisma.client.findMany({ select: { pharmacyName: true, clientCode: true } }),
-    prisma.deliveryCollection.count({
-      where: { receiptNo: { startsWith: "AKP-COL-" } },
-    }),
   ]);
 
   const clientCodesByName = new Map<string, string[]>();
@@ -38,52 +27,149 @@ async function main() {
     clientCodesByName.set(key, codes);
   }
 
-  const autoByOrderId = new Map(
-    automaticRows
-      .filter((row) => row.orderId)
-      .map((row) => [row.orderId as string, row])
-  );
-  const autoByReceipt = new Set(automaticRows.map((row) => row.receiptNo));
+  const automaticRows = receipts.filter((row) => row.receiptNo.startsWith("AKP-INV-"));
+  const legacyRows = receipts.filter((row) => !row.receiptNo.startsWith("AKP-INV-"));
 
-  const missing = orders.filter(
-    (order) => !autoByOrderId.has(order.id) && !autoByReceipt.has(invoiceReceiptNumber(order))
-  );
+  const autoByOrderId = new Map<string, Receipt>();
+  for (const row of automaticRows) {
+    if (row.orderId && !autoByOrderId.has(row.orderId)) autoByOrderId.set(row.orderId, row);
+  }
+
+  const legacyByOrderId = new Map<string, Receipt[]>();
+  for (const row of legacyRows) {
+    if (!row.orderId) continue;
+    const rows = legacyByOrderId.get(row.orderId) || [];
+    rows.push(row);
+    legacyByOrderId.set(row.orderId, rows);
+  }
 
   const normalizations = orders.flatMap((order) => {
     const row = autoByOrderId.get(order.id);
     if (!row) return [];
-    const amount = Math.max(0, Number(order.orderValue) || 0);
+    const total = Math.max(0, Number(order.orderValue) || 0);
     const cancelled = order.status === "Cancelled";
+    const cleared = row.status === "Cleared & Deposited";
+    const collected = cancelled
+      ? 0
+      : cleared
+        ? Math.min(total, Math.max(0, Number(row.amountCollected) || 0))
+        : total;
+    const due = 0;
+    const status = cancelled
+      ? "Bounced / Rejected"
+      : cleared
+        ? "Cleared & Deposited"
+        : "Pending Vault Clearance";
     const needsUpdate =
-      Math.abs(Number(row.totalInvoiceAmount) - amount) > 0.009 ||
-      Math.abs(Number(row.amountCollected) - (cancelled ? 0 : amount)) > 0.009 ||
-      (cancelled && row.status !== "Bounced / Rejected");
-    return needsUpdate ? [{ order, row, amount, cancelled }] : [];
+      Math.abs(Number(row.totalInvoiceAmount) - total) > 0.009 ||
+      Math.abs(Number(row.amountCollected) - collected) > 0.009 ||
+      Math.abs(Number(row.dueAmountRemaining) - due) > 0.009 ||
+      row.status !== status;
+    return needsUpdate ? [{ order, row, total, collected, due, status }] : [];
   });
+
+  const conversions = orders.flatMap((order) => {
+    if (autoByOrderId.has(order.id)) return [];
+    const legacy = legacyByOrderId.get(order.id) || [];
+    if (legacy.length === 0) return [];
+    const row = legacy[0];
+    const total = Math.max(0, Number(order.orderValue) || 0);
+    const cancelled = order.status === "Cancelled";
+    const legacyCleared = row.status === "Cleared & Deposited";
+    const collected = cancelled
+      ? 0
+      : legacyCleared
+        ? Math.min(total, Math.max(0, Number(row.amountCollected) || 0))
+        : total;
+    const due = 0;
+    const status = cancelled
+      ? "Bounced / Rejected"
+      : legacyCleared
+        ? "Cleared & Deposited"
+        : "Pending Vault Clearance";
+    return [{
+      order,
+      legacy: row,
+      duplicateLegacyCount: legacy.length,
+      total,
+      collected,
+      due,
+      status,
+      legacyTotal: Number(row.totalInvoiceAmount) || 0,
+      legacyCollected: Number(row.amountCollected) || 0,
+      legacyStatus: row.status,
+    }];
+  });
+
+  const convertedOrderIds = new Set(conversions.map((row) => row.order.id));
+  const missing = orders.filter(
+    (order) =>
+      !autoByOrderId.has(order.id) &&
+      !convertedOrderIds.has(order.id) &&
+      !automaticRows.some((row) => row.receiptNo === invoiceReceiptNumber(order))
+  );
 
   console.log({
     mode: apply ? "apply" : "preview",
     orders: orders.length,
     automaticRows: automaticRows.length,
-    missingAutomaticRows: missing.length,
-    rowsToNormalize: normalizations.length,
-    legacyDueReceipts: legacyRows,
-    legacyNote: "AKP-COL-* rows are legacy due receipts and are excluded from the new invoice register.",
-    sample: missing.slice(0, 10).map((order) => {
-      const codes = clientCodesByName.get(normalize(order.pharmacyName)) || [];
-      return {
-        orderNumber: order.orderNumber,
-        invoiceNumber: order.invoiceNumber,
-        status: order.status,
-        orderValue: order.orderValue,
-        clientCode: codes.length === 1 ? codes[0] : null,
-      };
-    }),
+    legacyReceipts: legacyRows.length,
+    legacyLinkedOrders: legacyByOrderId.size,
+    ordersToConvertFromLegacy: conversions.length,
+    ordersToCreate: missing.length,
+    automaticRowsToNormalize: normalizations.length,
+    multipleLegacyReceipts: conversions.filter((row) => row.duplicateLegacyCount > 1).length,
+    sampleConversions: conversions.slice(0, 10).map((row) => ({
+      orderNumber: row.order.orderNumber,
+      legacyReceipt: row.legacy.receiptNo,
+      legacyStatus: row.legacyStatus,
+      orderValue: row.total,
+      legacyInvoiceAmount: row.legacyTotal,
+      legacyCollected: row.legacyCollected,
+      newCollected: row.collected,
+      newDue: row.due,
+      newStatus: row.status,
+    })),
+    sampleCreates: missing.slice(0, 10).map((order) => ({
+      orderNumber: order.orderNumber,
+      invoiceNumber: order.invoiceNumber,
+      status: order.status,
+      orderValue: order.orderValue,
+    })),
   });
 
   if (!apply) {
-    console.log("Preview only. Re-run with --apply to create/normalize invoice register rows.");
+    console.log("Preview only. Re-run with --apply to convert legacy receipts, create missing invoice rows, and normalize existing rows.");
     return;
+  }
+
+  let converted = 0;
+  for (const row of conversions) {
+    const { order, legacy } = row;
+    const codes = clientCodesByName.get(normalize(order.pharmacyName)) || [];
+    const clientCode = legacy.clientCode || (codes.length === 1 ? codes[0] : null);
+    await prisma.$transaction(async (tx) => {
+      await tx.deliveryCollection.update({
+        where: { id: legacy.id },
+        data: {
+          receiptNo: invoiceReceiptNumber(order),
+          invoiceNo: order.invoiceNumber || order.orderNumber,
+          orderId: order.id,
+          clientCode,
+          chemistName: order.pharmacyName,
+          territoryId: order.territoryId,
+          territory: order.territory,
+          salesRepName: order.assignedMio,
+          totalInvoiceAmount: row.total,
+          amountCollected: row.collected,
+          dueAmountRemaining: row.due,
+          collectionDate: legacy.collectionDate || order.orderDate,
+          status: row.status,
+          notes: legacy.notes || `Migrated from legacy receipt ${legacy.receiptNo}.`,
+        },
+      });
+    });
+    converted++;
   }
 
   let created = 0;
@@ -97,7 +183,7 @@ async function main() {
   }
 
   let updated = 0;
-  for (const { order, amount, cancelled } of normalizations) {
+  for (const { order, total, collected, due, status } of normalizations) {
     await prisma.deliveryCollection.updateMany({
       where: { orderId: order.id, receiptNo: invoiceReceiptNumber(order) },
       data: {
@@ -106,16 +192,16 @@ async function main() {
         territoryId: order.territoryId,
         territory: order.territory,
         salesRepName: order.assignedMio,
-        totalInvoiceAmount: amount,
-        amountCollected: cancelled ? 0 : amount,
-        dueAmountRemaining: 0,
-        ...(cancelled ? { status: "Bounced / Rejected" } : {}),
+        totalInvoiceAmount: total,
+        amountCollected: collected,
+        dueAmountRemaining: due,
+        status,
       },
     });
     updated++;
   }
 
-  console.log(`Created ${created} invoice register row(s); normalized ${updated} existing row(s).`);
+  console.log(`Converted ${converted} legacy receipt(s); created ${created} invoice register row(s); normalized ${updated} existing row(s).`);
 }
 
 main()

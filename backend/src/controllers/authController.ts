@@ -3,26 +3,25 @@ import { authService } from "../services/authService";
 import { sendResponse } from "../utils/response";
 import { catchAsync } from "../utils/catchAsync";
 import {
-  getAccessTokenCookieOptions,
-  getRefreshTokenCookieOptions,
-  getClearCookieOptions,
+  REFRESH_TOKEN_COOKIE,
+  clearAuthCookies,
+  setAuthCookies,
 } from "../middlewares/token";
 
+/**
+ * Tokens never appear in a JSON body. The browser receives them only as
+ * HttpOnly cookies, so client code can neither read nor persist them.
+ */
 export const login = catchAsync(async (req: Request, res: Response) => {
   const { email, password } = req.body;
 
   const result = await authService.login(email, password);
 
-  // Set tokens strictly as cross-origin HttpOnly cookies. The cookie lifetime is
-  // read from each token's `exp` so it always matches the configured JWT expiry.
-  res.cookie("accessToken", result.accessToken, getAccessTokenCookieOptions(result.accessToken));
-  res.cookie("refreshToken", result.refreshToken, getRefreshTokenCookieOptions(result.refreshToken));
+  // The cookie lifetime is read from each token's `exp` so it always matches
+  // the configured JWT expiry.
+  setAuthCookies(res, result.accessToken, result.refreshToken);
 
-  sendResponse(res, 200, "Login successful", {
-    user: result.user,
-    accessToken: result.accessToken,
-    refreshToken: result.refreshToken,
-  });
+  sendResponse(res, 200, "Login successful", { user: result.user });
 });
 
 export const updateProfile = catchAsync(async (req: Request, res: Response) => {
@@ -32,33 +31,25 @@ export const updateProfile = catchAsync(async (req: Request, res: Response) => {
 });
 
 export const refreshToken = catchAsync(async (req: Request, res: Response) => {
-  const cookieToken = req.cookies?.refreshToken;
-  const bodyToken = req.body?.refreshToken;
-  const incomingRefreshToken = [bodyToken, cookieToken]
-    .flat()
-    .filter((token): token is string => typeof token === "string" && token.length > 0);
+  // The refresh token is read from the HttpOnly cookie only. The browser sends
+  // it automatically; no script can supply or inspect it.
+  const incomingRefreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE];
 
   const result = await authService.refreshToken(incomingRefreshToken);
 
-  // Rotate tokens: set new access and refresh token strictly in HttpOnly cookies
-  res.cookie("accessToken", result.accessToken, getAccessTokenCookieOptions(result.accessToken));
-  res.cookie("refreshToken", result.refreshToken, getRefreshTokenCookieOptions(result.refreshToken));
+  // Sliding session: rotate both cookies on every refresh.
+  setAuthCookies(res, result.accessToken, result.refreshToken);
 
-  sendResponse(res, 200, "Token refreshed successfully", {
-    user: result.user,
-    accessToken: result.accessToken,
-    refreshToken: result.refreshToken,
-  });
+  sendResponse(res, 200, "Token refreshed successfully", { user: result.user });
 });
 
 export const logout = catchAsync(async (req: Request, res: Response) => {
-  const incomingRefreshToken = req.cookies?.refreshToken;
+  const incomingRefreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE];
 
   await authService.logout(incomingRefreshToken);
 
-  // Clear authentication cookies
-  res.clearCookie("accessToken", getClearCookieOptions());
-  res.clearCookie("refreshToken", getClearCookieOptions());
+  // Clear with the same attributes used to set the cookies.
+  clearAuthCookies(res);
 
   sendResponse(res, 200, "Logout successful");
 });

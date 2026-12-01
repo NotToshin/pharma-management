@@ -108,9 +108,10 @@ type CostMap = Map<string, number>;
 
 const resolvePeriod = (fromRaw?: string, toRaw?: string): Period => {
   const today = new Date();
-  const defaultFrom = new Date(today.getFullYear(), today.getMonth(), 1);
+  const defaultFrom = new Date(today.getFullYear(), 0, 1);
+  const defaultTo = new Date(today.getFullYear(), 11, 31);
   const parsedFrom = fromRaw ? parseDate(fromRaw) : defaultFrom;
-  const parsedTo = toRaw ? parseDate(toRaw) : today;
+  const parsedTo = toRaw ? parseDate(toRaw) : defaultTo;
   if (!parsedFrom || !parsedTo) {
     throw new AppError("Invalid profit and loss date range", 400);
   }

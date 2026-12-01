@@ -59,6 +59,7 @@ npm install
 # Example:
 # DATABASE_URL="mongodb+srv://<user>:<password>@cluster0.mongodb.net/pharma_management?retryWrites=true&w=majority"
 # JWT_SECRET="your-secret-key"
+# CORS_ORIGINS="http://localhost:3000"   # comma-separated frontend origins
 # CLOUDINARY_CLOUD_NAME="your-cloud-name"
 # CLOUDINARY_API_KEY="your-public-api-key"
 # CLOUDINARY_API_SECRET="your-api-secret"   # backend only

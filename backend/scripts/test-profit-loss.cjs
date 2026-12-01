@@ -176,6 +176,13 @@ test('profit and loss returns expense, territory, and client breakdowns', async 
   assert.equal(result.topClients[0].revenue, 200);
 });
 
+test('profit and loss defaults to the full current calendar year', async () => {
+  const result = await profitLossService.getProfitLoss({});
+  const year = new Date().getFullYear();
+  assert.equal(result.period.from, `${year}-01-01`);
+  assert.equal(result.period.to, `${year}-12-31`);
+});
+
 test('profit and loss rejects an inverted date range', async () => {
   await assert.rejects(
     profitLossService.getProfitLoss({ from: '2026-11-30', to: '2026-11-01' }),

@@ -1,7 +1,7 @@
 /// <reference path="../types/express.d.ts" />
 import { Request, Response, NextFunction } from "express";
 import { AppError } from "../errors";
-import { verifyAccessToken } from "./token";
+import { ACCESS_TOKEN_COOKIE, verifyAccessToken } from "./token";
 import prisma from "../utils/prisma";
 
 import { requestContextStorage } from "../utils/requestContext";
@@ -13,35 +13,25 @@ import { requestContextStorage } from "../utils/requestContext";
  * - requireAuth()                          -> Any authenticated user
  * - requireAuth("SUPERADMIN")              -> Only SUPERADMIN
  * - requireAuth("SUPER_ADMIN", "RSM_EXEC") -> Any listed role
+ *
+ * The access token is read only from the HttpOnly `accessToken` cookie. Browser
+ * JavaScript can neither read it nor attach one through an `Authorization`
+ * header, so a stolen XSS payload cannot replay a token it never saw.
  */
 export const requireAuth = (...allowedRoles: string[]) => {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      // Prefer the Authorization header. A stale access-token cookie must not
-      // override a freshly refreshed bearer token.
-      const headerToken = req.headers.authorization?.startsWith("Bearer ")
-        ? req.headers.authorization.split(" ")[1]
-        : null;
-      const cookieToken = req.cookies?.accessToken;
-      const tokens = [...new Set([headerToken, cookieToken].filter((token): token is string => Boolean(token)))];
+      const token = req.cookies?.[ACCESS_TOKEN_COOKIE];
 
-      if (tokens.length === 0) {
+      if (typeof token !== "string" || token.length === 0) {
         throw new AppError("Authentication required. Access token missing.", 401);
       }
 
-      let decoded: { userId: string; email: string; role: string } | null = null;
-      let lastVerifyError: any = null;
-      for (const token of tokens) {
-        try {
-          decoded = verifyAccessToken(token);
-          break;
-        } catch (err: any) {
-          lastVerifyError = err;
-        }
-      }
-
-      if (!decoded) {
-        if (lastVerifyError?.name === "TokenExpiredError") {
+      let decoded: { userId: string; email: string; role: string };
+      try {
+        decoded = verifyAccessToken(token);
+      } catch (err: any) {
+        if (err?.name === "TokenExpiredError") {
           throw new AppError("Access token expired. Please refresh your session.", 401);
         }
         throw new AppError("Invalid access token. Please log in again.", 401);

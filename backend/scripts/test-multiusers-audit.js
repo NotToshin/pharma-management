@@ -1,5 +1,18 @@
 const BASE_URL = 'http://localhost:5000/api';
 
+// The API returns tokens only as HttpOnly cookies. Read the session pairs from
+// the login response and replay them as a Cookie header for this script.
+function readSessionCookies(res) {
+  if (typeof res.headers.getSetCookie !== 'function') {
+    throw new Error('This script needs Node.js 20+ (response.headers.getSetCookie)');
+  }
+  return res.headers
+    .getSetCookie()
+    .map((cookie) => cookie.split(';')[0])
+    .filter((pair) => pair.startsWith('accessToken=') || pair.startsWith('refreshToken='))
+    .join('; ');
+}
+
 async function loginUser(email, password) {
   const res = await fetch(`${BASE_URL}/auth/login`, {
     method: 'POST',
@@ -10,15 +23,14 @@ async function loginUser(email, password) {
   if (!res.ok) {
     throw new Error(`Login failed for ${email}: ${json.message || res.statusText}`);
   }
-  const token = json.data?.accessToken;
+  const cookie = readSessionCookies(res);
   const user = json.data?.user;
   console.log(`🔐 Logged in: ${user.name} <${user.email}> | Role: ${user.roleName || user.role}`);
   return {
-    token,
     user,
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`,
+      'Cookie': cookie,
     },
   };
 }

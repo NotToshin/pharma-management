@@ -59,97 +59,78 @@ export function getEndpoint(path: string): string {
   return cleanPath ? `${baseUrl}/${cleanPath}` : baseUrl;
 }
 
-import { getAccessToken, getStoredRefreshToken, getStoredUser, isTokenExpired, setAuthSession } from "./auth";
+import { clearAuthSession, getStoredUser, setAuthSession } from "./auth";
 
-let refreshInFlight: Promise<string | null> | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
+// Incremented after every successful rotation. A request that 401s because a
+// parallel refresh already happened can simply retry with the new cookies
+// instead of rotating the refresh token a second time.
+let sessionVersion = 0;
 
-function handleSessionExpiry() {
+function redirectToLogin() {
   if (typeof window === "undefined") return;
   if (window.location.pathname === "/login") return;
 
-  if (typeof document !== "undefined") {
-    document.cookie = "ak_session=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT;";
-    document.cookie = "accessToken=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT;";
-    document.cookie = "token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT;";
-    document.cookie = "refreshToken=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT;";
-  }
-  localStorage.removeItem("user");
-  localStorage.removeItem("ak_user");
-  localStorage.removeItem("token");
-  localStorage.removeItem("ak_token");
-  localStorage.removeItem("refreshToken");
-  localStorage.removeItem("ak_refreshToken");
+  // The API owns accessToken/refreshToken cookies; JavaScript only clears the
+  // cached flags and profile before the full navigation to the login page.
+  clearAuthSession();
   const from = window.location.pathname + window.location.search;
   const next = from.startsWith("/login") ? "/login?expired=1" : `/login?expired=1&from=${encodeURIComponent(from)}`;
   window.location.href = next;
 }
 
-function postRefreshToken(refreshToken: string): Promise<Response> {
+/**
+ * Exchanges the HttpOnly refresh cookie for a fresh session. The request body
+ * is empty: the browser sends the cookie automatically and no script can read
+ * or replace its value.
+ */
+function postRefreshToken(): Promise<Response> {
   return fetch(`${getApiUrl()}/auth/refresh-token`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refreshToken }),
   });
 }
 
-async function requestFreshAccessToken(): Promise<string | null> {
-  let storedRefreshToken = getStoredRefreshToken();
-  if (!storedRefreshToken) {
-    handleSessionExpiry();
-    return null;
-  }
-
-  let refreshRes = await postRefreshToken(storedRefreshToken);
+async function requestSessionRefresh(): Promise<boolean> {
+  let refreshRes = await postRefreshToken().catch(() => null);
+  if (!refreshRes) return false;
 
   if (refreshRes.status === 401) {
-    // Refresh tokens are single-use. A parallel refresh in another tab may have
-    // rotated this token between our read and the request, so give that tab a
-    // moment to persist the new copy before treating the session as expired.
+    // Refresh tokens are single-use. A parallel tab may have just rotated the
+    // cookie; give the browser a moment to hold the new value, then retry once.
     await new Promise((resolve) => setTimeout(resolve, 250));
-    const latestRefreshToken = getStoredRefreshToken();
-    if (latestRefreshToken && latestRefreshToken !== storedRefreshToken) {
-      storedRefreshToken = latestRefreshToken;
-      refreshRes = await postRefreshToken(storedRefreshToken);
-    }
+    refreshRes = await postRefreshToken().catch(() => null);
+    if (!refreshRes) return false;
   }
 
   if (!refreshRes.ok) {
     if (refreshRes.status === 401 || refreshRes.status === 403) {
-      handleSessionExpiry();
+      redirectToLogin();
     }
-    return null;
+    return false;
   }
 
   const refreshJson = await refreshRes.json().catch(() => null);
   const payload = refreshJson?.data || refreshJson;
-  const newAccessToken = payload?.accessToken as string | undefined;
-  const newRefreshToken = payload?.refreshToken as string | undefined;
   const updatedUser = payload?.user;
 
-  if (!newAccessToken) return null;
-
-  setAuthSession({
-    accessToken: newAccessToken,
-    refreshToken: newRefreshToken || storedRefreshToken,
-    user: updatedUser || getStoredUser() || undefined,
-  });
-
-  return newAccessToken;
+  setAuthSession({ user: updatedUser || getStoredUser() || undefined });
+  sessionVersion += 1;
+  return true;
 }
 
 /**
  * One shared refresh for every caller. Opening a page that fires several
  * requests at once must not rotate the refresh token more than once.
  */
-export function ensureFreshAccessToken(force = false): Promise<string | null> {
-  const current = typeof window !== "undefined" ? getAccessToken() : null;
-  if (!force && current && !isTokenExpired(current)) {
-    return Promise.resolve(current);
+export function refreshSession(): Promise<boolean> {
+  if (typeof window === "undefined") {
+    return Promise.resolve(false);
   }
 
   if (!refreshInFlight) {
-    refreshInFlight = requestFreshAccessToken().finally(() => {
+    refreshInFlight = requestSessionRefresh().finally(() => {
       refreshInFlight = null;
     });
   }
@@ -158,30 +139,17 @@ export function ensureFreshAccessToken(force = false): Promise<string | null> {
 }
 
 /**
- * Universal fetch interceptor with:
- * - dual authorization support (Authorization header + HttpOnly cookies)
- * - automatic 401 interception
- * - single-flight silent refresh token rotation (with fallback body transmission)
- * - request queueing for concurrent 401s
- * - automatic retry of failed requests with rotated token
- * - logout & redirect fallback only on ultimate session invalidation
+ * Universal fetch interceptor for the cookie session:
+ * - `credentials: include` on every request so the HttpOnly cookies travel
+ * - automatic silent refresh on 401 and one retry of the failed request
+ * - single-flight rotation shared by concurrent 401s
+ * - redirect to /login?expired=1 only when the session cannot be restored
  */
 export async function apiFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
   const targetUrl = typeof input === "string" && !input.startsWith("http") ? getEndpoint(input) : input;
   const urlString = typeof targetUrl === "string" ? targetUrl : targetUrl.toString();
   const isAuthCall = urlString.includes("/auth/refresh-token") || urlString.includes("/auth/login");
 
-  if (!isAuthCall && typeof window !== "undefined") {
-    const freshToken = await ensureFreshAccessToken();
-    if (!freshToken) {
-      return new Response(JSON.stringify({ success: false, message: "Session expired" }), {
-        status: 401,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
-  }
-
-  const token = typeof window !== "undefined" ? getAccessToken() : null;
   const storedUser = typeof window !== "undefined" ? getStoredUser() : null;
 
   const headers: Record<string, string> = {
@@ -189,10 +157,8 @@ export async function apiFetch(input: string | URL | Request, init: RequestInit 
     ...(init.headers as Record<string, string>),
   };
 
-  if (token && !headers["Authorization"]) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-
+  // Audit attribution only. Authorization comes exclusively from the HttpOnly
+  // cookie, so no token header is ever built here.
   if (storedUser) {
     if (storedUser.email && !headers["x-user-email"]) {
       headers["x-user-email"] = storedUser.email;
@@ -207,32 +173,28 @@ export async function apiFetch(input: string | URL | Request, init: RequestInit 
   }
 
   const requestInit: RequestInit = {
-    credentials: "include",
     ...init,
+    credentials: "include",
     headers,
   };
 
+  const versionBeforeRequest = sessionVersion;
   const response = await fetch(targetUrl, requestInit);
 
   if (response.status !== 401 || isAuthCall) {
     return response;
   }
 
-  // Access token was rejected after the preflight check. Refresh once and retry.
-  const newAccessToken = await ensureFreshAccessToken(true);
-  if (!newAccessToken) {
-    return response;
+  // A parallel refresh may already have rotated the cookies while this request
+  // was in flight; in that case one retry is enough.
+  if (sessionVersion === versionBeforeRequest) {
+    const refreshed = await refreshSession();
+    if (!refreshed) {
+      return response;
+    }
   }
 
-  const retryHeaders: Record<string, string> = {
-    ...headers,
-    Authorization: `Bearer ${newAccessToken}`,
-  };
-
-  return fetch(targetUrl, {
-    ...requestInit,
-    headers: retryHeaders,
-  });
+  return fetch(targetUrl, requestInit);
 }
 
 export default API_URL;

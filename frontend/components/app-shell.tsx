@@ -37,14 +37,12 @@ import { Toaster } from "@/components/ui/toaster"
 import { ImageUploader } from "@/components/image-uploader"
 import {
   clearAuthSession,
-  getAccessToken,
-  getStoredRefreshToken,
   getStoredUser,
-  isTokenExpired,
   logout,
+  purgeLegacyClientTokens,
   updateStoredUser,
 } from "@/lib/auth"
-import { apiFetch, ensureFreshAccessToken, getEndpoint } from "@/lib/api"
+import { apiFetch, refreshSession, getEndpoint } from "@/lib/api"
 import { featureForPath, userCan } from "@/lib/permissions"
 
 const routeTitleMap: Record<string, string> = {
@@ -117,6 +115,11 @@ export function AppShell({
   React.useEffect(() => {
     let cancelled = false
     setMounted(true)
+
+    // Remove any JS-readable JWT an older build left in cookies or local
+    // storage. HttpOnly session cookies are unaffected by this cleanup.
+    purgeLegacyClientTokens()
+
     if (isLoginPage) return
 
     const finish = (storedUser: ReturnType<typeof getStoredUser>) => {
@@ -148,21 +151,18 @@ export function AppShell({
       window.location.replace(`/login?${params.toString()}`)
     }
 
+    // The API owns the session cookies; the client only has the cached profile
+    // and non-sensitive flags. Without a cached profile, silently exchange the
+    // HttpOnly refresh cookie for a fresh session.
     const storedUser = getStoredUser()
-    const token = getAccessToken()
-    if (storedUser && token && !isTokenExpired(token)) {
+    if (storedUser) {
       finish(storedUser)
       return
     }
 
-    if (!getStoredRefreshToken()) {
-      goToLogin()
-      return
-    }
-
-    void ensureFreshAccessToken(true).then((fresh) => {
-      const restored = getStoredUser()
-      if (fresh && restored) finish(restored)
+    void refreshSession().then((restored) => {
+      const restoredUser = getStoredUser()
+      if (restored && restoredUser) finish(restoredUser)
       else goToLogin()
     })
 

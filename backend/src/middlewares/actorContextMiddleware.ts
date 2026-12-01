@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import prisma from "../utils/prisma";
-import { verifyAccessToken } from "./token";
+import { ACCESS_TOKEN_COOKIE, verifyAccessToken } from "./token";
 import { requestContextStorage, ActorContext } from "../utils/requestContext";
 
 export const actorContextMiddleware = async (
@@ -33,12 +33,9 @@ export const actorContextMiddleware = async (
       actor.role = (req.headers["x-user-role"] as string).trim();
     }
 
-    // 2. Check token from cookie or Authorization header
-    const token =
-      req.cookies?.accessToken ||
-      (req.headers.authorization?.startsWith("Bearer ")
-        ? req.headers.authorization.split(" ")[1]
-        : null);
+    // 2. Read the access token from the HttpOnly session cookie. There is no
+    // header fallback: the token is never exposed to client JavaScript.
+    const token = req.cookies?.[ACCESS_TOKEN_COOKIE];
 
     if (token) {
       try {

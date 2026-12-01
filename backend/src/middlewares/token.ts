@@ -1,7 +1,20 @@
 import jwt, { SignOptions } from "jsonwebtoken";
 import crypto from "crypto";
-import { CookieOptions } from "express";
+import { CookieOptions, Response } from "express";
 import config from "../config";
+
+/**
+ * Session cookies are the only place a token is ever stored. They are HttpOnly,
+ * so no browser script can read, forge, overwrite, or delete them.
+ */
+export const ACCESS_TOKEN_COOKIE = "accessToken";
+export const REFRESH_TOKEN_COOKIE = "refreshToken";
+/**
+ * Legacy cookie set by the previous client-side session code. It is never
+ * written again; logout and refresh responses expire it, and the frontend
+ * deletes any leftover copy so an old JWT cannot linger in `document.cookie`.
+ */
+export const LEGACY_ACCESS_TOKEN_COOKIE = "token";
 
 const JWT_ACCESS_SECRET = config.jwt.access_secret;
 const JWT_REFRESH_SECRET = config.jwt.refresh_secret;
@@ -107,32 +120,57 @@ const getTokenRemainingMs = (token: string | undefined, fallbackMs: number): num
   return Math.max(decoded.exp * 1000 - Date.now(), 1000);
 };
 
-export const getAccessTokenCookieOptions = (accessToken?: string): CookieOptions => ({
+/**
+ * Shared attributes for every auth cookie.
+ *
+ * - `httpOnly` keeps the JWT away from `document.cookie` and local storage.
+ * - `secure` sends the cookie over HTTPS only (Chrome and Firefox also accept
+ *   it from `http://localhost`, which keeps local development working).
+ * - `sameSite` is `none` in production because the Next.js frontend and the API
+ *   live on different sites; local development is same-site over `lax`.
+ * - `path: "/"` lets every API route receive the cookie.
+ */
+const getAuthCookieBaseOptions = (): CookieOptions => ({
   httpOnly: true,
-  secure: isProduction,
+  secure: true,
   sameSite: isProduction ? "none" : "lax",
+  path: "/",
+});
+
+export const getAccessTokenCookieOptions = (accessToken?: string): CookieOptions => ({
+  ...getAuthCookieBaseOptions(),
   maxAge: getTokenRemainingMs(
     accessToken,
     durationToMs(config.jwt.access_expires_in, DEFAULT_ACCESS_TTL_MS)
   ),
-  path: "/",
 });
 
 export const getRefreshTokenCookieOptions = (refreshToken?: string): CookieOptions => ({
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: isProduction ? "none" : "lax",
+  ...getAuthCookieBaseOptions(),
   maxAge: getTokenRemainingMs(
     refreshToken,
     durationToMs(config.jwt.refresh_expires_in, DEFAULT_REFRESH_TTL_MS)
   ),
-  path: "/",
 });
 
-export const getClearCookieOptions = (): CookieOptions => ({
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: isProduction ? "none" : "lax",
-  path: "/",
-});
+/** Clearing must reuse the same attributes or the browser keeps the cookie. */
+export const getClearCookieOptions = (): CookieOptions => getAuthCookieBaseOptions();
+
+/** Sets both rotated session cookies on a login or refresh response. */
+export const setAuthCookies = (
+  res: Response,
+  accessToken: string,
+  refreshToken: string
+): void => {
+  res.cookie(ACCESS_TOKEN_COOKIE, accessToken, getAccessTokenCookieOptions(accessToken));
+  res.cookie(REFRESH_TOKEN_COOKIE, refreshToken, getRefreshTokenCookieOptions(refreshToken));
+};
+
+/** Expires the session cookies plus the retired client-managed `token` alias. */
+export const clearAuthCookies = (res: Response): void => {
+  const options = getClearCookieOptions();
+  for (const name of [ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE, LEGACY_ACCESS_TOKEN_COOKIE]) {
+    res.clearCookie(name, options);
+  }
+};
 

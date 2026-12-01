@@ -7,6 +7,7 @@ import {
   verifyRefreshToken,
   hashToken,
   compareTokenHash,
+  type RefreshTokenPayload,
 } from "../middlewares/token";
 import prisma from "../utils/prisma";
 import { auditLogService } from "./auditLogService";
@@ -213,52 +214,51 @@ export const authService = {
     return serializeAuthUser(updated);
   },
 
-  async refreshToken(incomingRefreshToken: string | string[]) {
-    const tokens = [...new Set(
-      (Array.isArray(incomingRefreshToken) ? incomingRefreshToken : [incomingRefreshToken])
-        .filter((token): token is string => typeof token === "string" && token.split(".").length === 3)
-    )];
-
-    if (tokens.length === 0) {
+  /**
+   * Rotates the session from the HttpOnly refresh cookie. The controller passes
+   * only `req.cookies.refreshToken`; no request body can supply a token.
+   */
+  async refreshToken(incomingRefreshToken?: string) {
+    if (typeof incomingRefreshToken !== "string" || incomingRefreshToken.length === 0) {
       throw new AppError("Refresh token is required.", 401);
     }
 
-    for (const candidate of tokens) {
-      let decoded: { userId: string; tokenId: string };
-      try {
-        decoded = verifyRefreshToken(candidate);
-      } catch {
-        continue;
-      }
+    let decoded: RefreshTokenPayload;
+    try {
+      decoded = verifyRefreshToken(incomingRefreshToken);
+    } catch {
+      throw new AppError("Invalid or expired refresh token. Please log in again.", 401);
+    }
 
-      const user = await prisma.systemUser.findUnique({
-        where: { id: decoded.userId },
-        include: {
-          territoryRef: true,
-          role: {
-            include: {
-              permissions: true,
-            },
+    const user = await prisma.systemUser.findUnique({
+      where: { id: decoded.userId },
+      include: {
+        territoryRef: true,
+        role: {
+          include: {
+            permissions: true,
           },
         },
-      });
+      },
+    });
 
-      if (!user) continue;
+    if (!user) {
+      throw new AppError("Invalid or expired refresh token. Please log in again.", 401);
+    }
 
-      if (user.status === "Restricted") {
-        throw new AppError("User account is restricted.", 403);
-      }
+    if (user.status === "Restricted") {
+      throw new AppError("User account is restricted.", 403);
+    }
 
-      if (!user.refreshTokenHash) {
-        throw new AppError("Session expired or logged out. Please log in again.", 401);
-      }
+    if (!user.refreshTokenHash) {
+      throw new AppError("Session expired or logged out. Please log in again.", 401);
+    }
 
-      const isMatch = compareTokenHash(candidate, user.refreshTokenHash);
-      if (!isMatch) {
-        // A parallel refresh may already have rotated this token. Try the other copy
-        // without destroying the active session.
-        continue;
-      }
+    // Refresh tokens are single-use. A parallel tab that already rotated the
+    // cookie retries with the new cookie instead of destroying the session.
+    if (!compareTokenHash(incomingRefreshToken, user.refreshTokenHash)) {
+      throw new AppError("Invalid or expired refresh token. Please log in again.", 401);
+    }
 
     // Refresh token rotation: issue new access token AND new refresh token
     const newAccessToken = generateAccessToken({
@@ -281,18 +281,15 @@ export const authService = {
       },
     });
 
-      return {
-        accessToken: newAccessToken,
-        refreshToken: newRefreshToken,
-        user: serializeAuthUser(user),
-      };
-    }
-
-    throw new AppError("Invalid or expired refresh token. Please log in again.", 401);
+    return {
+      accessToken: newAccessToken,
+      refreshToken: newRefreshToken,
+      user: serializeAuthUser(user),
+    };
   },
 
   // Alias for backward compatibility
-  async rotateRefreshToken(incomingRefreshToken: string) {
+  async rotateRefreshToken(incomingRefreshToken?: string) {
     return this.refreshToken(incomingRefreshToken);
   },
 

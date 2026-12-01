@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { API_URL } from "@/lib/api"
+import { apiFetch, getEndpoint } from "@/lib/api"
 import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -86,7 +86,7 @@ export default function MasterExecutiveDashboardPage() {
   const fetchDashboardTelemetry = React.useCallback(async () => {
     try {
       setLoading(true)
-      const res = await fetch(`${API_URL}/dashboard/telemetry`)
+      const res = await apiFetch(getEndpoint("/dashboard/telemetry"))
       if (res.ok) {
         const json = await res.json()
         const payload = json.data || json

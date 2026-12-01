@@ -26,7 +26,9 @@ backend/prisma/schema.prisma
 
 `server.ts` handles `EADDRINUSE`, `SIGTERM`, `SIGINT`, and exits if shutdown exceeds 10 seconds. Missing `DATABASE_URL`, `JWT_SECRET`, `JWT_ACCESS_SECRET`, or `JWT_REFRESH_SECRET` throws before listen.
 
-Middleware order in `app.ts`: CORS (reflects the request origin, credentials on, allows `Authorization` and `x-user-*`), `express.json()` with no size limit, `cookieParser`, `actorContextMiddleware`, then the Vercel URL normalizer (`__url`, `x-matched-path`, `x-forwarded-uri`). After routes: `notFoundHandler`, `globalErrorHandler`.
+Middleware order in `app.ts`: CORS, `express.json()` with no size limit, `cookieParser`, `actorContextMiddleware`, then the Vercel URL normalizer (`__url`, `x-matched-path`, `x-forwarded-uri`). After routes: `notFoundHandler`, `globalErrorHandler`.
+
+CORS is credential-aware and uses an explicit origin allow-list from `CORS_ORIGINS` (comma-separated). Local development defaults to `http://localhost:3000` and `http://127.0.0.1:3000`; production must name the deployed frontend origin. Requests without an `Origin` header are allowed, and `credentials: true` lets an allowed browser origin send and store the HttpOnly session cookies. `Authorization` is no longer a CORS-allowed header because the API authenticates from cookies only. See [AUTHENTICATION.md](./AUTHENTICATION.md#tokens).
 
 `actorContextMiddleware` fills the audit actor and never rejects the request. It may trust `x-user-email` when the token is missing. That is attribution, not authorization.
 
@@ -118,7 +120,7 @@ Token helpers and `requireAuth` / `requirePermission` behavior are in [AUTHENTIC
 | Routes | Guard |
 |---|---|
 | `/api/rbac/roles` and `/api/rbac/users` | `requireAuth("SUPER_ADMIN")` |
-| `POST /api/auth/login`, `POST /api/auth/refresh-token`, `POST /api/auth/logout`, `POST /api/rbac/login` | Public. The service checks the password or token |
+| `POST /api/auth/login`, `POST /api/auth/refresh-token`, `POST /api/auth/logout`, `POST /api/rbac/login` | Public. The service checks the password or the HttpOnly refresh cookie. Tokens are never returned in JSON |
 | `PATCH /api/auth/profile` | `requireAuth()`. Updates the caller's own name and/or Cloudinary avatar URL |
 | `POST /api/uploads/signature` | `requireAuth()`. Returns a short-lived signed Cloudinary upload payload |
 | `POST /api/territories` | `requireAuth()` plus create permission on `Territory Sales Breakdown` or `Target Vs Achievement` |
@@ -241,11 +243,11 @@ npm run collections:backfill
 npm run collections:backfill -- --apply
 ```
 
-The script creates one missing `AKP-INV-<orderNumber>` row per order, gives unpaid pending rows their full outstanding due, preserves the deposited amount on cleared rows and the collected balance on Due rows, and is idempotent. Legacy `AKP-COL-*` due receipts are reported but left untouched and excluded from the register. Review the preview before applying.
+The script creates one missing `AKP-INV-<orderNumber>` row per order and is idempotent. When an order has a legacy receipt linked by `orderId`, it converts that receipt to the `AKP-INV-*` register instead of duplicating it, preserving the historical collected amount and clearing the excluded legacy status. Unlinked legacy receipts remain untouched and excluded. Review the preview before applying.
 
 ## Profit and loss
 
-`GET /api/profit-loss?from=YYYY-MM-DD&to=YYYY-MM-DD` (alias `/api/finance/profit-loss`) requires `requireAuth()` and the `Profit & Loss` read grant. Dates default to the current calendar month. `profitLossService` builds a management-accounts statement from existing records; no new schema is required.
+`GET /api/profit-loss?from=YYYY-MM-DD&to=YYYY-MM-DD` (alias `/api/finance/profit-loss`) requires `requireAuth()` and the `Profit & Loss` read grant. Dates default to the full current calendar year. `profitLossService` builds a management-accounts statement from existing records; no new schema is required.
 
 - **Revenue** is `Order.orderValue` for non-cancelled orders dated in the period.
 - **COGS** comes from order line quantities times a weighted-average batch purchase cost (brand match from `ProductBatch`, then `InventoryBatch`). Unmatched lines fall back to 50% of their allocated sales value, and the response reports `cogsCoveragePct` and `cogsEstimated`; the UI exposes that estimate.
@@ -308,6 +310,6 @@ Operators update their own name and profile picture from the Account Overview di
 
 ## Other constraints
 
-There is no server file upload or multipart parsing. Images go from the browser directly to Cloudinary using a backend-signed payload; the API stores only the validated URL. Bulk import accepts a JSON array. Logs are `console` plus `AuditLog`. Passwords and refresh tokens are hashed. Express auth cookies are HttpOnly. Most business routes are still unauthenticated. There is no CORS allow-list.
+There is no server file upload or multipart parsing. Images go from the browser directly to Cloudinary using a backend-signed payload; the API stores only the validated URL. Bulk import accepts a JSON array. Logs are `console` plus `AuditLog`. Passwords and refresh tokens are hashed. Session cookies (`accessToken`, `refreshToken`) are HttpOnly and never appear in a response body. Most business routes are still unauthenticated. CORS uses an explicit origin allow-list with credentials enabled.
 
 New module: schema and `db push`, `validations/{module}Validation.ts`, `services/{module}Service.ts`, `controllers/{module}Controller.ts` with `catchAsync` and `sendResponse`, `routes/{module}Routes.ts` mounted in `app.ts`, then `ALL_SYSTEM_MODULES` and `ROUTE_FEATURES` if it is a permission screen. Sensitive mutations call `requireAuth()`.

@@ -70,11 +70,17 @@ function LoginForm() {
 
       const payload = data.data || data
       const user = payload.user || data.user
-      const accessToken = payload.accessToken || data.accessToken
-      const refreshToken = payload.refreshToken || data.refreshToken
 
-      // Persist auth session profile and tokens
-      setAuthSession({ user, accessToken, refreshToken })
+      if (!user) {
+        setErrorMessage(
+          "The server did not return a session profile. Please try again."
+        )
+        return
+      }
+
+      // Tokens arrive only as HttpOnly cookies set by the API response. Store
+      // the session profile and flags; never a JWT.
+      setAuthSession({ user })
 
       setSuccessMessage("Session verified. Redirecting...")
 

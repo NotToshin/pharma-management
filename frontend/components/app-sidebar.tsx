@@ -33,7 +33,7 @@ import {
 } from "lucide-react"
 import { logout, getStoredUser } from "@/lib/auth"
 import { featureForPath, userCan } from "@/lib/permissions"
-import { getEndpoint } from "@/lib/api"
+import { apiFetch, getEndpoint } from "@/lib/api"
 
 import {
   Sidebar,
@@ -169,8 +169,8 @@ const navSections: NavSection[] = [
         title: "Accounts & Cash",
         icon: Wallet,
         subItems: [
-          { title: "Treasury Overview", href: "/finance/overview" },
           { title: "Profit & Loss", href: "/finance/profit-loss" },
+          { title: "Treasury Overview", href: "/finance/overview" },
           { title: "Bank Accounts Ledger", href: "/finance/bank-ledger" },
         ],
       },
@@ -304,7 +304,7 @@ export function AppSidebar({ onOpenAccount, onOpenPrivileges, ...props }: AppSid
 
   const fetchClientCount = React.useCallback(async () => {
     try {
-      const res = await fetch(getEndpoint("/clients?limit=1")).catch(() => null)
+      const res = await apiFetch(getEndpoint("/clients?limit=1")).catch(() => null)
       if (res && res.ok) {
         const json = await res.json()
         if (json.meta && typeof json.meta.total === "number") {
