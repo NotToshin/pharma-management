@@ -1,6 +1,6 @@
 import jwt, { SignOptions } from "jsonwebtoken";
 import crypto from "crypto";
-import { CookieOptions, Response } from "express";
+import { CookieOptions, Request, Response } from "express";
 import config from "../config";
 
 /**
@@ -65,8 +65,6 @@ export const compareTokenHash = (token: string, storedHash: string): boolean => 
   return crypto.timingSafeEqual(storedBuf, hashBuf);
 };
 
-const isProduction = config.env === "production";
-
 const DEFAULT_ACCESS_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const DEFAULT_REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
@@ -121,32 +119,75 @@ const getTokenRemainingMs = (token: string | undefined, fallbackMs: number): num
 };
 
 /**
+ * True when the browser origin and the API host are different hosts. That
+ * includes split deployments such as a frontend on one `*.vercel.app` host and
+ * the API on another, which the public suffix list treats as different sites.
+ * Browsers only attach a cookie to those cross-site API calls when it is
+ * `SameSite=None`, so the attribute is decided from the request itself.
+ *
+ * `NODE_ENV` is deliberately not used: a deployment does not always report
+ * exactly `"production"` (a custom value or a development-mode build is common),
+ * which would silently produce `SameSite=Lax` cookies that the browser then
+ * refuses to send cross-site.
+ */
+export const shouldUseCrossSiteCookies = (req: Request): boolean => {
+  const origin = req.headers.origin;
+
+  // No Origin means a non-browser caller (curl, server-to-server) or a
+  // same-origin navigation; there is no cross-site cookie to accommodate.
+  if (typeof origin !== "string" || origin.length === 0) {
+    return false;
+  }
+
+  let originHost: string;
+  try {
+    originHost = new URL(origin).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+
+  const requestHost = (req.hostname || "").toLowerCase();
+  if (!requestHost) {
+    // Unknown API host: prefer the attribute that works in every topology.
+    return true;
+  }
+
+  return originHost !== requestHost;
+};
+
+/**
  * Shared attributes for every auth cookie.
  *
  * - `httpOnly` keeps the JWT away from `document.cookie` and local storage.
  * - `secure` sends the cookie over HTTPS only (Chrome and Firefox also accept
  *   it from `http://localhost`, which keeps local development working).
- * - `sameSite` is `none` in production because the Next.js frontend and the API
- *   live on different sites; local development is same-site over `lax`.
+ * - `sameSite` is `none` for cross-site requests and `lax` when the frontend
+ *   shares the API host.
  * - `path: "/"` lets every API route receive the cookie.
  */
-const getAuthCookieBaseOptions = (): CookieOptions => ({
+const getAuthCookieBaseOptions = (crossSite: boolean): CookieOptions => ({
   httpOnly: true,
   secure: true,
-  sameSite: isProduction ? "none" : "lax",
+  sameSite: crossSite ? "none" : "lax",
   path: "/",
 });
 
-export const getAccessTokenCookieOptions = (accessToken?: string): CookieOptions => ({
-  ...getAuthCookieBaseOptions(),
+export const getAccessTokenCookieOptions = (
+  accessToken?: string,
+  crossSite = false
+): CookieOptions => ({
+  ...getAuthCookieBaseOptions(crossSite),
   maxAge: getTokenRemainingMs(
     accessToken,
     durationToMs(config.jwt.access_expires_in, DEFAULT_ACCESS_TTL_MS)
   ),
 });
 
-export const getRefreshTokenCookieOptions = (refreshToken?: string): CookieOptions => ({
-  ...getAuthCookieBaseOptions(),
+export const getRefreshTokenCookieOptions = (
+  refreshToken?: string,
+  crossSite = false
+): CookieOptions => ({
+  ...getAuthCookieBaseOptions(crossSite),
   maxAge: getTokenRemainingMs(
     refreshToken,
     durationToMs(config.jwt.refresh_expires_in, DEFAULT_REFRESH_TTL_MS)
@@ -154,21 +195,31 @@ export const getRefreshTokenCookieOptions = (refreshToken?: string): CookieOptio
 });
 
 /** Clearing must reuse the same attributes or the browser keeps the cookie. */
-export const getClearCookieOptions = (): CookieOptions => getAuthCookieBaseOptions();
+export const getClearCookieOptions = (crossSite = false): CookieOptions =>
+  getAuthCookieBaseOptions(crossSite);
 
 /** Sets both rotated session cookies on a login or refresh response. */
 export const setAuthCookies = (
   res: Response,
   accessToken: string,
-  refreshToken: string
+  refreshToken: string,
+  crossSite = false
 ): void => {
-  res.cookie(ACCESS_TOKEN_COOKIE, accessToken, getAccessTokenCookieOptions(accessToken));
-  res.cookie(REFRESH_TOKEN_COOKIE, refreshToken, getRefreshTokenCookieOptions(refreshToken));
+  res.cookie(
+    ACCESS_TOKEN_COOKIE,
+    accessToken,
+    getAccessTokenCookieOptions(accessToken, crossSite)
+  );
+  res.cookie(
+    REFRESH_TOKEN_COOKIE,
+    refreshToken,
+    getRefreshTokenCookieOptions(refreshToken, crossSite)
+  );
 };
 
 /** Expires the session cookies plus the retired client-managed `token` alias. */
-export const clearAuthCookies = (res: Response): void => {
-  const options = getClearCookieOptions();
+export const clearAuthCookies = (res: Response, crossSite = false): void => {
+  const options = getClearCookieOptions(crossSite);
   for (const name of [ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE, LEGACY_ACCESS_TOKEN_COOKIE]) {
     res.clearCookie(name, options);
   }

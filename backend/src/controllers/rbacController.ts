@@ -8,6 +8,7 @@ import { pick } from "../utils/pick";
 import {
   ACCESS_TOKEN_COOKIE,
   getAccessTokenCookieOptions,
+  shouldUseCrossSiteCookies,
 } from "../middlewares/token";
 
 export const getRoles = catchAsync(async (req: Request, res: Response) => {
@@ -95,7 +96,11 @@ export const loginOperator = catchAsync(async (req: Request, res: Response) => {
   const result = await rbacService.loginOperator(email, password);
 
   // Access token as an HttpOnly cookie only. It is never returned in JSON.
-  res.cookie(ACCESS_TOKEN_COOKIE, result.token, getAccessTokenCookieOptions(result.token));
+  res.cookie(
+    ACCESS_TOKEN_COOKIE,
+    result.token,
+    getAccessTokenCookieOptions(result.token, shouldUseCrossSiteCookies(req))
+  );
 
   sendResponse(res, 200, "Login successful", { user: result.user });
 });

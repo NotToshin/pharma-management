@@ -6,6 +6,7 @@ import {
   REFRESH_TOKEN_COOKIE,
   clearAuthCookies,
   setAuthCookies,
+  shouldUseCrossSiteCookies,
 } from "../middlewares/token";
 
 /**
@@ -19,7 +20,12 @@ export const login = catchAsync(async (req: Request, res: Response) => {
 
   // The cookie lifetime is read from each token's `exp` so it always matches
   // the configured JWT expiry.
-  setAuthCookies(res, result.accessToken, result.refreshToken);
+  setAuthCookies(
+    res,
+    result.accessToken,
+    result.refreshToken,
+    shouldUseCrossSiteCookies(req)
+  );
 
   sendResponse(res, 200, "Login successful", { user: result.user });
 });
@@ -38,7 +44,12 @@ export const refreshToken = catchAsync(async (req: Request, res: Response) => {
   const result = await authService.refreshToken(incomingRefreshToken);
 
   // Sliding session: rotate both cookies on every refresh.
-  setAuthCookies(res, result.accessToken, result.refreshToken);
+  setAuthCookies(
+    res,
+    result.accessToken,
+    result.refreshToken,
+    shouldUseCrossSiteCookies(req)
+  );
 
   sendResponse(res, 200, "Token refreshed successfully", { user: result.user });
 });
@@ -49,7 +60,7 @@ export const logout = catchAsync(async (req: Request, res: Response) => {
   await authService.logout(incomingRefreshToken);
 
   // Clear with the same attributes used to set the cookies.
-  clearAuthCookies(res);
+  clearAuthCookies(res, shouldUseCrossSiteCookies(req));
 
   sendResponse(res, 200, "Logout successful");
 });

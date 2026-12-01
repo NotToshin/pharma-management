@@ -99,8 +99,8 @@ Names only. Do not copy values.
 | `JWT_REFRESH_EXPIRES_IN` | No | Default `30d`. Session cookies follow the signed token expiry |
 | `SALT_ROUNDS` | No | bcrypt cost, default `12` |
 | `PORT` | No | Default `5000` |
-| `NODE_ENV` | No | `production` sets auth cookies `SameSite=None` (they are always `Secure` and `HttpOnly`) |
-| `CORS_ORIGINS` | Production | Comma-separated browser origins allowed to call the API with credentials. Development defaults to `http://localhost:3000` and `http://127.0.0.1:3000` |
+| `NODE_ENV` | No | `production` hides error stack traces. Do not set `development` on a deployed API |
+| `CORS_ORIGINS` | Production | Comma-separated browser origins allowed to call the API with credentials. Development defaults to `http://localhost:3000` and `http://127.0.0.1:3000`. Auth-cookie `SameSite` is derived from the request origin, so no extra variable is needed for a split frontend/API deployment |
 | `CLOUDINARY_CLOUD_NAME` | Yes for uploads | Backend Cloudinary cloud name |
 | `CLOUDINARY_API_KEY` | Yes for uploads | Backend Cloudinary API key |
 | `CLOUDINARY_API_SECRET` | Yes for uploads | Backend-only signing secret. Never add it to frontend env |
