@@ -19,6 +19,13 @@ export const getCollectionById = catchAsync(async (req: Request, res: Response) 
   sendResponse(res, 200, "Collection receipt retrieved successfully", collection);
 });
 
+export const getCollectionInvoice = catchAsync(async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const invoice = await collectionService.getCollectionInvoice(id);
+  res.setHeader("Cache-Control", "no-store");
+  sendResponse(res, 200, "Collection invoice retrieved successfully", invoice);
+});
+
 export const updateCollection = catchAsync(async (req: Request, res: Response) => {
   const actorName =
     (req as any).user?.name ||

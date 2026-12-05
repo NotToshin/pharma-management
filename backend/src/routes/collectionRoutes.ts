@@ -3,6 +3,7 @@ import {
   getAllCollections,
   getCollectionMetrics,
   getCollectionById,
+  getCollectionInvoice,
   updateCollection,
   settleCollections,
 } from "../controllers/collectionController";
@@ -20,6 +21,7 @@ router.use(requireAuth());
 
 router.get("/metrics", requirePermission("Delivery Cash Collections", "read"), getCollectionMetrics);
 router.get("/", requirePermission("Delivery Cash Collections", "read"), validateQuery(queryCollectionSchema), getAllCollections);
+router.get("/:id/invoice", requirePermission("Delivery Cash Collections", "read"), validateParams(collectionIdParamSchema), getCollectionInvoice);
 router.get("/:id", requirePermission("Delivery Cash Collections", "read"), validateParams(collectionIdParamSchema), getCollectionById);
 router.put("/:id", requirePermission("Delivery Cash Collections", "edit"), validate(updateCollectionSchema), updateCollection);
 router.post("/settle", requirePermission("Delivery Cash Collections", "specialGranted"), validateBody(settleBulkCollectionSchema), settleCollections);

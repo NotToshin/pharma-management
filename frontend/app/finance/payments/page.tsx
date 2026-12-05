@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { GlobalCalendar } from "@/components/ui/global-calendar"
 import {
   Select,
   SelectContent,
@@ -104,6 +105,18 @@ export interface ExpenseVoucherLineItem {
   unitCostBDT?: number | null
   lineTotalBDT?: number | null
 }
+
+const EXPENSE_CATEGORIES = [
+  "Salary & Incentives",
+  "Field Force Expenses",
+  "Marketing & Promotion",
+  "Delivery & Distribution",
+  "Inventory Losses",
+  "Office & Administration",
+  "Banking & Collection",
+  "Licences & Professional Fees",
+  "Software & IT",
+] as const
 
 function escapeHtml(value: string): string {
   return value
@@ -310,10 +323,9 @@ export default function GeneralPaymentsPage() {
   const [formData, setFormData] = React.useState({
     voucherNo: "",
     payeeName: "",
-    payeeType: "General / Other",
     wholesalerId: "",
     poNumber: "",
-    category: "General Operating Expense",
+    category: "Office & Administration",
     fundingSource: "Bank Account" as "Cash Safe" | "Bank Account",
     sourceDetail: "",
     financialAccountId: "",
@@ -790,10 +802,9 @@ export default function GeneralPaymentsPage() {
     setFormData({
       voucherNo: nextSerial,
       payeeName: "",
-      payeeType: "General / Other",
       wholesalerId: "",
       poNumber: "",
-      category: "General Operating Expense",
+      category: "Office & Administration",
       fundingSource: defaultAcc?.category === "CASH" ? "Cash Safe" : "Bank Account",
       sourceDetail: defaultAcc?.institution || defaultAcc?.accountTitle || "",
       financialAccountId: defaultAcc?.id || "",
@@ -821,7 +832,6 @@ export default function GeneralPaymentsPage() {
     setFormData({
       voucherNo: v.voucherNo,
       payeeName: v.payeeName,
-      payeeType: v.payeeType || "General / Other",
       wholesalerId: v.wholesalerId || "",
       poNumber: v.poNumber || "",
       category: v.category,
@@ -858,6 +868,11 @@ export default function GeneralPaymentsPage() {
   const handleSaveForm = async (e: React.FormEvent) => {
     e.preventDefault()
 
+    if (!formData.paymentDate) {
+      toast.error("Expense date is required")
+      return
+    }
+
     if (!formData.payeeName.trim()) {
       toast.error("Payee / Beneficiary name is required")
       return
@@ -875,7 +890,6 @@ export default function GeneralPaymentsPage() {
       const payload = {
         voucherNo: formData.voucherNo,
         payeeName: formData.payeeName.trim(),
-        payeeType: formData.payeeType,
         wholesalerId: formData.wholesalerId || undefined,
         poNumber: formData.poNumber ? formData.poNumber.trim() : undefined,
         category: formData.category,
@@ -1291,9 +1305,10 @@ export default function GeneralPaymentsPage() {
               icon: <Filter className="mr-1.5 h-3 w-3 text-slate-400" />,
               options: [
                 { value: "all", label: "All Categories" },
-                { value: "Staff Welfare & Meals", label: "Staff Welfare & Meals" },
-                { value: "Meetings & Events", label: "Meetings & Events" },
-                { value: "General Operating Expense", label: "General Operating Expense" },
+                ...EXPENSE_CATEGORIES.map((category) => ({
+                  value: category,
+                  label: category,
+                })),
               ],
             },
             {
@@ -1580,7 +1595,7 @@ export default function GeneralPaymentsPage() {
               {editingId ? "Edit Expense" : "Record Expense"}
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
-              Record an expense for a payee. Staff Welfare includes a tax percentage and a VDS rate.
+              Record an operating expense, assign its category, and capture any tax withholding.
             </DialogDescription>
           </DialogHeader>
 
@@ -1601,61 +1616,22 @@ export default function GeneralPaymentsPage() {
                 />
               </div>
 
-              <div className="space-y-1">
-                <Label className="text-xs font-medium text-slate-700">
-                  Expense Date *
-                </Label>
-                <Input
-                  value={formData.paymentDate}
-                  onChange={(e) =>
-                    setFormData({ ...formData, paymentDate: e.target.value })
-                  }
-                  required
-                  className="h-8 font-mono"
-                />
-              </div>
+              <GlobalCalendar
+                id="expense-date"
+                label="Expense Date"
+                required
+                value={formData.paymentDate}
+                onValueChange={(paymentDate) =>
+                  setFormData((prev) => ({ ...prev, paymentDate }))
+                }
+                formatStr="dd MMM yyyy"
+                size="sm"
+                placeholder="Select expense date"
+                showPresets
+              />
             </div>
 
-            {/* Row 2: Payee classification and expense category */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <Label className="text-xs font-medium text-slate-700">
-                  Payee Classification *
-                </Label>
-                <Select
-                  value={formData.payeeType}
-                  onValueChange={(val) => {
-                    setFormData((prev) => {
-                      const presetTds = [0, 2, 3, 5, 10]
-                      const presetVds = [0, 5, 7.5, 15]
-                      const tdsRate = val === "Staff TA/DA" || presetTds.includes(Number(prev.tdsRate)) ? prev.tdsRate : 0
-                      const vdsRate = val === "Staff TA/DA" || presetVds.includes(Number(prev.vdsRate)) ? prev.vdsRate : 0
-                      const grossVal = Math.max(0, Number(prev.grossAmount) || 0)
-                      const net = Number(Math.max(0, grossVal - (grossVal * tdsRate) / 100 - (grossVal * vdsRate) / 100).toFixed(2))
-                      return {
-                        ...prev,
-                        payeeType: val,
-                        wholesalerId: "",
-                        tdsRate,
-                        vdsRate,
-                        amount: net > 0 ? net : grossVal,
-                        category: val === "Staff TA/DA" ? "Staff Welfare & Meals" : prev.category,
-                      }
-                    })
-                  }}
-                >
-                  <SelectTrigger className="h-8 bg-white">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="text-xs">
-                    <SelectItem value="Staff TA/DA">Staff Welfare</SelectItem>
-                    <SelectItem value="Facility & Utilities">Facility & Utilities</SelectItem>
-                    <SelectItem value="Regulatory & DGDA">Regulatory & DGDA</SelectItem>
-                    <SelectItem value="General / Other">General Operations</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
               <div className="space-y-1">
                 <Label className="text-xs font-medium text-slate-700">
                   Expense Category *
@@ -1668,27 +1644,29 @@ export default function GeneralPaymentsPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="text-xs">
-                    <SelectItem value="Staff Welfare & Meals">Staff Welfare & Meals</SelectItem>
-                    <SelectItem value="Meetings & Events">Meetings & Events</SelectItem>
-                    <SelectItem value="General Operating Expense">General Operating Expense</SelectItem>
+                    {EXPENSE_CATEGORIES.map((category) => (
+                      <SelectItem key={category} value={category}>
+                        {category}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
-            </div>
 
-            <div className="space-y-1">
-              <Label className="text-xs font-medium text-slate-700">
-                Payee / Beneficiary Name *
-              </Label>
-              <Input
-                placeholder="Enter the payee name"
-                value={formData.payeeName}
-                onChange={(e) =>
-                  setFormData({ ...formData, payeeName: e.target.value })
-                }
-                required
-                className="h-8 font-semibold"
-              />
+              <div className="space-y-1">
+                <Label className="text-xs font-medium text-slate-700">
+                  Payee / Beneficiary Name *
+                </Label>
+                <Input
+                  placeholder="Enter the payee name"
+                  value={formData.payeeName}
+                  onChange={(e) =>
+                    setFormData({ ...formData, payeeName: e.target.value })
+                  }
+                  required
+                  className="h-8 font-semibold"
+                />
+              </div>
             </div>
 
             {/* Optional Purchase Order Linking */}
@@ -1716,12 +1694,6 @@ export default function GeneralPaymentsPage() {
                 </span>
               </div>
 
-              {formData.payeeType === "Staff TA/DA" && (
-                <p className="text-[11px] font-medium text-emerald-700">
-                  Staff Welfare tax is enabled. Enter the withholding percentage and the VDS rate.
-                </p>
-              )}
-
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 <div className="space-y-1">
                   <Label className="text-[11px] font-medium text-slate-600">
@@ -1743,22 +1715,8 @@ export default function GeneralPaymentsPage() {
 
                 <div className="space-y-1">
                   <Label className="text-[11px] font-medium text-slate-600">
-                    {formData.payeeType === "Staff TA/DA" ? "Tax percentage rate (%)" : "TDS Rate (%)"}
+                    TDS Rate (%)
                   </Label>
-                  {formData.payeeType === "Staff TA/DA" ? (
-                    <Input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="any"
-                      value={formData.tdsRate}
-                      onChange={(e) => {
-                        const r = Math.min(100, Math.max(0, Number(e.target.value) || 0))
-                        handleTaxCalculation(formData.grossAmount, r, formData.vdsRate)
-                      }}
-                      className="h-8 bg-white font-mono text-xs"
-                    />
-                  ) : (
                   <Select
                     value={String(formData.tdsRate)}
                     onValueChange={(val) => {
@@ -1777,27 +1735,12 @@ export default function GeneralPaymentsPage() {
                       <SelectItem value="10">10% (Honorarium/Prof)</SelectItem>
                     </SelectContent>
                   </Select>
-                  )}
                 </div>
 
                 <div className="space-y-1">
                   <Label className="text-[11px] font-medium text-slate-600">
                     VDS Rate (%)
                   </Label>
-                  {formData.payeeType === "Staff TA/DA" ? (
-                    <Input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="any"
-                      value={formData.vdsRate}
-                      onChange={(e) => {
-                        const r = Math.min(100, Math.max(0, Number(e.target.value) || 0))
-                        handleTaxCalculation(formData.grossAmount, formData.tdsRate, r)
-                      }}
-                      className="h-8 bg-white font-mono text-xs"
-                    />
-                  ) : (
                   <Select
                     value={String(formData.vdsRate)}
                     onValueChange={(val) => {
@@ -1815,7 +1758,6 @@ export default function GeneralPaymentsPage() {
                       <SelectItem value="15">15% (Standard VAT)</SelectItem>
                     </SelectContent>
                   </Select>
-                  )}
                 </div>
               </div>
 

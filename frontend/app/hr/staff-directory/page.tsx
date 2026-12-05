@@ -11,6 +11,7 @@ import {
   EmployeeFormDialog,
   EMPLOYEE_ID_PREFIX,
   type EmployeeFormValues,
+  type SupervisorOption,
 } from "@/components/hr/employee-form-dialog"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -121,6 +122,15 @@ const PRINT_STYLES = `
     break-inside: avoid;
   }
 
+  #staff-dossier-printable .staff-dossier-sheet {
+    min-height: 255mm !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
   #staff-dossier-print-dialog .print\\:hidden {
     display: none !important;
   }
@@ -149,6 +159,7 @@ export interface Employee {
   department: string
   startDate: string
   employmentStatus: "Active" | "Probationary" | "On Leave" | "Suspended"
+  workLocation: string
   salary: number
   supervisor: string
   workSchedule: string
@@ -171,6 +182,7 @@ interface StaffRecord {
   role?: RoleItem | null
   designation?: string | null
   department?: string | null
+  territory?: string | null
   joiningDate?: string | null
   status: string
   salaryDetails?: { baseSalary: number | string }
@@ -209,13 +221,39 @@ function formatEmployee(item: StaffRecord): Employee {
       item.status === "PROBATION" ? "Probationary"
         : item.status === "ON_LEAVE" ? "On Leave"
           : item.status === "SUSPENDED" ? "Suspended" : "Active",
+    workLocation: item.territory || "—",
     salary: Number(item.salaryDetails?.baseSalary || item.salaries?.[0]?.baseSalary) || 20000,
-    supervisor: item.supervisor || "Toshin Bin Azad (Human Resource)",
+    supervisor: item.supervisor || "",
     workSchedule: item.workSchedule ?? "",
     emergencyName: item.emergencyName ?? "",
     emergencyRelationship: item.emergencyRelationship ?? "",
     emergencyPhone: item.emergencyPhone ?? "",
   }
+}
+
+function formatDossierDate() {
+  return new Date().toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  })
+}
+
+function DossierField({
+  label,
+  value,
+}: {
+  label: string
+  value: React.ReactNode
+}) {
+  return (
+    <div className="min-w-0">
+      <p className="text-[13px] font-bold leading-tight text-slate-900">{label}</p>
+      <p className="mt-1 break-words text-[14px] leading-snug text-slate-900">
+        {value || "—"}
+      </p>
+    </div>
+  )
 }
 
 const createEmployeeFormState = () => ({
@@ -237,7 +275,7 @@ const createEmployeeFormState = () => ({
   }),
   employmentStatus: "Active" as Employee["employmentStatus"],
   salary: "",
-  supervisor: "Toshin Bin Azad (Human Resource)",
+  supervisor: "",
   workSchedule: "Sat - Thu (8:30 AM - 5:30 PM)",
   emergencyName: "",
   emergencyRelationship: "",
@@ -248,6 +286,8 @@ export default function StaffDirectoryPage() {
   const [employees, setEmployees] = React.useState<Employee[]>([])
   const [overviewEmployees, setOverviewEmployees] = React.useState<Employee[]>([])
   const [rolesList, setRolesList] = React.useState<RoleItem[]>([])
+  const [supervisors, setSupervisors] = React.useState<SupervisorOption[]>([])
+  const [isLoadingSupervisors, setIsLoadingSupervisors] = React.useState(false)
   const [loading, setLoading] = React.useState(true)
 
   const listQuery = useServerListQuery({
@@ -341,6 +381,22 @@ export default function StaffDirectoryPage() {
     }
   }, [])
 
+  const fetchSupervisors = React.useCallback(async () => {
+    setIsLoadingSupervisors(true)
+    try {
+      const res = await apiFetch(`${API_URL}/staff/supervisors`, { cache: "no-store" })
+      if (!res.ok) throw new Error("Failed to fetch administrator supervisors")
+      const json = await res.json()
+      setSupervisors(Array.isArray(json) ? json : json.data || [])
+    } catch (err) {
+      console.error("Error loading administrator supervisors:", err)
+      setSupervisors([])
+      toast.error("Failed to load administrator supervisors.")
+    } finally {
+      setIsLoadingSupervisors(false)
+    }
+  }, [])
+
   // Full roster for the KPI cards & Excel export (backward-compatible "all" request)
   const fetchStaffOverview = React.useCallback(async () => {
     try {
@@ -392,6 +448,10 @@ export default function StaffDirectoryPage() {
   React.useEffect(() => {
     fetchStaffData(listQuery.queryKey)
   }, [fetchStaffData, listQuery.queryKey])
+
+  React.useEffect(() => {
+    if (isAddOpen || isEditOpen) void fetchSupervisors()
+  }, [isAddOpen, isEditOpen, fetchSupervisors])
 
   const handleCreateRoleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
@@ -792,6 +852,8 @@ export default function StaffDirectoryPage() {
               values={formState}
               roles={rolesList}
               departments={departments}
+              supervisors={supervisors}
+              isLoadingSupervisors={isLoadingSupervisors}
               isSaving={isSavingStaff}
               onChange={(changes) => handleEmployeeFormChange("create", changes)}
               onCreateRole={() => setIsCreateRoleOpen(true)}
@@ -1257,7 +1319,7 @@ export default function StaffDirectoryPage() {
           id="staff-dossier-print-dialog"
           aria-describedby={undefined}
           showCloseButton={false}
-          className="flex max-h-[92vh] flex-col overflow-hidden rounded-xl bg-white p-0 sm:max-w-[680px]"
+          className="flex max-h-[92vh] flex-col overflow-hidden rounded-xl bg-white p-0 sm:max-w-[780px]"
         >
           {printProfile && (
             <div>
@@ -1288,166 +1350,116 @@ export default function StaffDirectoryPage() {
 
               {/* Printable Body Content */}
               <div
-                className="max-h-[calc(92vh-60px)] overflow-auto p-4 font-sans text-slate-900 sm:p-8"
+                className="max-h-[calc(92vh-60px)] overflow-auto bg-slate-100 p-3 font-sans text-slate-900 sm:p-6"
                 id="staff-dossier-printable"
               >
-                {/* Letterhead */}
-                <div className="flex flex-col gap-3 border-b-2 border-slate-900 pb-4 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <h2 className="text-lg font-extrabold tracking-tight uppercase">
-                      AK PHARMA
-                    </h2>
-                    <p className="text-[11px] text-slate-500">
-                      Human Resources & Personnel Administration
+                <div className="staff-dossier-sheet mx-auto flex min-h-[250mm] w-full max-w-[210mm] flex-col border border-slate-200 bg-white px-5 py-6 shadow-sm sm:px-8 sm:py-8">
+                  {/* Letterhead */}
+                  <div className="flex items-stretch gap-2 sm:gap-3">
+                    <div className="flex w-[30%] shrink-0 items-center">
+                      <img
+                        src="/horizontal-logo-motto.svg"
+                        alt="AK Pharma"
+                        className="h-auto w-full max-w-[180px] object-contain"
+                      />
+                    </div>
+                    <div className="flex min-h-[68px] flex-1 items-center justify-center bg-[#3e799f] px-3 py-3">
+                      <h1 className="text-center text-[16px] font-bold uppercase leading-snug tracking-wide text-white sm:text-[21px]">
+                        Employee Information Sheet
+                      </h1>
+                    </div>
+                  </div>
+
+                  <p className="mt-2 text-right text-[13px] font-bold text-slate-900">
+                    {formatDossierDate()}
+                  </p>
+
+                  {/* Personal Information */}
+                  <div className="mt-3 bg-[#3e799f] px-3 py-2 text-[12px] font-bold uppercase tracking-wide text-white sm:text-[13px]">
+                    Personal Information
+                  </div>
+
+                  <h2 className="mt-4 break-words text-[24px] font-bold leading-tight text-slate-900 sm:text-[28px]">
+                    {printProfile.fullName}
+                  </h2>
+
+                  <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-4">
+                    <DossierField label="Address" value={printProfile.address} />
+                    <DossierField label="Email" value={printProfile.email} />
+                    <DossierField label="National ID" value={printProfile.nidNumber} />
+                    <DossierField
+                      label="Phone Number"
+                      value={<span className="font-mono">{printProfile.phone}</span>}
+                    />
+                  </div>
+
+                  {/* Job Information */}
+                  <div className="mt-5 bg-[#3e799f] px-3 py-2 text-[12px] font-bold uppercase tracking-wide text-white sm:text-[13px]">
+                    Job Information:
+                  </div>
+
+                  <div className="border-b border-slate-900">
+                    <div className="grid grid-cols-3 gap-4 py-3">
+                      <DossierField
+                        label="Role / Designation"
+                        value={printProfile.roleName || printProfile.designation}
+                      />
+                      <DossierField label="Employee ID" value={printProfile.empId} />
+                      <DossierField label="Start Date" value={printProfile.startDate} />
+                    </div>
+                  </div>
+
+                  <div className="border-b border-slate-900">
+                    <div className="grid grid-cols-3 gap-4 py-3">
+                      <DossierField label="Department" value={printProfile.department} />
+                      <DossierField label="Work Location" value={printProfile.workLocation} />
+                      <DossierField
+                        label="Salary"
+                        value={`৳${printProfile.salary.toLocaleString("en-IN")}/-`}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="border-b border-slate-900 py-3">
+                    <DossierField label="Supervisor" value={printProfile.supervisor} />
+                  </div>
+
+                  {/* Emergency Contact */}
+                  <div className="mt-5 bg-[#3e799f] px-3 py-2 text-[12px] font-bold uppercase tracking-wide text-white sm:text-[13px]">
+                    Emergency Contact Information
+                  </div>
+
+                  <div className="mt-3 space-y-1.5 text-[13px] leading-snug text-slate-900">
+                    <div className="flex flex-wrap gap-x-10 gap-y-1">
+                      <p>
+                        <span className="font-bold">Name:</span>{" "}
+                        {printProfile.emergencyName || "—"}
+                      </p>
+                      <p>
+                        <span className="font-bold">Relationship:</span>{" "}
+                        {printProfile.emergencyRelationship || "—"}
+                      </p>
+                    </div>
+                    <p>
+                      <span className="font-bold">Phone Number:</span>{" "}
+                      {printProfile.emergencyPhone || "—"}
                     </p>
-                    <p className="text-[10px] text-slate-400">
-                      Dhaka, Bangladesh
-                    </p>
                   </div>
-                  <div className="text-right">
-                    <span className="block text-xs font-bold tracking-wider text-slate-800 uppercase">
-                      EMPLOYEE DOSSIER
-                    </span>
-                    <span className="block font-mono text-xs font-medium text-slate-600">
-                      {printProfile.empId}
-                    </span>
-                  </div>
-                </div>
 
-                {/* Core Credentials */}
-                <div className="grid grid-cols-1 gap-4 border-b border-slate-200 py-4 text-xs sm:grid-cols-2">
-                  <div className="space-y-1.5">
+                  {/* Signatures */}
+                  <div className="staff-dossier-signatures mt-auto grid grid-cols-3 gap-8 pt-16 text-center text-[11px] text-slate-800">
                     <div>
-                      <span className="text-slate-400">Full Name: </span>
-                      <strong>{printProfile.fullName}</strong>
+                      <div className="border-t border-slate-500" />
+                      <span className="mt-1 block">Employee Signature</span>
                     </div>
                     <div>
-                      <span className="text-slate-400">Employee ID: </span>
-                      <span className="font-mono font-semibold">
-                        {printProfile.empId}
-                      </span>
+                      <div className="border-t border-slate-500" />
+                      <span className="mt-1 block">HR Verification</span>
                     </div>
                     <div>
-                      <span className="text-slate-400">
-                        National ID (NID):{" "}
-                      </span>
-                      <span className="font-mono">
-                        {printProfile.nidNumber}
-                      </span>
+                      <div className="border-t border-slate-500" />
+                      <span className="mt-1 block">Authorized Official</span>
                     </div>
-                    <div>
-                      <span className="text-slate-400">Phone Number: </span>
-                      <span className="font-mono">{printProfile.phone}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Email: </span>
-                      {printProfile.email}
-                    </div>
-                  </div>
-                  <div className="space-y-1.5 text-right sm:text-left">
-                    <div>
-                      <span className="text-slate-400">Role / Designation: </span>
-                      <strong>{printProfile.roleName || printProfile.designation}</strong>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Department: </span>
-                      {printProfile.department}
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Start Date: </span>
-                      {printProfile.startDate}
-                    </div>
-                    <div>
-                      <span className="text-slate-400">
-                        Employment Status:{" "}
-                      </span>
-                      <span className="font-semibold text-emerald-700">
-                        {printProfile.employmentStatus}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Salary: </span>
-                      <span className="font-mono font-bold">
-                        ৳{printProfile.salary.toLocaleString("en-IN")}/-
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Family & Residence */}
-                <div className="space-y-1.5 border-b border-slate-200 py-4 text-xs">
-                  <h4 className="mb-1 font-bold tracking-wider text-slate-900 uppercase">
-                    Family & Residence Details
-                  </h4>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <span className="text-slate-400">Father's Name: </span>
-                      <strong>{printProfile.fathersName}</strong>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Mother's Name: </span>
-                      <strong>{printProfile.mothersName}</strong>
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-slate-400">Address: </span>
-                    <span>{printProfile.address}</span>
-                  </div>
-                </div>
-
-                {/* Supervision & Schedule */}
-                <div className="space-y-1.5 border-b border-slate-200 py-4 text-xs">
-                  <h4 className="mb-1 font-bold tracking-wider text-slate-900 uppercase">
-                    Supervision & Work Schedule
-                  </h4>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <span className="text-slate-400">Supervisor: </span>
-                      <strong>{printProfile.supervisor}</strong>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Work Schedule: </span>
-                      <strong>{printProfile.workSchedule}</strong>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Emergency Contact */}
-                <div className="space-y-1.5 border-b border-slate-200 py-4 text-xs">
-                  <h4 className="mb-1 font-bold tracking-wider text-slate-900 uppercase">
-                    Emergency Contact Particulars
-                  </h4>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div>
-                      <span className="text-slate-400">Name: </span>
-                      <strong>{printProfile.emergencyName}</strong>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Relationship: </span>
-                      <span>{printProfile.emergencyRelationship}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Phone Number: </span>
-                      <strong className="font-mono">
-                        {printProfile.emergencyPhone}
-                      </strong>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Signature / Footer */}
-                <div className="mt-12 grid grid-cols-1 gap-6 border-t border-slate-200 pt-6 text-[11px] text-slate-400 sm:grid-cols-3">
-                  <div className="text-center">
-                    <div className="mb-1 w-32 border-b border-slate-300" />
-                    <span>Employee Signature</span>
-                  </div>
-                  <div className="text-center">
-                    <div className="mb-1 w-32 border-b border-slate-300" />
-                    <span>HR Verification</span>
-                  </div>
-                  <div className="text-center">
-                    <div className="mb-1 w-32 border-b border-slate-300" />
-                    <span>Authorized Official</span>
                   </div>
                 </div>
               </div>
@@ -1466,6 +1478,8 @@ export default function StaffDirectoryPage() {
             values={editingEmp}
             roles={rolesList}
             departments={departments}
+            supervisors={supervisors}
+            isLoadingSupervisors={isLoadingSupervisors}
             isSaving={isSavingStaff}
             onChange={(changes) => handleEmployeeFormChange("edit", changes)}
             onCreateRole={() => setIsCreateRoleOpen(true)}

@@ -104,6 +104,37 @@ export const staffService = {
     return generateNextEmpId();
   },
 
+  async getAdministratorSupervisors() {
+    const administrators = await prisma.systemUser.findMany({
+      where: {
+        status: "Active",
+        role: {
+          is: {
+            OR: [
+              { name: { contains: "admin", mode: "insensitive" } },
+              { code: { contains: "admin", mode: "insensitive" } },
+            ],
+          },
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: { select: { name: true, code: true } },
+      },
+      orderBy: { name: "asc" },
+    });
+
+    return administrators.map((user) => ({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      roleName: user.role?.name || "",
+      roleCode: user.role?.code || "",
+    }));
+  },
+
   async getAllStaff(filters?: StaffListQuery) {
     const conditions: any[] = [];
 

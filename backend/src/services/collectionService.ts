@@ -125,6 +125,79 @@ export const collectionService = {
     return omitDue(item);
   },
 
+  async getCollectionInvoice(id: string) {
+    const collection = await prisma.deliveryCollection.findFirst({
+      where: { id, receiptNo: { startsWith: INVOICE_RECEIPT_PREFIX } },
+    });
+    if (!collection) {
+      throw new AppError("Collection receipt not found", 404);
+    }
+
+    const [order, clientByCode] = await Promise.all([
+      collection.orderId
+        ? prisma.order.findUnique({
+            where: { id: collection.orderId },
+            select: {
+              id: true,
+              orderNumber: true,
+              orderDate: true,
+              pharmacyName: true,
+              contactNo: true,
+              territory: true,
+              assignedMio: true,
+              itemsSummary: true,
+              itemsDetail: true,
+              totalBoxes: true,
+              orderValue: true,
+              discount: true,
+              comments: true,
+              paymentTerms: true,
+              invoiceNumber: true,
+              status: true,
+            },
+          })
+        : null,
+      collection.clientCode
+        ? prisma.client.findUnique({
+            where: { clientCode: collection.clientCode },
+            select: {
+              clientCode: true,
+              pharmacyName: true,
+              proprietor: true,
+              address: true,
+              phone: true,
+              territory: true,
+              creditTermDays: true,
+            },
+          })
+        : null,
+    ]);
+
+    const client = clientByCode || await prisma.client.findFirst({
+      where: {
+        pharmacyName: {
+          equals: order?.pharmacyName || collection.chemistName,
+          mode: "insensitive",
+        },
+      },
+      select: {
+        clientCode: true,
+        pharmacyName: true,
+        proprietor: true,
+        address: true,
+        phone: true,
+        territory: true,
+        creditTermDays: true,
+      },
+    });
+
+    return {
+      collection: omitDue(collection),
+      order,
+      client,
+    };
+  },
+
   async updateInvoiceCollection(id: string, data: UpdateCollectionInput, actorName?: string) {
     const existing = await prisma.deliveryCollection.findFirst({
       where: { id, receiptNo: { startsWith: INVOICE_RECEIPT_PREFIX } },

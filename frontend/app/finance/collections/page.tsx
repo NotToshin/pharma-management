@@ -39,6 +39,10 @@ import {
 } from "@/components/ui/table"
 import { ServerListPagination } from "@/components/server-list-controls"
 import {
+  OrderInvoiceSheet,
+  type InvoiceItem,
+} from "@/components/logistics/order-invoice"
+import {
   Search,
   Download,
   Wallet,
@@ -122,20 +126,114 @@ interface StaffOption {
   designation: string
 }
 
+interface CollectionInvoiceOrder {
+  id: string
+  orderNumber: string
+  orderDate: string
+  pharmacyName: string
+  contactNo?: string | null
+  territory: string
+  assignedMio: string
+  itemsSummary?: string | null
+  itemsDetail?: InvoiceItem[]
+  totalBoxes?: number | null
+  orderValue?: number | null
+  discount?: number | null
+  comments?: string | null
+  paymentTerms?: string | null
+  invoiceNumber?: string | null
+  status: string
+}
+
+interface CollectionInvoiceClient {
+  clientCode: string
+  pharmacyName: string
+  proprietor?: string | null
+  address?: string | null
+  phone?: string | null
+  territory?: string | null
+  creditTermDays?: number | null
+}
+
+interface CollectionInvoicePreview {
+  collection: DeliveryCollection
+  order: CollectionInvoiceOrder | null
+  client: CollectionInvoiceClient | null
+}
+
+const INVOICE_PRINT_STYLES = `
+@page {
+  size: A4 portrait;
+  margin: 8mm;
+}
+
+@media print {
+  html:has(#collection-invoice-print-dialog),
+  body:has(#collection-invoice-print-dialog) {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body:has(#collection-invoice-print-dialog) > :not(#collection-invoice-print-dialog) {
+    display: none !important;
+  }
+
+  #collection-invoice-print-dialog {
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+    translate: none !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    animation: none !important;
+    background: #ffffff !important;
+  }
+
+  #collection-invoice-print-dialog .print\\:hidden {
+    display: none !important;
+  }
+
+  #collection-invoice-print-pages {
+    display: block !important;
+  }
+
+  #collection-invoice-print-pages .collection-invoice-page {
+    display: block !important;
+    break-after: page;
+    page-break-after: always;
+    background: #ffffff !important;
+  }
+
+  #collection-invoice-print-pages .collection-invoice-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  #collection-invoice-print-pages table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  #collection-invoice-print-pages tr {
+    page-break-inside: avoid !important;
+  }
+}
+`
+
 function formatCurrency(value: number) {
   return `৳${Number(value || 0).toLocaleString("en-IN")}`
-}
-
-const HTML_ESCAPE: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-}
-
-function escapeHtml(value: unknown) {
-  return String(value ?? "").replace(/[&<>"']/g, (char) => HTML_ESCAPE[char] || char)
 }
 
 function statusLabel(record: DeliveryCollection) {
@@ -169,6 +267,9 @@ function DeliveryCollectionsContent() {
   const [detailsTarget, setDetailsTarget] = React.useState<DeliveryCollection | null>(null)
   const [editTarget, setEditTarget] = React.useState<DeliveryCollection | null>(null)
   const [isSavingEdit, setIsSavingEdit] = React.useState(false)
+  const [isPrintOpen, setIsPrintOpen] = React.useState(false)
+  const [isPrintLoading, setIsPrintLoading] = React.useState(false)
+  const [printData, setPrintData] = React.useState<CollectionInvoicePreview | null>(null)
   const [clientSearch, setClientSearch] = React.useState("")
   const [repSearch, setRepSearch] = React.useState("")
   const [showClientSuggestions, setShowClientSuggestions] = React.useState(false)
@@ -518,67 +619,30 @@ function DeliveryCollectionsContent() {
     }
   }
 
-  const handlePrint = (record: DeliveryCollection) => {
-    const printFrame = document.createElement("iframe")
-    printFrame.style.position = "fixed"
-    printFrame.style.right = "0"
-    printFrame.style.bottom = "0"
-    printFrame.style.width = "0"
-    printFrame.style.height = "0"
-    printFrame.style.border = "0"
-    document.body.appendChild(printFrame)
+  const handleOpenPrint = async (record: DeliveryCollection) => {
+    setIsPrintOpen(true)
+    setIsPrintLoading(true)
+    setPrintData(null)
 
-    const doc = printFrame.contentWindow?.document
-    if (!doc) return
-
-    const status = statusLabel(record)
-    doc.open()
-    doc.write(`<!DOCTYPE html>
-      <html>
-        <head>
-          <title>Invoice Collection ${record.receiptNo}</title>
-          <style>
-            @page { size: A4 portrait; margin: 15mm; }
-            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; font-size: 13px; }
-            .header { border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 22px; }
-            .brand { font-size: 20px; font-weight: 800; }
-            .muted { color: #64748b; font-size: 11px; }
-            .title { margin-top: 6px; font-size: 15px; font-weight: 700; }
-            table { width: 100%; border-collapse: collapse; margin-top: 18px; }
-            td { padding: 9px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
-            td:first-child { color: #64748b; width: 38%; }
-            .amount { font-size: 22px; font-weight: 800; margin-top: 18px; }
-            .footer { margin-top: 40px; display: flex; justify-content: space-between; font-size: 11px; color: #64748b; }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div class="brand">AK Pharma</div>
-            <div class="muted">Sales Invoice Collection Register</div>
-            <div class="title">Invoice Collection Voucher</div>
-          </div>
-          <table>
-            <tr><td>Register Receipt</td><td>${escapeHtml(record.receiptNo)}</td></tr>
-            <tr><td>Delivery Invoice</td><td>${escapeHtml(record.invoiceNo)}</td></tr>
-            <tr><td>Client Name</td><td>${escapeHtml(record.chemistName)}</td></tr>
-            <tr><td>Territory / MIO</td><td>${escapeHtml(record.territory)} / ${escapeHtml(record.salesRepName)}</td></tr>
-            <tr><td>Collection Date</td><td>${escapeHtml(record.collectionDate)}</td></tr>
-            <tr><td>Status</td><td>${escapeHtml(status.label)}</td></tr>
-            <tr><td>Destination</td><td>${escapeHtml(record.destinationName || "Not deposited yet")}</td></tr>
-            <tr><td>Cleared By</td><td>${escapeHtml(record.clearedBy || "—")}</td></tr>
-            <tr><td>Notes</td><td>${escapeHtml(record.notes || "—")}</td></tr>
-          </table>
-          <div class="amount">Invoice Amount: ${formatCurrency(record.totalInvoiceAmount)}</div>
-          <div class="footer"><span>Generated by AK Pharma</span><span>${new Date().toLocaleString("en-GB")}</span></div>
-        </body>
-      </html>`)
-    doc.close()
-
-    setTimeout(() => {
-      printFrame.contentWindow?.focus()
-      printFrame.contentWindow?.print()
-      setTimeout(() => document.body.removeChild(printFrame), 1000)
-    }, 250)
+    try {
+      const response = await apiFetch(`/collections/${record.id}/invoice`, { cache: "no-store" })
+      const json = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        throw new Error(json.message || "Could not load invoice details.")
+      }
+      setPrintData(
+        json.data || {
+          collection: record,
+          order: null,
+          client: null,
+        }
+      )
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not prepare the invoice preview.")
+      setIsPrintOpen(false)
+    } finally {
+      setIsPrintLoading(false)
+    }
   }
 
   const handleExportExcel = async () => {
@@ -613,8 +677,78 @@ function DeliveryCollectionsContent() {
     }
   }
 
+  const printItems = printData?.order?.itemsDetail ?? []
+  const itemSubtotal = printItems.reduce(
+    (sum, item) =>
+      sum +
+      (Number(item.total) ||
+        Number(item.quantity) * Number(item.unitCost) ||
+        0),
+    0
+  )
+  const printDiscount = Number(printData?.order?.discount) || 0
+  const printGrandTotal =
+    Number(printData?.collection.totalInvoiceAmount) ||
+    Number(printData?.order?.orderValue) ||
+    Math.max(0, itemSubtotal - printDiscount)
+  const printSubtotal =
+    itemSubtotal > 0 ? itemSubtotal : Math.max(0, printGrandTotal + printDiscount)
+  const printOrder = printData
+    ? {
+        orderNumber: printData.order?.orderNumber || printData.collection.invoiceNo,
+        orderDate: printData.order?.orderDate || printData.collection.collectionDate,
+        pharmacyName: printData.order?.pharmacyName || printData.collection.chemistName,
+        contactNo:
+          printData.order?.contactNo || printData.client?.phone || "N/A",
+        territory: printData.order?.territory || printData.collection.territory,
+        assignedMio:
+          printData.order?.assignedMio || printData.collection.salesRepName,
+        invoiceNumber:
+          printData.order?.invoiceNumber || printData.collection.invoiceNo,
+        paymentTerms: printData.order?.paymentTerms || "Not recorded",
+        status: printData.order?.status || printData.collection.status,
+        comments: printData.order?.comments || "",
+        itemsDetail: printItems,
+        itemsSummary: printData.order?.itemsSummary || "",
+        totalBoxes: Number(printData.order?.totalBoxes) || 0,
+        orderValue: printGrandTotal,
+        discountPercent: 0,
+        discountAmount: printDiscount,
+      }
+    : null
+
+  const printClient = printData?.client
+    ? {
+        clientCode: printData.client.clientCode,
+        pharmacyName: printData.client.pharmacyName,
+        proprietor: printData.client.proprietor ?? undefined,
+        address: printData.client.address ?? undefined,
+        phone: printData.client.phone ?? undefined,
+        territory: printData.client.territory ?? undefined,
+        creditTermDays: printData.client.creditTermDays ?? undefined,
+      }
+    : null
+
+  const renderInvoiceCopy = (copyLabel: string) => {
+    if (!printOrder) return null
+
+    return (
+      <OrderInvoiceSheet
+        order={printOrder}
+        client={printClient}
+        items={printItems}
+        subtotal={printSubtotal}
+        discountAmount={printDiscount}
+        grandTotal={printGrandTotal}
+        copyLabel={copyLabel}
+        logoSrc="/horizontal-logo-motto.svg"
+      />
+    )
+  }
+
   return (
     <div className="mx-auto max-w-[1420px] space-y-6 pb-20 font-sans text-neutral-900">
+      <style dangerouslySetInnerHTML={{ __html: INVOICE_PRINT_STYLES }} />
       <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -944,9 +1078,9 @@ function DeliveryCollectionsContent() {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => handlePrint(record)}
-                            aria-label={`Print invoice ${record.invoiceNo}`}
-                            className="h-7 px-2 text-slate-700 hover:bg-slate-50"
+                            onClick={() => void handleOpenPrint(record)}
+                            aria-label={`Preview and print invoice ${record.invoiceNo}`}
+                            className="h-7 cursor-pointer px-2 text-slate-700 hover:bg-slate-50"
                           >
                             <Printer className="h-3.5 w-3.5 text-slate-500" />
                           </Button>
@@ -1034,8 +1168,8 @@ function DeliveryCollectionsContent() {
                 <Button variant="outline" size="sm" onClick={() => setDetailsTarget(null)} className="gap-1.5 text-xs">
                   Close
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => handlePrint(detailsTarget)} className="gap-1.5 text-xs">
-                  <Printer className="h-3.5 w-3.5" /> Print
+                <Button variant="outline" size="sm" onClick={() => void handleOpenPrint(detailsTarget)} className="cursor-pointer gap-1.5 text-xs">
+                  <Printer className="h-3.5 w-3.5" /> Print Preview
                 </Button>
                 {detailsTarget.status === "Pending Vault Clearance" && detailsTarget.orderStatus !== "Cancelled" && (
                   <>
@@ -1357,6 +1491,81 @@ function DeliveryCollectionsContent() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={isPrintOpen}
+        onOpenChange={(open) => {
+          setIsPrintOpen(open)
+          if (!open) setPrintData(null)
+        }}
+      >
+        <DialogContent
+          id="collection-invoice-print-dialog"
+          aria-describedby={undefined}
+          showCloseButton={false}
+          className="flex max-h-[96vh] w-[calc(100vw-2rem)] max-w-[1400px] flex-col overflow-hidden rounded-xl bg-white p-0"
+        >
+          <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50 p-4 print:hidden sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div>
+              <DialogTitle className="text-xs font-bold text-slate-700">
+                Invoice Preview — {printData?.collection.invoiceNo || "Loading..."}
+              </DialogTitle>
+              <DialogDescription className="mt-0.5 text-[11px] text-slate-500">
+                Two print copies: INVOICE and OFFICE COPY.
+              </DialogDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                onClick={() => window.print()}
+                disabled={isPrintLoading || !printOrder}
+                className="h-8 cursor-pointer gap-1.5 bg-[#0090FF] text-xs text-white hover:bg-[#0080e5]"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Print / Save as PDF
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setIsPrintOpen(false)}
+                className="h-8 text-xs"
+              >
+                Close
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto bg-slate-100 p-3 print:hidden sm:p-5">
+            {isPrintLoading || !printData || !printOrder ? (
+              <div className="flex min-h-[360px] items-center justify-center">
+                <GlobalLoadingSpinner message="Preparing invoice copies..." />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                {["INVOICE", "OFFICE COPY"].map((copyLabel) => (
+                  <div
+                    key={copyLabel}
+                    className="min-w-0 rounded-lg border border-slate-300 bg-white p-3 shadow-sm sm:p-5"
+                  >
+                    {renderInvoiceCopy(copyLabel)}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {printData && printOrder && (
+            <div id="collection-invoice-print-pages" className="hidden">
+              <div className="collection-invoice-page">
+                {renderInvoiceCopy("INVOICE")}
+              </div>
+              <div className="collection-invoice-page">
+                {renderInvoiceCopy("OFFICE COPY")}
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

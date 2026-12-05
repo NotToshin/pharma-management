@@ -161,6 +161,8 @@ export function OrderInvoiceSheet({
   subtotal,
   discountAmount,
   grandTotal,
+  copyLabel = "INVOICE",
+  logoSrc = "/logo.svg",
 }: {
   order: OrderInvoiceData
   client?: ClientInvoiceData | null
@@ -168,6 +170,8 @@ export function OrderInvoiceSheet({
   subtotal: number
   discountAmount: number
   grandTotal: number
+  copyLabel?: string
+  logoSrc?: string
 }) {
   const formattedDate = formatInvoiceDate(order.orderDate)
   const creditDays = client?.creditTermDays
@@ -183,9 +187,9 @@ export function OrderInvoiceSheet({
         {/* Brand Logo & Contact */}
         <div className="flex flex-col items-start max-w-[340px]">
           <img
-            src="/logo.svg"
+            src={logoSrc}
             alt="AK Pharma"
-            className="h-[74px] w-auto object-contain"
+            className="h-[74px] w-auto max-w-full object-contain object-left"
           />
           <div className="mt-1 text-[11px] leading-[1.35] text-black font-normal">
             <p>Dhaka, Bangladesh</p>
@@ -196,8 +200,14 @@ export function OrderInvoiceSheet({
 
         {/* INVOICE Box */}
         <div className="bg-black text-white px-8 py-3.5 flex items-center justify-center min-w-[210px] h-[68px]">
-          <span className="text-3xl font-extrabold tracking-[0.22em] text-white uppercase font-sans select-none">
-            INVOICE
+          <span
+            className={`whitespace-nowrap font-extrabold uppercase text-white font-sans select-none ${
+              copyLabel.length > 8
+                ? "text-2xl tracking-[0.14em]"
+                : "text-3xl tracking-[0.22em]"
+            }`}
+          >
+            {copyLabel}
           </span>
         </div>
       </div>

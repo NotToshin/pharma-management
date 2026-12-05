@@ -24,6 +24,14 @@ import {
 
 export const EMPLOYEE_ID_PREFIX = "AKP-"
 
+export interface SupervisorOption {
+  id: string
+  name: string
+  email: string
+  roleName: string
+  roleCode: string
+}
+
 export interface EmployeeFormValues {
   empId: string
   fullName: string
@@ -55,6 +63,8 @@ interface EmployeeFormDialogProps {
   values: EmployeeFormValues
   roles: { id: string; name: string }[]
   departments: string[]
+  supervisors: SupervisorOption[]
+  isLoadingSupervisors?: boolean
   isSaving: boolean
   onChange: (changes: Partial<EmployeeFormValues>) => void
   onCreateRole: () => void
@@ -92,6 +102,8 @@ export function EmployeeFormDialog({
   values,
   roles,
   departments,
+  supervisors,
+  isLoadingSupervisors = false,
   isSaving,
   onChange,
   onCreateRole,
@@ -107,7 +119,16 @@ export function EmployeeFormDialog({
   const usesAutomaticId = isCreate && !employeeIdSuffix.trim()
   const waitingForPreview = usesAutomaticId && !employeeIdPreview?.value
 
+  const hasCurrentSupervisor = supervisors.some(
+    (supervisor) => supervisor.name === values.supervisor
+  )
+
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    if (!values.supervisor.trim()) {
+      event.preventDefault()
+      toast.error("Select an administrator supervisor.")
+      return
+    }
     if (waitingForPreview) {
       event.preventDefault()
       toast.error("Wait for the employee ID suggestion or enter an ID.")
@@ -400,13 +421,47 @@ export function EmployeeFormDialog({
                 required
                 className="h-8 font-mono text-xs"
               />
-              <EmployeeInput
-                label="Supervisor"
-                {...inputProps("supervisor")}
-                placeholder="Enter supervisor name"
-                required
-                wide
-              />
+              <div className="space-y-1 sm:col-span-2">
+                <Label
+                  htmlFor={`${formId}-supervisor`}
+                  className="text-xs font-medium text-slate-700"
+                >
+                  Supervisor <span className="text-rose-500">*</span>
+                </Label>
+                <Select
+                  value={values.supervisor}
+                  onValueChange={(supervisor) => onChange({ supervisor })}
+                  disabled={isSaving || isLoadingSupervisors}
+                >
+                  <SelectTrigger
+                    id={`${formId}-supervisor`}
+                    className="h-8 bg-white text-xs"
+                  >
+                    <SelectValue
+                      placeholder={
+                        isLoadingSupervisors
+                          ? "Loading administrators..."
+                          : "Select administrator supervisor"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent className="text-xs">
+                    {supervisors.map((supervisor) => (
+                      <SelectItem key={supervisor.id} value={supervisor.name}>
+                        {supervisor.name}
+                      </SelectItem>
+                    ))}
+                    {values.supervisor && !hasCurrentSupervisor && (
+                      <SelectItem value={values.supervisor}>
+                        {values.supervisor} (current)
+                      </SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+                <p className="text-[10px] text-slate-500">
+                  Only active users with an administrator role are listed.
+                </p>
+              </div>
               <div className="space-y-1">
                 <GlobalCalendar
                   id={`${formId}-startDate`}

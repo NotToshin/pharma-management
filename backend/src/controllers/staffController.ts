@@ -16,6 +16,12 @@ export const getNextEmployeeId = catchAsync(async (_req: Request, res: Response)
   sendResponse(res, 200, "Next employee ID retrieved successfully", { empId });
 });
 
+export const getAdministratorSupervisors = catchAsync(async (_req: Request, res: Response) => {
+  const supervisors = await staffService.getAdministratorSupervisors();
+  res.setHeader("Cache-Control", "no-store");
+  sendResponse(res, 200, "Administrator supervisors retrieved successfully", supervisors);
+});
+
 export const createStaff = catchAsync(async (req: Request, res: Response) => {
   const newStaff = await staffService.createStaff(req.body);
   sendResponse(res, 201, "Staff created successfully", newStaff);
