@@ -346,6 +346,102 @@ function numberToWordsBDT(num: number): string {
   return inWords(rounded).trim() + " Taka Only"
 }
 
+function StockProductPicker({
+  lineNumber,
+  value,
+  open,
+  products,
+  onValueChange,
+  onOpenChange,
+  onSelect,
+  inputClassName,
+}: {
+  lineNumber: number
+  value: string
+  open: boolean
+  products: StockProduct[]
+  onValueChange: (value: string) => void
+  onOpenChange: (open: boolean) => void
+  onSelect: (product: StockProduct) => void
+  inputClassName?: string
+}) {
+  const query = value.trim().toLowerCase()
+  const isExactMatch = products.some(
+    (product) => product.name.toLowerCase() === query
+  )
+  const filtered =
+    !query || isExactMatch
+      ? products
+      : products.filter((product) =>
+          product.name.toLowerCase().includes(query)
+        )
+
+  return (
+    <div className="relative" data-product-dropdown="true">
+      <Input
+        aria-label={`Product or medicine for line ${lineNumber}`}
+        placeholder="Choose or search stock product..."
+        value={value}
+        onChange={(event) => {
+          onValueChange(event.target.value)
+          onOpenChange(true)
+        }}
+        onFocus={() => onOpenChange(true)}
+        onClick={() => onOpenChange(true)}
+        className={inputClassName}
+        autoComplete="off"
+      />
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={open ? "Close stock products" : "Show stock products"}
+        aria-expanded={open}
+        onClick={() => onOpenChange(!open)}
+        className="absolute top-1/2 right-1 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 hover:text-slate-600 focus:outline-none"
+      >
+        <ChevronDown className="h-3.5 w-3.5" />
+      </button>
+
+      {open && (
+        <div className="absolute inset-x-0 top-full z-50 mt-1 max-h-60 overflow-y-auto overscroll-contain rounded-lg border border-slate-200 bg-white shadow-xl">
+          {filtered.map((product) => {
+            const isSelected = product.name.toLowerCase() === query
+            return (
+              <button
+                type="button"
+                key={product.id}
+                onClick={() => onSelect(product)}
+                className={`flex w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left text-xs last:border-0 hover:bg-blue-50 ${
+                  isSelected ? "bg-blue-50/60 font-semibold" : ""
+                }`}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold text-slate-900">
+                    {product.name}
+                  </span>
+                  <span className="mt-0.5 block font-mono text-[10px] font-semibold text-emerald-600">
+                    Stock: {product.stockQty} boxes
+                  </span>
+                </span>
+                <span className="shrink-0 font-mono text-xs font-bold whitespace-nowrap text-slate-700">
+                  ৳{product.unitPrice.toLocaleString("en-IN")}
+                </span>
+              </button>
+            )
+          })}
+          {filtered.length === 0 && (
+            <div className="px-3 py-2 text-xs text-slate-400 italic">
+              {products.length === 0
+                ? "No inventory products available"
+                : "No matching inventory products found"}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function LogisticsOrdersContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -1212,12 +1308,12 @@ function LogisticsOrdersContent() {
                 </Button>
               </DialogTrigger>
 </PermissionGate>
-            <DialogContent className="max-h-[92vh] overflow-y-auto rounded-2xl bg-white p-6 sm:max-w-[800px]">
+            <DialogContent className="max-h-[calc(100dvh-1rem)] gap-3 overflow-y-auto rounded-2xl bg-white p-4 sm:max-h-[92vh] sm:max-w-[800px] sm:gap-4 sm:p-6">
               <DialogHeader>
-                <DialogTitle className="text-base font-bold text-slate-900">
+                <DialogTitle className="pr-8 text-base font-bold text-slate-900">
                   {editingOrder ? `Edit Order — ${editingOrder.orderNumber}` : "Book New Commercial Order & Invoice"}
                 </DialogTitle>
-                <DialogDescription className="text-xs text-slate-500">
+                <DialogDescription className="pr-6 text-xs text-slate-500">
                   {editingOrder
                     ? "Update the order, then save to preview and print the revised invoice."
                     : "Select destination chemist, pick formulations from inventory, and generate sequential invoice."}
@@ -1399,8 +1495,8 @@ function LogisticsOrdersContent() {
                 </DivisionTerritoryFields>
 
                 <div className="space-y-2 pt-1">
-                  <div className="flex items-center justify-between">
-                    <div>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
                       <Label className="text-xs font-bold tracking-wide text-slate-900 uppercase">
                         Invoice Line Items & Products (Connected with Stock
                         Management)
@@ -1414,14 +1510,112 @@ function LogisticsOrdersContent() {
                       variant="outline"
                       size="sm"
                       onClick={handleAddLineItem}
-                      className="h-7 gap-1 border-slate-200 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                      className="h-9 w-full shrink-0 gap-1 border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:h-7 sm:w-auto sm:text-[11px]"
                     >
                       <Plus className="h-3.5 w-3.5 text-[#0090FF]" />
                       Add Row
                     </Button>
                   </div>
 
-                  <div className="overflow-visible rounded-lg border border-black">
+                  {/* Mobile: one card per line item so the product picker and numbers never squash. */}
+                  <div className="space-y-2 sm:hidden">
+                    {lineItems.map((item, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-lg border border-slate-200 bg-slate-50/60 p-2.5"
+                      >
+                        <div className="mb-2 flex items-center justify-between">
+                          <span className="rounded bg-black px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                            ITEM {item.no}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleRemoveLineItem(idx)}
+                            disabled={lineItems.length === 1}
+                            aria-label={`Remove line ${item.no}`}
+                            className="h-8 w-8 p-0 text-slate-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+
+                        <StockProductPicker
+                          lineNumber={item.no}
+                          value={item.description}
+                          open={activeSuggestionRow === idx}
+                          products={productCatalog}
+                          onValueChange={(value) =>
+                            handleUpdateLineItem(idx, "description", value)
+                          }
+                          onOpenChange={(open) =>
+                            setActiveSuggestionRow(open ? idx : null)
+                          }
+                          onSelect={(product) =>
+                            handleSelectStockProduct(idx, product)
+                          }
+                          inputClassName="h-9 border-slate-200 bg-white pr-8 text-sm font-medium"
+                        />
+
+                        <div className="mt-2 grid grid-cols-2 gap-2">
+                          <div className="space-y-1">
+                            <Label
+                              htmlFor={`order-line-${idx}-boxes`}
+                              className="text-[10px] font-semibold tracking-wide text-slate-500 uppercase"
+                            >
+                              Boxes
+                            </Label>
+                            <Input
+                              id={`order-line-${idx}-boxes`}
+                              type="number"
+                              min="1"
+                              inputMode="numeric"
+                              aria-label={`Boxes for line ${item.no}`}
+                              value={item.quantity}
+                              onChange={(e) =>
+                                handleUpdateLineItem(idx, "quantity", e.target.value)
+                              }
+                              className="h-9 border-slate-200 bg-white text-center font-mono text-sm"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label
+                              htmlFor={`order-line-${idx}-unit-price`}
+                              className="text-[10px] font-semibold tracking-wide text-slate-500 uppercase"
+                            >
+                              Unit Price (৳)
+                            </Label>
+                            <Input
+                              id={`order-line-${idx}-unit-price`}
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              inputMode="decimal"
+                              aria-label={`Unit price for line ${item.no}`}
+                              value={item.unitCost}
+                              onChange={(e) =>
+                                handleUpdateLineItem(idx, "unitCost", e.target.value)
+                              }
+                              className="h-9 border-slate-200 bg-white text-right font-mono text-sm"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="mt-2 flex items-center justify-between rounded-md border border-slate-200 bg-white px-2 py-1.5">
+                          <span className="text-[10px] font-bold tracking-wide text-slate-500 uppercase">
+                            Total
+                          </span>
+                          <span className="font-mono text-sm font-bold text-slate-900">
+                            ৳{item.total.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Tablet / desktop: keep the compact table. */}
+                  <div className="hidden overflow-visible rounded-lg border border-black sm:block">
                     <table className="w-full border-collapse text-center text-xs">
                       <thead>
                         <tr className="bg-black text-[10px] font-bold tracking-wider text-white uppercase">
@@ -1453,86 +1647,22 @@ function LogisticsOrdersContent() {
                               {item.no}
                             </td>
                             <td className="relative border-r border-slate-200 px-2 py-1.5 text-left">
-                              <div className="relative" data-product-dropdown="true">
-                                <Input
-                                  placeholder="Choose or search stock product..."
-                                  value={item.description}
-                                  onChange={(e) => {
-                                    handleUpdateLineItem(
-                                      idx,
-                                      "description",
-                                      e.target.value
-                                    )
-                                    setActiveSuggestionRow(idx)
-                                  }}
-                                  onFocus={() => setActiveSuggestionRow(idx)}
-                                  onClick={() => setActiveSuggestionRow(idx)}
-                                  className="h-7 border-slate-200 pr-7 text-xs font-medium"
-                                  autoComplete="off"
-                                />
-                                <button
-                                  type="button"
-                                  tabIndex={-1}
-                                  onClick={() =>
-                                    setActiveSuggestionRow((prev) =>
-                                      prev === idx ? null : idx
-                                    )
-                                  }
-                                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 focus:outline-none"
-                                >
-                                  <ChevronDown className="h-3.5 w-3.5" />
-                                </button>
-                                {activeSuggestionRow === idx && (() => {
-                                  const query = (item.description || "").trim().toLowerCase()
-                                  const isExactMatch = productCatalog.some(
-                                    (p) => p.name.toLowerCase() === query
-                                  )
-                                  const filtered = (!query || isExactMatch)
-                                    ? productCatalog
-                                    : productCatalog.filter((p) =>
-                                        p.name.toLowerCase().includes(query)
-                                      )
-                                  return (
-                                    <div className="absolute right-0 left-0 z-50 mt-1 max-h-52 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-xl">
-                                      {filtered.map((prod) => {
-                                        const isSelected =
-                                          prod.name.toLowerCase() === query
-                                        return (
-                                          <div
-                                            key={prod.id}
-                                            onClick={() =>
-                                              handleSelectStockProduct(idx, prod)
-                                            }
-                                            className={`flex cursor-pointer items-center justify-between border-b border-slate-100 px-3 py-2 text-xs last:border-0 hover:bg-blue-50 ${
-                                              isSelected ? "bg-blue-50/60 font-semibold" : ""
-                                            }`}
-                                          >
-                                            <div className="min-w-0 pr-2">
-                                              <span className="block truncate font-bold text-slate-900">
-                                                {prod.name}
-                                              </span>
-                                              <span className="font-mono text-[10px] font-semibold text-emerald-600">
-                                                Stock: {prod.stockQty} boxes
-                                              </span>
-                                            </div>
-                                            <span className="shrink-0 font-mono text-xs font-bold text-slate-700">
-                                              ৳
-                                              {prod.unitPrice.toLocaleString("en-IN")}
-                                            </span>
-                                          </div>
-                                        )
-                                      })}
-                                      {filtered.length === 0 && (
-                                        <div className="px-3 py-2 text-xs text-slate-400 italic">
-                                          {productCatalog.length === 0
-                                            ? "No inventory products available"
-                                            : "No matching inventory products found"}
-                                        </div>
-                                      )}
-                                    </div>
-                                  )
-                                })()}
-                              </div>
+                              <StockProductPicker
+                                lineNumber={item.no}
+                                value={item.description}
+                                open={activeSuggestionRow === idx}
+                                products={productCatalog}
+                                onValueChange={(value) =>
+                                  handleUpdateLineItem(idx, "description", value)
+                                }
+                                onOpenChange={(open) =>
+                                  setActiveSuggestionRow(open ? idx : null)
+                                }
+                                onSelect={(product) =>
+                                  handleSelectStockProduct(idx, product)
+                                }
+                                inputClassName="h-7 border-slate-200 pr-7 text-xs font-medium"
+                              />
                             </td>
                             <td className="border-r border-slate-200 px-2 py-1.5">
                               <Input
@@ -1602,33 +1732,33 @@ function LogisticsOrdersContent() {
 
                   <div className="overflow-hidden rounded-lg border border-black text-xs">
                     <div className="flex border-b border-black">
-                      <div className="flex w-28 items-center bg-black px-2 py-1.5 text-[10px] font-bold text-white uppercase">
+                      <div className="flex w-24 shrink-0 items-center bg-black px-2 py-2 text-[10px] leading-tight font-bold text-white uppercase sm:w-28 sm:py-1.5">
                         SUBTOTAL
                       </div>
-                      <div className="flex-1 p-1.5 text-right font-mono font-bold">
+                      <div className="flex min-w-0 flex-1 items-center justify-end p-2 text-right font-mono font-bold whitespace-nowrap sm:p-1.5">
                         ৳{calculatedSubtotal.toLocaleString("en-IN")}
                       </div>
                     </div>
 
                     {/* Discount: choose percentage or fixed amount */}
                     <div className="flex border-b border-black">
-                      <div className="flex w-28 shrink-0 items-center bg-black px-2 py-1.5 text-[10px] font-bold text-white uppercase">
+                      <div className="flex w-24 shrink-0 items-center bg-black px-2 py-2 text-[10px] leading-tight font-bold text-white uppercase sm:w-28 sm:py-1.5">
                         DISCOUNT
                       </div>
-                      <div className="min-w-0 flex-1 space-y-1.5 px-2 py-1.5">
-                        <label className="flex cursor-pointer items-center justify-between gap-2">
-                          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                      <div className="min-w-0 flex-1 space-y-2 px-2 py-2 sm:space-y-1.5 sm:py-1.5">
+                        <label className="flex cursor-pointer flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                          <span className="flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap text-slate-700">
                             <input
                               type="radio"
                               name="discount-method"
                               value="percent"
                               checked={discountMethod === "percent"}
                               onChange={() => handleDiscountMethodChange("percent")}
-                              className="h-3 w-3 accent-[#0090FF]"
+                              className="h-3 w-3 shrink-0 accent-[#0090FF]"
                             />
                             Percentage
                           </span>
-                          <span className="flex items-center gap-1">
+                          <span className="ml-auto flex shrink-0 items-center gap-1">
                             <Input
                               type="number"
                               min="0"
@@ -1645,24 +1775,24 @@ function LogisticsOrdersContent() {
                                   )
                                 )
                               }
-                              className="h-6 w-16 border-slate-200 bg-white px-1.5 py-0 text-right font-mono text-xs"
+                              className="h-8 w-14 border-slate-200 bg-white px-1.5 py-0 text-right font-mono text-xs sm:h-6 sm:w-16"
                             />
-                            <span className="w-2 font-bold text-slate-700">%</span>
+                            <span className="w-3 shrink-0 font-bold text-slate-700">%</span>
                           </span>
                         </label>
-                        <label className="flex cursor-pointer items-center justify-between gap-2">
-                          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                        <label className="flex cursor-pointer flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                          <span className="flex items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap text-slate-700">
                             <input
                               type="radio"
                               name="discount-method"
                               value="amount"
                               checked={discountMethod === "amount"}
                               onChange={() => handleDiscountMethodChange("amount")}
-                              className="h-3 w-3 accent-[#0090FF]"
+                              className="h-3 w-3 shrink-0 accent-[#0090FF]"
                             />
                             Fixed amount
                           </span>
-                          <span className="flex items-center gap-1">
+                          <span className="ml-auto flex shrink-0 items-center gap-1">
                             <Input
                               type="number"
                               min="0"
@@ -1676,14 +1806,14 @@ function LogisticsOrdersContent() {
                                   Math.max(0, Math.round(Number(e.target.value) || 0))
                                 )
                               }
-                              className="h-6 w-20 border-slate-200 bg-white px-1.5 py-0 text-right font-mono text-xs"
+                              className="h-8 w-16 border-slate-200 bg-white px-1.5 py-0 text-right font-mono text-xs sm:h-6 sm:w-20"
                             />
-                            <span className="w-2 font-bold text-slate-700">৳</span>
+                            <span className="w-3 shrink-0 font-bold text-slate-700">৳</span>
                           </span>
                         </label>
-                        <div className="flex items-center justify-between border-t border-slate-200 pt-1 text-[10px] text-slate-500">
-                          <span>Applied discount</span>
-                          <span className="font-mono font-semibold text-slate-600">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-slate-200 pt-1 text-[10px] text-slate-500">
+                          <span className="whitespace-nowrap">Applied discount</span>
+                          <span className="font-mono font-semibold whitespace-nowrap text-slate-600">
                             -৳{calculatedDiscountAmount.toLocaleString("en-IN")}
                           </span>
                         </div>
@@ -1691,28 +1821,28 @@ function LogisticsOrdersContent() {
                     </div>
 
                     <div className="flex bg-slate-50">
-                      <div className="flex w-28 items-center bg-black px-2 py-1.5 text-[10px] font-bold text-white uppercase">
+                      <div className="flex w-24 shrink-0 items-center bg-black px-2 py-2 text-[10px] leading-tight font-bold text-white uppercase sm:w-28 sm:py-1.5">
                         GRAND TOTAL
                       </div>
-                      <div className="flex-1 p-1.5 text-right font-mono text-sm font-extrabold text-[#0090FF]">
+                      <div className="flex min-w-0 flex-1 items-center justify-end p-2 text-right font-mono text-sm font-extrabold whitespace-nowrap text-[#0090FF] sm:p-1.5">
                         ৳{calculatedGrandTotal.toLocaleString("en-IN")}
                       </div>
                     </div>
                   </div>
                 </div>
 
-                <DialogFooter className="pt-3">
+                <DialogFooter className="pt-3 sm:-mx-6 sm:-mb-6">
                   <Button
                     type="button"
                     variant="outline"
                     onClick={() => handleOrderDialogChange(false)}
-                    className="h-8 text-xs"
+                    className="h-9 text-xs sm:h-8"
                   >
                     Cancel
                   </Button>
                   <Button
                     type="submit"
-                    className="h-8 bg-[#0090FF] text-xs text-white hover:bg-[#0080e5]"
+                    className="h-9 bg-[#0090FF] text-xs text-white hover:bg-[#0080e5] sm:h-8"
                   >
                     {isSavingOrder ? "Saving..." : editingOrder ? "Save Order & Preview Invoice" : "Submit Order & Deduct Stock"}
                   </Button>
