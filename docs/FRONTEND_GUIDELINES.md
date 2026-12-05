@@ -222,6 +222,8 @@ const isMioSession = isMioUser(sessionUser)
 
 New paging goes through `frontend/components/server-list-controls.tsx`: `useServerListQuery`, `ServerListToolbar`, `ServerListPagination`. The query string sends `page`, `limit`, `sortOrder`, plus `search` and `searchTerm` when the user typed, `sortBy` when set, and filters whose value is not `all`. Search, sort, filter, and page size reset to page 1. Render `meta.total` and `meta.totalPage` or `meta.totalPages`. Audit Logs, the RBAC operator table, Target Vs Achievement, Finance overview, Bank ledger, Payments, and Procurement orders already do this. Quick filter tabs on those screens call `setFilter` instead of slicing the list locally. Older screens still filter in memory. Extend the backend query schema before replacing that. Do not add a second pager. `components/ui/pagination.tsx` is the primitive the shared control uses.
 
+Target Vs Achievement's filter bar links **Division → Territory**: division options come from `options.territoryList` (`division` or `General Division` for blanks), choosing a division narrows the territory options, and it resets the territory filter. Both values go to the server, which filters the enriched rows.
+
 Excel: read `.xlsx` / `.xls` with `XLSX.read`, map rows, `POST` JSON to `/bulk-import`. Doctors and clients do this. Empty sheets toast and do not call the API. Images use `ImageUploader` and Cloudinary, not local data URLs.
 
 Use primitives in `components/ui`. Import `cn` from `@/lib/utils`. Do not add a form or data-fetching library for one screen. The root layout is a client component, so the document title is set in an effect, not `metadata`.

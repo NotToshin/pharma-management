@@ -1,9 +1,11 @@
 /**
- * Grants the MIO security role the module permissions its screens require.
+ * Grants the MIO security role the module access its screens require.
  *
  * Row-level ownership is enforced by the API (see dataScopeService); these
- * grants only open the pages and the create/edit actions. Super administrators
- * bypass module checks. Run after an MIO role is created or renamed:
+ * grants only open the pages and the create actions the field workflow needs.
+ * Edit/delete remain whatever the administrator configured in RBAC. Super
+ * administrators bypass module checks. Idempotent; run after an MIO role is
+ * created or renamed:
  *
  *   npm run permissions:mio-scope
  */
@@ -14,9 +16,26 @@ const { PrismaClient } = require("@prisma/client");
 const prisma = new PrismaClient();
 
 const MODULES = [
-  { module: "Doctors List", category: "Doctor Management" },
-  { module: "Pharmacy Clients", category: "Sales & Deliveries" },
-  { module: "Sales Orders", category: "Sales & Deliveries" },
+  {
+    module: "Doctors List",
+    category: "Doctor Management",
+    grant: { read: true },
+  },
+  {
+    module: "Pharmacy Clients",
+    category: "Sales & Deliveries",
+    grant: { read: true, create: true },
+  },
+  {
+    module: "Sales Orders",
+    category: "Sales & Deliveries",
+    grant: { read: true, create: true },
+  },
+  {
+    module: "Target Vs Achievement",
+    category: "Overview & Analytics",
+    grant: { read: true },
+  },
 ];
 
 async function main() {
@@ -34,24 +53,17 @@ async function main() {
     for (const entry of MODULES) {
       await prisma.rolePermission.upsert({
         where: { roleId_module: { roleId: role.id, module: entry.module } },
-        update: {
-          category: entry.category,
-          read: true,
-          create: true,
-          edit: true,
-        },
+        update: { category: entry.category, ...entry.grant },
         create: {
           roleId: role.id,
           module: entry.module,
           category: entry.category,
-          read: true,
-          create: true,
-          edit: true,
+          ...entry.grant,
         },
       });
     }
     console.log(
-      `Granted read/create/edit for Doctors List, Pharmacy Clients, Sales Orders to ${role.code} (${role.name}).`
+      `Granted MIO module access (Doctors List, Pharmacy Clients, Sales Orders, Target Vs Achievement) to ${role.code} (${role.name}).`
     );
   }
 }

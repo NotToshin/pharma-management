@@ -70,7 +70,7 @@ Mounted in `app.ts`. Use the first path. Duplicate mounts keep old clients worki
 
 Paths are plural. Create is `POST /`. Update is usually `PUT /:id`. Status-style changes use `PATCH` (`/:id/status`, `/:id/invoice`, `/:id/approve`, `/:id/receive`). Register static paths such as `/bulk-import` before `/:id`. Ids are ObjectId strings.
 
-List queries accept `page`, `limit`, `sortBy`, `sortOrder`, and `searchTerm`. Audit logs, purchase orders, account-ledger transactions, payment vouchers, and the finance overview also accept `search`. Targets (`/api/targets`) additionally accept `search`, `territory`, `status`, and `fiscalYear` filters; its computed `status`/`rate` fields are filtered and sorted after enrichment. Missing `limit` (or `all`/`-1`) returns every row for backward compatibility across these endpoints. Filter and sort in the service with an allowlisted `sortBy`. `meta` includes `total` and `totalPage` (audit logs and targets also send `totalPages`).
+List queries accept `page`, `limit`, `sortBy`, `sortOrder`, and `searchTerm`. Audit logs, purchase orders, account-ledger transactions, payment vouchers, and the finance overview also accept `search`. Targets (`/api/targets`) additionally accept `search`, `division`, `territory`, `status`, and `fiscalYear` filters; `division`, `status`, and `rate` are derived after enrichment, so they are filtered and sorted on the formatted rows. A blank master division matches the `General Division` label. Missing `limit` (or `all`/`-1`) returns every row for backward compatibility across these endpoints. Filter and sort in the service with an allowlisted `sortBy`. `meta` includes `total` and `totalPage` (audit logs and targets also send `totalPages`).
 
 Doctor route shape:
 
@@ -153,7 +153,7 @@ That gap is real. New routes that change users, money, or stock still call `requ
 - Detail reads and every mutation assert ownership first and throw `404` for an out-of-scope row.
 - Restricted creates and edits overwrite the owner from the scope; client/doctor bulk imports skip rows owned by another officer.
 - `npm run doctors:backfill-mio` fills `Doctor.assignedMio` from existing `"<territory> / MIO: <name>"` labels. Run it once after deploying the column.
-- `npm run permissions:mio-scope` grants the MIO role read/create/edit on `Doctors List`, `Pharmacy Clients`, and `Sales Orders`; super admins bypass these checks.
+- `npm run permissions:mio-scope` grants the MIO role `read` on `Doctors List`, `Pharmacy Clients`, `Sales Orders`, and `Target Vs Achievement`, plus `create` on the two sales modules; it never changes `edit`/`delete`. Super admins bypass these checks.
 
 That scope is not a replacement for module permissions: a role still needs the matching `requirePermission` grant on routes that declare one (orders), and the UI still hides pages by matrix.
 

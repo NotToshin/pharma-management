@@ -203,7 +203,7 @@ export default function TargetVsAchievementPage() {
     initialLimit: 10,
     initialSortBy: "territory",
     initialSortOrder: "asc",
-    initialFilters: { territory: "all", status: "all" },
+    initialFilters: { division: "all", territory: "all", status: "all" },
   })
   const [totalPages, setTotalPages] = React.useState(1)
   const [totalCount, setTotalCount] = React.useState(0)
@@ -620,6 +620,7 @@ export default function TargetVsAchievementPage() {
   // aggregates below arrive in `summary`, computed over the whole filtered set
   // (not just the current page), so KPI cards and the chart stay intact.
   const isFiltered =
+    (listQuery.filters.division && listQuery.filters.division !== "all") ||
     (listQuery.filters.territory && listQuery.filters.territory !== "all") ||
     (listQuery.filters.status && listQuery.filters.status !== "all") ||
     listQuery.debouncedSearch.trim() !== ""
@@ -634,21 +635,46 @@ export default function TargetVsAchievementPage() {
   const allQuotaCount = summary.totalCount ?? targets.length
   const shownFilteredCount = summary.filteredCount ?? targets.length
 
-  // Distinct territories for the filtering dropdown: current page rows plus the
-  // complete master Territory collection (active and inactive) from /options.
+  const selectedDivision = listQuery.filters.division || "all"
+
+  // Divisions come from the master Territory collection (plus any row value the
+  // master no longer carries); blank divisions are shown as General Division.
+  const divisionOptions = React.useMemo(() => {
+    const set = new Set<string>()
+    options.territoryList?.forEach((t) => {
+      set.add((t.division || "General Division").trim())
+    })
+    targets.forEach((t) => {
+      if (t.division?.trim()) set.add(t.division.trim())
+    })
+    return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b))
+  }, [options.territoryList, targets])
+
+  // Territory dropdown is narrowed to the selected division; the master list
+  // keeps every territory available, not only the current page's rows.
   const uniqueTerritories = React.useMemo(() => {
     const terrSet = new Set<string>()
+    const inDivision = (division?: string | null) =>
+      selectedDivision === "all" ||
+      (division || "General Division").trim() === selectedDivision
+
     targets.forEach((t) => {
-      if (t.territory?.trim()) terrSet.add(t.territory.trim())
-    })
-    options.territories.forEach((t) => {
-      if (t?.trim()) terrSet.add(t.trim())
+      if (t.territory?.trim() && inDivision(t.division)) {
+        terrSet.add(t.territory.trim())
+      }
     })
     options.territoryList?.forEach((t) => {
-      if (t.name?.trim()) terrSet.add(t.name.trim())
+      if (t.name?.trim() && inDivision(t.division)) {
+        terrSet.add(t.name.trim())
+      }
     })
+    if (selectedDivision === "all") {
+      options.territories.forEach((t) => {
+        if (t?.trim()) terrSet.add(t.trim())
+      })
+    }
     return Array.from(terrSet).sort((a, b) => a.localeCompare(b))
-  }, [targets, options.territories, options.territoryList])
+  }, [targets, options.territories, options.territoryList, selectedDivision])
 
   return (
     <div className="mx-auto max-w-[1360px] space-y-6 pb-12">
@@ -1163,6 +1189,26 @@ export default function TargetVsAchievementPage() {
             ],
           }}
           filters={[
+            {
+              id: "division",
+              value: selectedDivision,
+              onValueChange: (value) => {
+                listQuery.setFilter("division", value)
+                // A territory from the previous division would be invalid.
+                if ((listQuery.filters.territory || "all") !== "all") {
+                  listQuery.setFilter("territory", "all")
+                }
+              },
+              placeholder: "All Divisions",
+              widthClassName: "w-[190px]",
+              options: [
+                { value: "all", label: "All Divisions" },
+                ...divisionOptions.map((division) => ({
+                  value: division,
+                  label: division,
+                })),
+              ],
+            },
             {
               id: "territory",
               value: listQuery.filters.territory || "all",

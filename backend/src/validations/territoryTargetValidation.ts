@@ -31,6 +31,7 @@ export const territoryTargetIdParamSchema = z.object({
 
 export const territoryTargetQueryFieldsSchema = z.object({
   fiscalYear: z.string().optional(),
+  division: z.string().optional(),
   territory: z.string().optional(),
   status: z.string().optional(),
   search: z.string().optional(),

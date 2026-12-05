@@ -57,7 +57,7 @@ export const territoryTargetService = {
     const sortBy = allowedSortFields.includes(requestedSortBy) ? requestedSortBy : "territory";
     const sortOrder = filters?.sortOrder === "asc" ? "asc" : "desc";
 
-    const [targets, orders, staffList, attributionSources] = await Promise.all([
+    const [targets, orders, staffList, masterTerritories, attributionSources] = await Promise.all([
       prisma.territoryTarget.findMany({
         where,
         include: { territoryRef: true },
@@ -88,6 +88,9 @@ export const territoryTargetService = {
           email: true,
         },
       }),
+      prisma.territory.findMany({
+        select: { name: true, division: true },
+      }),
       loadOrderAttributionSources(),
     ]);
 
@@ -109,6 +112,18 @@ export const territoryTargetService = {
     allocations.forEach((a) => {
       if (a.mioName?.trim()) {
         allocByName.set(a.mioName.trim().toLowerCase(), a);
+      }
+    });
+
+    // Legacy target rows may not carry territoryId; resolve division by name so
+    // the division filter still works for them.
+    const divisionByName = new Map<string, string>();
+    masterTerritories.forEach((territory) => {
+      if (territory.name?.trim()) {
+        divisionByName.set(
+          normalizeAssignment(territory.name),
+          (territory.division || "").trim()
+        );
       }
     });
 
@@ -157,7 +172,11 @@ export const territoryTargetService = {
         mio: target.mioName,
         empId: staffInfo?.empId || allocInfo?.employeeId || null,
         phone: staffInfo?.phone || allocInfo?.phone || null,
-        division: target.territoryRef?.division || allocInfo?.division || null,
+        division:
+          (target.territoryRef?.division || "").trim() ||
+          divisionByName.get(normalizeAssignment(target.territory)) ||
+          allocInfo?.division ||
+          null,
         zone: allocInfo?.allocatedZone || null,
         targetRaw,
         achievedRaw,
@@ -174,9 +193,16 @@ export const territoryTargetService = {
       };
     });
 
-    // Status is derived from the computed rate, and search matches enriched empId/phone,
-    // so these filters run on the formatted rows instead of the database.
+    // Division, status, and search are derived from the enriched rows, so these
+    // filters run after enrichment instead of as Prisma `where` clauses.
     let filtered = formattedTargets;
+    if (filters?.division && filters.division !== "all") {
+      const divisionKey = normalizeAssignment(filters.division);
+      filtered = filtered.filter(
+        (t) =>
+          normalizeAssignment(t.division || "General Division") === divisionKey
+      );
+    }
     if (filters?.status && filters.status !== "all") {
       filtered = filtered.filter((t) => t.status === filters.status);
     }
