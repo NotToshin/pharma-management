@@ -98,12 +98,14 @@ model Doctor {
   territoryId String? @db.ObjectId
   territoryRef Territory? @relation(fields: [territoryId], references: [id], onDelete: Restrict)
   territoryAndMio       String
+  assignedMio           String? // canonical MIO owner; derived from territoryAndMio for legacy rows
   email                 String
   tier                  String
   patientVolumeDaily    Int
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
   @@index([territoryId])
+  @@index([assignedMio])
 }
 
 model DoctorVisitLog {

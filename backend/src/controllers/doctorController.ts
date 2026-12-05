@@ -3,6 +3,7 @@ import {
   doctorService,
   doctorFilterableFields,
 } from "../services/doctorService";
+import { resolveDataScope } from "../services/dataScopeService";
 import { sendResponse } from "../utils/response";
 import { catchAsync } from "../utils/catchAsync";
 import { pick } from "../utils/pick";
@@ -14,7 +15,8 @@ export const getAllDoctors = catchAsync(async (req: Request, res: Response) => {
 
   const result = await doctorService.getAllDoctors(
     filters as any,
-    paginationOptions as any
+    paginationOptions as any,
+    resolveDataScope(req.user)
   );
   sendResponse(
     res,
@@ -27,28 +29,35 @@ export const getAllDoctors = catchAsync(async (req: Request, res: Response) => {
 
 export const getDoctorById = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
-  const doctor = await doctorService.getDoctorById(id);
+  const doctor = await doctorService.getDoctorById(id, resolveDataScope(req.user));
   sendResponse(res, 200, "Doctor retrieved successfully", doctor);
 });
 
 export const createDoctor = catchAsync(async (req: Request, res: Response) => {
-  const newDoctor = await doctorService.createDoctor(req.body);
+  const newDoctor = await doctorService.createDoctor(req.body, resolveDataScope(req.user));
   sendResponse(res, 201, "Doctor created successfully", newDoctor);
 });
 
 export const updateDoctor = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
-  const updatedDoctor = await doctorService.updateDoctor(id, req.body);
+  const updatedDoctor = await doctorService.updateDoctor(
+    id,
+    req.body,
+    resolveDataScope(req.user)
+  );
   sendResponse(res, 200, "Doctor updated successfully", updatedDoctor);
 });
 
 export const deleteDoctor = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
-  await doctorService.deleteDoctor(id);
+  await doctorService.deleteDoctor(id, resolveDataScope(req.user));
   sendResponse(res, 200, "Doctor deleted successfully");
 });
 
 export const bulkImportDoctors = catchAsync(async (req: Request, res: Response) => {
-  const result = await doctorService.bulkImportDoctors(req.body);
+  const result = await doctorService.bulkImportDoctors(
+    req.body,
+    resolveDataScope(req.user)
+  );
   sendResponse(res, 201, "Doctors imported successfully", result);
 });

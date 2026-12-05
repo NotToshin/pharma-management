@@ -21,8 +21,8 @@ import { requireAuth, requirePermission } from "../middlewares/requireAuth";
 
 const router = Router();
 
-router.get("/", validateQuery(getOrdersQuerySchema), getAllOrders);
-router.get("/stats", getOrderStats);
+router.get("/", requireAuth(), validateQuery(getOrdersQuerySchema), getAllOrders);
+router.get("/stats", requireAuth(), getOrderStats);
 router.post("/", requireAuth(), requirePermission("Sales Orders", "create"), validateBody(createOrderSchema), createOrder);
 router.patch("/:id", requireAuth(), requirePermission("Sales Orders", "edit"), validateParams(updateOrderSchema), validateBody(updateOrderSchema), updateOrder);
 router.patch("/:id/invoice", requireAuth(), requirePermission("Sales Orders", "edit"), validateParams(updateOrderInvoiceSchema), validateBody(updateOrderInvoiceSchema), updateOrderInvoice);

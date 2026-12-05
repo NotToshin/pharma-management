@@ -93,7 +93,8 @@ import { clientFormSchema } from "@/lib/validations/clientValidation"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
 import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
-import { getStoredUser } from "@/lib/auth"
+import { getStoredUser, isMioUser } from "@/lib/auth"
+import { usePermission } from "@/hooks/usePermission"
 
 export interface ClientProfile {
   id: string
@@ -231,6 +232,8 @@ function parseClientRow(row: any): ParsedClientRow {
 }
 
 export default function ClientsDirectoryPage() {
+  const { user: sessionUser } = usePermission()
+  const isMioSession = isMioUser(sessionUser)
   const { territories: masterTerritories, loading: territoriesLoading, error: territoriesError } = useTerritories()
   const router = useRouter()
   const [clients, setClients] = React.useState<ClientProfile[]>([])
@@ -399,7 +402,8 @@ export default function ClientsDirectoryPage() {
       tradeLicenseNo: "",
       address: "",
       territory: "",
-      assignedMio: "Unassigned",
+      assignedMio:
+        isMioSession && sessionUser?.name ? sessionUser.name : "Unassigned",
       creditLimitBDT: 0,
       outstandingBalanceBDT: 0,
       creditTermDays: 30,
@@ -425,7 +429,8 @@ export default function ClientsDirectoryPage() {
       tradeLicenseNo: client.tradeLicenseNo,
       address: client.address,
       territory: client.territory,
-      assignedMio: client.assignedMio,
+      assignedMio:
+        isMioSession && sessionUser?.name ? sessionUser.name : client.assignedMio,
       creditLimitBDT:
         client.creditLimitBDT !== undefined && client.creditLimitBDT !== null
           ? Number(client.creditLimitBDT)
@@ -1481,12 +1486,20 @@ export default function ClientsDirectoryPage() {
               <Select
                 value={formData.assignedMio}
                 onValueChange={(val) => setFormData({ ...formData, assignedMio: val })}
+                disabled={isMioSession}
               >
                 <SelectTrigger className="h-8 bg-white text-xs">
                   <SelectValue placeholder="Select active MIO" />
                 </SelectTrigger>
                 <SelectContent className="text-xs">
                   <SelectItem value="Unassigned">Unassigned</SelectItem>
+                  {formData.assignedMio &&
+                    formData.assignedMio !== "Unassigned" &&
+                    !staffList.some((s) => (s.name || s.id) === formData.assignedMio) && (
+                      <SelectItem value={formData.assignedMio}>
+                        {formData.assignedMio} (you)
+                      </SelectItem>
+                    )}
                   {staffList.map((s) => (
                     <SelectItem key={s.id} value={s.name || s.id}>
                       {s.name}
@@ -1494,6 +1507,11 @@ export default function ClientsDirectoryPage() {
                   ))}
                 </SelectContent>
               </Select>
+              {isMioSession && (
+                <p className="text-[10px] text-slate-500">
+                  Locked to your MIO account.
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

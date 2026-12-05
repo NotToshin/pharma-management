@@ -8,6 +8,8 @@ import { groupTerritories, useTerritories } from "@/hooks/use-territories"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { API_URL, apiFetch } from "@/lib/api"
+import { isMioUser } from "@/lib/auth"
+import { usePermission } from "@/hooks/usePermission"
 import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
@@ -443,6 +445,8 @@ function StockProductPicker({
 }
 
 function LogisticsOrdersContent() {
+  const { user: sessionUser } = usePermission()
+  const isMioSession = isMioUser(sessionUser)
   const searchParams = useSearchParams()
   const router = useRouter()
 
@@ -646,6 +650,14 @@ function LogisticsOrdersContent() {
     fetchOrderStats()
   }, [fetchSupportData, fetchOrderStats])
 
+  // An MIO books every order under their own name; the API also forces this on
+  // write and filters the list on read.
+  React.useEffect(() => {
+    if (isNewOrderOpen && !editingOrder && isMioSession && sessionUser?.name) {
+      setAssignedMio(sessionUser.name)
+    }
+  }, [isNewOrderOpen, editingOrder, isMioSession, sessionUser?.name])
+
   React.useEffect(() => {
     const incomingPharmacy = searchParams.get("pharmacy")
     const incomingTerritory = searchParams.get("territory")
@@ -656,7 +668,8 @@ function LogisticsOrdersContent() {
     if (incomingPharmacy) {
       setPharmacyInput(incomingPharmacy)
       if (incomingTerritory) setTerritory(incomingTerritory)
-      if (incomingMio) setAssignedMio(incomingMio)
+      if (isMioSession && sessionUser?.name) setAssignedMio(sessionUser.name)
+      else if (incomingMio) setAssignedMio(incomingMio)
       if (incomingCredit) {
         setClientCreditNotice({
           status: incomingCredit,
@@ -665,7 +678,7 @@ function LogisticsOrdersContent() {
       }
       setIsNewOrderOpen(true)
     }
-  }, [searchParams])
+  }, [searchParams, isMioSession, sessionUser?.name])
 
   const handlePharmacyTyping = (val: string) => {
     setPharmacyInput(val)
@@ -687,7 +700,9 @@ function LogisticsOrdersContent() {
     setContactNo(client.phone || "")
     setTerritory(client.territory || "")
     setOrderTerritoryId("")
-    setAssignedMio(client.assignedMio || "")
+    setAssignedMio(
+      isMioSession && sessionUser?.name ? sessionUser.name : (client.assignedMio || "")
+    )
     const avail = Math.max(
       0,
       client.creditLimitBDT - client.outstandingBalanceBDT
@@ -882,7 +897,9 @@ function LogisticsOrdersContent() {
       client.pharmacyName.trim().toLowerCase() === currentOrder.pharmacyName.trim().toLowerCase())
     setContactNo(currentOrder.contactNo || (matchingClients.length === 1 ? matchingClients[0].phone || "" : ""))
     setPharmacySuggestions([])
-    setAssignedMio(currentOrder.assignedMio)
+    setAssignedMio(
+      isMioSession && sessionUser?.name ? sessionUser.name : currentOrder.assignedMio
+    )
     setTerritory(currentOrder.territory)
     setOrderTerritoryId(currentOrder.territoryId || "")
     setLineItems(currentOrder.itemsDetail.map((item) => ({ ...item })))
@@ -1428,13 +1445,17 @@ function LogisticsOrdersContent() {
                     >
                       Sales Representative
                     </Label>
-                    <Select value={assignedMio} onValueChange={setAssignedMio}>
+                    <Select
+                      value={assignedMio}
+                      onValueChange={setAssignedMio}
+                      disabled={isMioSession}
+                    >
                       <SelectTrigger id="mio" className="h-8 bg-white text-xs">
                         <SelectValue placeholder="Select Sales Rep" />
                       </SelectTrigger>
                       <SelectContent className="max-h-48 text-xs">
                         {assignedMio && !staffList.some((s) => s.fullName === assignedMio) && (
-                          <SelectItem value={assignedMio}>{assignedMio}</SelectItem>
+                          <SelectItem value={assignedMio}>{assignedMio} (you)</SelectItem>
                         )}
                         {staffList.map((staff) => (
                           <SelectItem key={staff.id} value={staff.fullName}>
@@ -1447,6 +1468,11 @@ function LogisticsOrdersContent() {
                         ))}
                       </SelectContent>
                     </Select>
+                    {isMioSession && (
+                      <p className="text-[10px] text-slate-500">
+                        Locked to your MIO account.
+                      </p>
+                    )}
                   </div>
                 </div>
 

@@ -1,6 +1,8 @@
 "use client"
 
 import PermissionGate from "@/components/permission-gate"
+import { isMioUser } from "@/lib/auth"
+import { usePermission } from "@/hooks/usePermission"
 
 import * as React from "react"
 import {
@@ -166,6 +168,8 @@ export interface TargetOptions {
 type SortField = "territory" | "mio" | "targetRaw" | "achievedRaw" | "rate"
 
 export default function TargetVsAchievementPage() {
+  const { user: sessionUser } = usePermission()
+  const isMioSession = isMioUser(sessionUser)
   const [targets, setTargets] = React.useState<MioTargetItem[]>([])
   const [chartData, setChartData] = React.useState<TargetChartPoint[]>([])
   const [summary, setSummary] = React.useState<TargetSummary>({
@@ -220,6 +224,16 @@ export default function TargetVsAchievementPage() {
   const [newAchieved, setNewAchieved] = React.useState("")
   const [newNotes, setNewNotes] = React.useState("")
 
+  // An MIO can only allocate a quota to their own name; the API enforces the
+  // same rule and filters the returned rows.
+  React.useEffect(() => {
+    if (isAddOpen && isMioSession && sessionUser?.name) {
+      setNewMio(sessionUser.name)
+      setIsCustomMio(false)
+      setCustomMio("")
+    }
+  }, [isAddOpen, isMioSession, sessionUser?.name])
+
   // Edit Modal State
   const [isEditOpen, setIsEditOpen] = React.useState(false)
   const [editingTarget, setEditingTarget] = React.useState<MioTargetItem | null>(null)
@@ -232,6 +246,12 @@ export default function TargetVsAchievementPage() {
   const [editAchievedAmount, setEditAchievedAmount] = React.useState("")
   const [editNotes, setEditNotes] = React.useState("")
   const [isUpdating, setIsUpdating] = React.useState(false)
+
+  React.useEffect(() => {
+    if (isEditOpen && isMioSession && sessionUser?.name) {
+      setEditMio(sessionUser.name)
+    }
+  }, [isEditOpen, isMioSession, sessionUser?.name])
 
   // Delete Modal State
   const [deleteModal, setDeleteModal] = React.useState<{
@@ -716,6 +736,7 @@ export default function TargetVsAchievementPage() {
                       type="button"
                       onClick={() => setIsCustomMio(!isCustomMio)}
                       className="text-[11px] font-semibold text-[#0090FF] hover:underline"
+                      hidden={isMioSession}
                     >
                       {isCustomMio ? "Pick from DB List" : "+ Enter Custom"}
                     </button>
@@ -731,7 +752,7 @@ export default function TargetVsAchievementPage() {
                       className="h-9 text-xs"
                     />
                   ) : (
-                    <Select value={newMio} onValueChange={handleMioSelection}>
+                    <Select value={newMio} onValueChange={handleMioSelection} disabled={isMioSession}>
                       <SelectTrigger id="mio-select" className="h-9 text-xs bg-white">
                         <SelectValue placeholder="Select MIO from Database..." />
                       </SelectTrigger>
@@ -1506,6 +1527,7 @@ export default function TargetVsAchievementPage() {
                 id="edit-mio"
                 value={editMio}
                 onChange={(e) => setEditMio(e.target.value)}
+                disabled={isMioSession}
                 required
                 className="h-9 text-xs"
               />

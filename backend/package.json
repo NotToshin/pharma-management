@@ -8,6 +8,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "seed": "tsx prisma/seed.ts",
+    "permissions:mio-scope": "node scripts/grant-mio-scope-permissions.cjs",
+    "doctors:backfill-mio": "node scripts/backfill-doctor-mio-owner.cjs",
     "test:e2e": "tsx scripts/test-e2e-flow.ts",
     "test:audit": "node scripts/test-multiusers-audit.js",
     "test:staff": "node --require tsx/cjs --test scripts/test-staff-onboarding.cjs",

@@ -162,6 +162,22 @@ export function isUserSuperAdmin(user?: AuthUser | null): boolean {
 }
 
 /**
+ * Checks whether the signed-in operator is a field MIO. The API restricts these
+ * accounts to rows they own, so their forms must keep the MIO field on their own
+ * name instead of offering other officers.
+ */
+export function isMioUser(user?: AuthUser | null): boolean {
+  if (!user) return false
+  const role = `${user.role || ""} ${user.roleName || ""} ${(user as any).roleCode || ""}`
+    .replace(/[^a-z0-9]+/gi, "")
+    .toUpperCase()
+  return (
+    role.includes("MIO") ||
+    role.includes("MEDICALINFORMATION")
+  )
+}
+
+/**
  * Retrieves the currently stored user profile
  */
 export function getStoredUser(): AuthUser | null {

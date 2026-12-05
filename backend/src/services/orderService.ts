@@ -5,6 +5,12 @@ import { mirrorBatchQuantity } from "./productBatchService";
 import { calculateFefoMeta } from "./inventoryService";
 import { auditLogService } from "./auditLogService";
 import { loadOrderAttributionForTerritory, loadOrderAttributionSources, resolveOrderMio } from "./orderAttributionService";
+import {
+  DataScope,
+  UNRESTRICTED_SCOPE,
+  ownerWhere,
+  assertOwnsRow,
+} from "./dataScopeService";
 import type { UpdateOrderInput, UpdateOrderInvoiceInput } from "../validations/orderValidation";
 import { createInvoiceCollection, syncInvoiceCollection, invoiceReceiptNumber } from "./invoiceCollection";
 
@@ -52,7 +58,7 @@ export const orderService = {
     searchTerm?: string;
     status?: string;
     territory?: string;
-  }) {
+  }, scope: DataScope = UNRESTRICTED_SCOPE) {
     const where: any = {};
 
     const searchValue = (query?.search || query?.searchTerm || "").trim();
@@ -74,6 +80,9 @@ export const orderService = {
     if (query?.territory && query.territory !== "all") {
       where.territory = { equals: query.territory, mode: "insensitive" };
     }
+
+    // MIO operators only ever see their own booked orders.
+    Object.assign(where, ownerWhere(scope, "assignedMio"));
 
     const page = Math.max(1, parseInt(String(query?.page || "1"), 10) || 1);
     const rawLimit = query?.limit;
@@ -155,9 +164,10 @@ export const orderService = {
     };
   },
 
-  async getOrderStats() {
+  async getOrderStats(scope: DataScope = UNRESTRICTED_SCOPE) {
     const [orders, attribution] = await Promise.all([
       prisma.order.findMany({
+        where: ownerWhere(scope, "assignedMio"),
         select: {
           pharmacyName: true,
           territoryId: true,
@@ -219,7 +229,7 @@ export const orderService = {
     challanNumber?: string;
     invoiceNumber?: string;
     paymentTerms?: string;
-  }) {
+  }, scope: DataScope = UNRESTRICTED_SCOPE) {
     if (!data.pharmacyName?.trim()) {
       throw new AppError("Pharmacy name is required", 400);
     }
@@ -294,6 +304,11 @@ export const orderService = {
         });
       }
       assignedMio = assignedMio || "Unassigned";
+      // The server owns attribution for MIO bookings; a crafted payload cannot
+      // credit another officer or leave the order unassigned.
+      if (!scope.unrestricted && scope.mioName) {
+        assignedMio = scope.mioName;
+      }
 
       const newOrder = await tx.order.create({
         data: {
@@ -414,12 +429,13 @@ export const orderService = {
     return newOrder;
   },
 
-  async updateOrderStatus(id: string, status: string) {
+  async updateOrderStatus(id: string, status: string, scope: DataScope = UNRESTRICTED_SCOPE) {
     const { existing, updated } = await prisma.$transaction(async (tx) => {
       const existing = await tx.order.findUnique({ where: { id } });
       if (!existing) {
         throw new AppError("Order not found", 404);
       }
+      assertOwnsRow(scope, existing.assignedMio, "Order");
 
       if (existing.status === "Cancelled" && status !== "Cancelled") throw new AppError("Cancelled orders cannot be reopened", 400);
       if (status === "Cancelled" && existing.paidAmount > 0.009) throw new AppError("Reconcile collected payments before cancelling this order", 400);
@@ -501,10 +517,11 @@ export const orderService = {
     return updated;
   },
 
-  async updateOrder(id: string, data: UpdateOrderInput) {
+  async updateOrder(id: string, data: UpdateOrderInput, scope: DataScope = UNRESTRICTED_SCOPE) {
     const { existing, updated } = await prisma.$transaction(async (tx) => {
       const existing = await tx.order.findUnique({ where: { id } });
       if (!existing) throw new AppError("Order not found", 404);
+      assertOwnsRow(scope, existing.assignedMio, "Order");
       if (existing.status === "Cancelled") throw new AppError("Cancelled orders cannot be edited", 400);
       if (!existing.itemsDetail.length) {
         throw new AppError("This legacy order has no saved product quantities. Reconcile its line items before editing the order; invoice details can still be updated separately.", 400);
@@ -639,7 +656,7 @@ export const orderService = {
           pharmacyName: data.pharmacyName,
           contactNo: data.contactNo.trim(),
           ...assignment,
-          assignedMio: data.assignedMio,
+          assignedMio: scope.unrestricted ? data.assignedMio : (scope.mioName as string),
           itemsDetail: items,
           itemsSummary: items.map(item => `${item.description} (${item.quantity})`).join(", "),
           totalBoxes: items.reduce((sum, item) => sum + item.quantity, 0),
@@ -668,10 +685,11 @@ export const orderService = {
     return updated;
   },
 
-  async updateOrderInvoice(id: string, data: UpdateOrderInvoiceInput) {
+  async updateOrderInvoice(id: string, data: UpdateOrderInvoiceInput, scope: DataScope = UNRESTRICTED_SCOPE) {
     const { existing, updated } = await prisma.$transaction(async (tx) => {
       const existing = await tx.order.findUnique({ where: { id } });
       if (!existing) throw new AppError("Order not found", 404);
+      assertOwnsRow(scope, existing.assignedMio, "Order");
 
       const assignment = hasTerritoryAssignment(data)
         ? await resolveTerritoryAssignment(data, { required: true, currentId: existing.territoryId, db: tx }) : {};
@@ -680,6 +698,7 @@ export const orderService = {
         data: {
           ...data,
           ...assignment,
+          ...(scope.unrestricted ? {} : { assignedMio: scope.mioName as string }),
           ...(data.paymentTerms !== undefined ? { paymentTerms: data.paymentTerms?.trim() || null } : {}),
         },
       });
@@ -701,11 +720,12 @@ export const orderService = {
     return updated;
   },
 
-  async deleteOrder(id: string) {
+  async deleteOrder(id: string, scope: DataScope = UNRESTRICTED_SCOPE) {
     const existing = await prisma.order.findUnique({ where: { id } });
     if (!existing) {
       throw new AppError("Order not found", 404);
     }
+    assertOwnsRow(scope, existing.assignedMio, "Order");
     const registerEntry = await prisma.deliveryCollection.findFirst({ where: { orderId: id } });
     if (registerEntry) throw new AppError("This order has a permanent collections register entry. Cancel the order instead of deleting it.", 400);
 

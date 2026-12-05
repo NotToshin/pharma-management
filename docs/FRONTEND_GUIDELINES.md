@@ -191,6 +191,20 @@ Each account links to `app/finance/bank-ledger/[id]/page.tsx`, which loads `GET 
 
 `feature` must be the catalog string. Super admins pass. An empty `permissions` array also passes. Once rows exist, a missing module is denied.
 
+## MIO-owned forms
+
+Doctors, pharmacy clients, sales orders, and quota targets belong to the MIO named on the row, and the API rejects reads or writes outside an MIO's own rows. The forms mirror that rule instead of offering a misleading choice:
+
+```tsx
+const { user: sessionUser } = usePermission()
+const isMioSession = isMioUser(sessionUser)
+```
+
+- Preselect the owner with `sessionUser.name` when `isMioSession` is true, and set `disabled={isMioSession}` on the MIO select/input.
+- If the staff directory does not contain the signed-in name, render a `(you)` `SelectItem` for that value so Radix still shows the selection.
+- Force the owner when opening create/edit handlers too, not only on mount; an order started from a client query string must still be booked under the signed-in MIO.
+- The frontend lock is UX only. Never rely on it: the service overwrites the owner on create/update and returns 404 for another officer's row.
+
 ## Image uploads (Cloudinary) and profile update
 
 `components/image-uploader.tsx` is the shared image picker/uploader. It is not tied to profile pictures: pass `value`, `name`, `onUploaded`, optional `variant` (`avatar` or `cover`), labels, `accept`, `maxSizeBytes`, and `resource`. Use it for any form image field instead of writing another file input.

@@ -55,7 +55,8 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "cn"
-import { getStoredUser } from "@/lib/auth"
+import { getStoredUser, isMioUser } from "@/lib/auth"
+import { usePermission } from "@/hooks/usePermission"
 import {
   Stethoscope,
   Filter,
@@ -253,6 +254,8 @@ interface TerritoryItem {
 }
 
 export default function DoctorMasterDatabasePage() {
+  const { user: sessionUser } = usePermission()
+  const isMioSession = isMioUser(sessionUser)
   const [doctors, setDoctors] = React.useState<DoctorRecord[]>([])
   const [staffList, setStaffList] = React.useState<StaffMember[]>([])
   const [territoryList, setTerritoryList] = React.useState<TerritoryItem[]>([])
@@ -290,6 +293,14 @@ export default function DoctorMasterDatabasePage() {
   const [assignedMio, setAssignedMio] = React.useState("")
   const [email, setEmail] = React.useState("")
   const [formErrors, setFormErrors] = React.useState<Record<string, string>>({})
+
+  // An MIO can only register doctors under their own name; the API ignores any
+  // other owner on write and filters the list on read.
+  React.useEffect(() => {
+    if (isAddOpen && isMioSession && sessionUser?.name) {
+      setAssignedMio(sessionUser.name)
+    }
+  }, [isAddOpen, isMioSession, sessionUser?.name])
 
   const doctorTerritoryGroups = React.useMemo(() => groupTerritories(
     masterTerritories,
@@ -757,7 +768,10 @@ export default function DoctorMasterDatabasePage() {
   }
 
   const handleOpenEdit = (doc: DoctorRecord) => {
-    setEditingDoctor({ ...doc })
+    setEditingDoctor({
+      ...doc,
+      ...(isMioSession && sessionUser?.name ? { assignedMio: sessionUser.name } : {}),
+    })
     setIsEditOpen(true)
   }
 
@@ -1096,11 +1110,14 @@ export default function DoctorMasterDatabasePage() {
                     <Label className="text-xs font-medium text-slate-700">
                       Assigned MIO
                     </Label>
-                    <Select value={assignedMio} onValueChange={setAssignedMio}>
+                    <Select value={assignedMio} onValueChange={setAssignedMio} disabled={isMioSession}>
                       <SelectTrigger className="h-8 bg-white text-xs">
                         <SelectValue placeholder="Select Staff" />
                       </SelectTrigger>
                       <SelectContent className="text-xs">
+                        {assignedMio && !staffList.some((staff) => staff.name === assignedMio) && (
+                          <SelectItem value={assignedMio}>{assignedMio} (you)</SelectItem>
+                        )}
                         {staffList.map((staff) => (
                           <SelectItem key={staff.id} value={staff.name}>
                             {staff.name}
@@ -1108,6 +1125,11 @@ export default function DoctorMasterDatabasePage() {
                         ))}
                       </SelectContent>
                     </Select>
+                    {isMioSession && (
+                      <p className="text-[10px] text-slate-500">
+                        Locked to your MIO account.
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -2239,11 +2261,18 @@ export default function DoctorMasterDatabasePage() {
                     onValueChange={(val) =>
                       setEditingDoctor({ ...editingDoctor, assignedMio: val })
                     }
+                    disabled={isMioSession}
                   >
                     <SelectTrigger className="h-8 bg-white text-xs">
                       <SelectValue placeholder="Select Staff" />
                     </SelectTrigger>
                     <SelectContent className="text-xs">
+                      {editingDoctor.assignedMio &&
+                        !staffList.some((staff) => staff.name === editingDoctor.assignedMio) && (
+                          <SelectItem value={editingDoctor.assignedMio}>
+                            {editingDoctor.assignedMio} (you)
+                          </SelectItem>
+                        )}
                       {staffList.map((staff) => (
                         <SelectItem key={staff.id} value={staff.name}>
                           {staff.name}

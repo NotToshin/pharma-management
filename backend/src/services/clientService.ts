@@ -8,6 +8,13 @@ import {
   IPaginatedResult,
 } from "../utils/paginationHelper";
 import { auditLogService } from "./auditLogService";
+import {
+  DataScope,
+  UNRESTRICTED_SCOPE,
+  ownerWhere,
+  assertOwnsRow,
+  ownsRow,
+} from "./dataScopeService";
 
 export interface IClientFilterOptions {
   searchTerm?: string;
@@ -60,7 +67,8 @@ const formatDate = (date?: string | Date) => {
 export const clientService = {
   async getAllClients(
     filters?: IClientFilterOptions,
-    paginationOptions?: IPaginationOptions
+    paginationOptions?: IPaginationOptions,
+    scope: DataScope = UNRESTRICTED_SCOPE
   ): Promise<IPaginatedResult<Client[]>> {
     // Support calling getAllClients(paginationOptions) with a single argument
     if (
@@ -108,6 +116,11 @@ export const clientService = {
       });
     }
 
+    // An MIO operator sees only clients assigned to their own name.
+    if (!scope.unrestricted) {
+      andConditions.push(ownerWhere(scope, "assignedMio") as Prisma.ClientWhereInput);
+    }
+
     const whereConditions: Prisma.ClientWhereInput =
       andConditions.length > 0 ? { AND: andConditions } : {};
 
@@ -148,11 +161,12 @@ export const clientService = {
     };
   },
 
-  async getClientById(id: string) {
+  async getClientById(id: string, scope: DataScope = UNRESTRICTED_SCOPE) {
     const client = await prisma.client.findUnique({ where: { id } });
     if (!client) {
       throw new AppError(`Client with ID '${id}' not found`, 404);
     }
+    assertOwnsRow(scope, client.assignedMio, "Client");
     return client;
   },
 
@@ -172,7 +186,7 @@ export const clientService = {
     creditTermDays?: number;
     status?: string;
     lastBilledDate?: string;
-  }) {
+  }, scope: DataScope = UNRESTRICTED_SCOPE) {
     if (!data.pharmacyName?.trim()) {
       throw new AppError("Pharmacy name is required", 400);
     }
@@ -201,7 +215,9 @@ export const clientService = {
         tradeLicenseNo: data.tradeLicenseNo?.trim() || "N/A",
         address: data.address?.trim() || "N/A",
         ...assignment,
-        assignedMio: data.assignedMio?.trim() || "Unassigned",
+        assignedMio: scope.unrestricted
+          ? (data.assignedMio?.trim() || "Unassigned")
+          : (scope.mioName as string),
         creditLimitBDT:
           data.creditLimitBDT !== undefined && data.creditLimitBDT !== null
             ? Number(data.creditLimitBDT)
@@ -246,9 +262,10 @@ export const clientService = {
       creditTermDays?: number;
       status?: string;
       lastBilledDate?: string;
-    }
+    },
+    scope: DataScope = UNRESTRICTED_SCOPE
   ) {
-    const existing = await this.getClientById(id);
+    const existing = await this.getClientById(id, scope);
 
     if (data.clientCode) {
       const existingCode = await prisma.client.findUnique({
@@ -268,7 +285,11 @@ export const clientService = {
     if (data.tradeLicenseNo !== undefined) updateData.tradeLicenseNo = data.tradeLicenseNo.trim();
     if (data.address !== undefined) updateData.address = data.address.trim();
     if (hasTerritoryAssignment(data)) Object.assign(updateData, await resolveTerritoryAssignment(data, { required: true, currentId: existing.territoryId }));
-    if (data.assignedMio !== undefined) updateData.assignedMio = data.assignedMio.trim();
+    if (scope.unrestricted) {
+      if (data.assignedMio !== undefined) updateData.assignedMio = data.assignedMio.trim();
+    } else {
+      updateData.assignedMio = scope.mioName as string;
+    }
     if (data.creditLimitBDT !== undefined) updateData.creditLimitBDT = Number(data.creditLimitBDT);
     if (data.outstandingBalanceBDT !== undefined) updateData.outstandingBalanceBDT = Number(data.outstandingBalanceBDT);
     if (data.creditTermDays !== undefined) updateData.creditTermDays = Number(data.creditTermDays);
@@ -296,8 +317,8 @@ export const clientService = {
     return updated;
   },
 
-  async deleteClient(id: string) {
-    const existing = await this.getClientById(id);
+  async deleteClient(id: string, scope: DataScope = UNRESTRICTED_SCOPE) {
+    const existing = await this.getClientById(id, scope);
     const deleted = await prisma.client.delete({ where: { id } });
 
     await auditLogService.recordAuditEvent({
@@ -334,7 +355,7 @@ export const clientService = {
       lastBilledDate?: string;
     }>;
     updateExisting?: boolean;
-  }) {
+  }, scope: DataScope = UNRESTRICTED_SCOPE) {
     if (!Array.isArray(data.clients) || data.clients.length === 0) {
       throw new AppError("No pharmacy clients provided for import", 400);
     }
@@ -361,7 +382,9 @@ export const clientService = {
       const tradeLicenseNo = item.tradeLicenseNo?.trim() || "N/A";
       const address = item.address?.trim() || "N/A";
       const assignment = assignments[index];
-      const assignedMio = item.assignedMio?.trim() || "Unassigned";
+      const assignedMio = scope.unrestricted
+        ? (item.assignedMio?.trim() || "Unassigned")
+        : (scope.mioName as string);
       const creditLimitBDT =
         item.creditLimitBDT !== undefined && item.creditLimitBDT !== null
           ? Number(item.creditLimitBDT)
@@ -396,6 +419,13 @@ export const clientService = {
       }
 
       if (existing) {
+        if (!ownsRow(scope, existing.assignedMio)) {
+          skippedCount++;
+          errors.push(
+            `Row ${index + 1}: '${existing.pharmacyName}' is assigned to another MIO`
+          );
+          continue;
+        }
         if (data.updateExisting) {
           await prisma.client.update({
             where: { id: existing.id },

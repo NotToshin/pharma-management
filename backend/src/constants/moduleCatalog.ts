@@ -136,7 +136,7 @@ export const ALL_SYSTEM_MODULES: SystemModule[] = [
     route: "/logistics/orders",
     category: "Sales & Deliveries",
     specialAction: "Override Credit Hold",
-    actions: ["read", "create", "delete"],
+    actions: ["read", "create", "edit", "delete"],
     overviews: [
       { key: "pipeline", label: "Pipeline Order Volume" },
       { key: "salesReps", label: "Sales Representative" },

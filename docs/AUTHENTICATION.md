@@ -86,6 +86,24 @@ Super admin on the client (`isUserSuperAdmin`): email contains `superadmin`, or 
 
 `requireAuth("SUPER_ADMIN")` matches `SUPERADMIN` and `SUPER_ADMIN`. It also allows a user who can read, create, or edit a module whose name contains `role permission` or `rbac`.
 
+## Row-level data scope (MIO)
+
+The four field-sales read APIs authenticate, then scope rows to the caller in `backend/src/services/dataScopeService.ts`:
+
+| Caller | Sees |
+|---|---|
+| `SUPERADMIN` / `SUPER_ADMIN`, `ADMIN` / `ADMINISTRATOR` (role code or name) | Every row |
+| MIO (`MIO_FIELD`, `MIO`, or a role name containing "Medical Information") | Only rows owned by `SystemUser.name` |
+| Every other role | Every row (unchanged; territory is still not an authorization grant) |
+
+Ownership columns: `Order.assignedMio`, `Client.assignedMio`, `TerritoryTarget.mioName`, and `Doctor.assignedMio`. `Doctor.assignedMio` is explicit; the legacy `territoryAndMio` label (`"<territory> / MIO: <name>"`) still matches until `npm run doctors:backfill-mio` fills the column. Name matching trims, collapses whitespace, and ignores case.
+
+Scoping applies to list counts and rows, `GET /orders/stats`, doctor/client detail reads, target options, and every mutation. An out-of-scope record returns `404`, not `403`, so its existence is not disclosed. MIO creates and edits are force-assigned to the caller's name even if the payload names another officer; bulk imports skip rows owned by another MIO. `GET /api/doctors`, `GET /api/clients`, `GET /api/orders`, `GET /api/orders/stats`, and `/api/targets*` now call `requireAuth()`.
+
+The MIO role needs module grants to open the screens and use the create/edit actions. `POST /api/rbac/users` does not seed them; run `npm run permissions:mio-scope` in `backend` after creating or renaming the role. It grants read/create/edit on `Doctors List`, `Pharmacy Clients`, and `Sales Orders` and is idempotent. Super administrators bypass module checks. A role's cached `permissions` refresh on the next login or token refresh.
+
+The browser mirrors the server rule: the four forms use `usePermission()` + `isMioUser()` to preselect the signed-in operator and disable the MIO selector. Client-side locking is UX only; the API enforces ownership.
+
 ## Status codes
 
 | Case | Status |

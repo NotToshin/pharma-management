@@ -15,14 +15,15 @@ import {
   bulkImportClientSchema,
   getClientsQuerySchema,
 } from "../validations/clientValidation";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router = Router();
 
-router.get("/", validateQuery(getClientsQuerySchema), getAllClients);
-router.post("/bulk-import", validateBody(bulkImportClientSchema), bulkImportClients);
-router.get("/:id", validateParams(clientIdParamSchema), getClientById);
-router.post("/", validateBody(createClientSchema), createClient);
-router.put("/:id", validateParams(clientIdParamSchema), validateBody(updateClientSchema), updateClient);
-router.delete("/:id", validateParams(clientIdParamSchema), deleteClient);
+router.get("/", requireAuth(), validateQuery(getClientsQuerySchema), getAllClients);
+router.post("/bulk-import", requireAuth(), validateBody(bulkImportClientSchema), bulkImportClients);
+router.get("/:id", requireAuth(), validateParams(clientIdParamSchema), getClientById);
+router.post("/", requireAuth(), validateBody(createClientSchema), createClient);
+router.put("/:id", requireAuth(), validateParams(clientIdParamSchema), validateBody(updateClientSchema), updateClient);
+router.delete("/:id", requireAuth(), validateParams(clientIdParamSchema), deleteClient);
 
 export default router;

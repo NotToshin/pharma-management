@@ -4,6 +4,16 @@ import prisma from "../utils/prisma";
 import { AppError } from "../errors";
 import { auditLogService } from "./auditLogService";
 import {
+  DataScope,
+  UNRESTRICTED_SCOPE,
+  doctorWhereForScope,
+  doctorOwnerName,
+  doctorTerritoryAndMio,
+  extractMioName,
+  assertOwnsRow,
+  ownsRow,
+} from "./dataScopeService";
+import {
   paginationHelper,
   IPaginationOptions,
   IPaginatedResult,
@@ -52,7 +62,8 @@ export const doctorFilterableFields = [
 export const doctorService = {
   async getAllDoctors(
     filters?: IDoctorFilterOptions,
-    paginationOptions?: IPaginationOptions
+    paginationOptions?: IPaginationOptions,
+    scope: DataScope = UNRESTRICTED_SCOPE
   ): Promise<IPaginatedResult<Doctor[]>> {
     // Support calling getAllDoctors(paginationOptions) with a single argument
     if (
@@ -103,6 +114,12 @@ export const doctorService = {
     const whereConditions: Prisma.DoctorWhereInput =
       andConditions.length > 0 ? { AND: andConditions } : {};
 
+    // MIO operators see only doctors assigned to them (explicit owner, with the
+    // legacy territoryAndMio label as fallback for older rows).
+    const scopedWhere: Prisma.DoctorWhereInput = scope.unrestricted
+      ? whereConditions
+      : { AND: [whereConditions, doctorWhereForScope(scope)] };
+
     // Validate safe sort field against Doctor model properties
     const allowedSortFields = [
       "createdAt",
@@ -117,7 +134,7 @@ export const doctorService = {
       : "createdAt";
 
     const findArgs: Prisma.DoctorFindManyArgs = {
-      where: whereConditions,
+      where: scopedWhere,
       orderBy: { [safeSortBy]: sortOrder },
     };
 
@@ -128,7 +145,7 @@ export const doctorService = {
 
     const [doctors, total] = await Promise.all([
       prisma.doctor.findMany(findArgs),
-      prisma.doctor.count({ where: whereConditions }),
+      prisma.doctor.count({ where: scopedWhere }),
     ]);
 
     const meta = paginationHelper.createPaginationMeta(total, { page, limit });
@@ -139,11 +156,12 @@ export const doctorService = {
     };
   },
 
-  async getDoctorById(id: string) {
+  async getDoctorById(id: string, scope: DataScope = UNRESTRICTED_SCOPE) {
     const doctor = await prisma.doctor.findUnique({ where: { id } });
     if (!doctor) {
       throw new AppError(`Doctor with ID '${id}' not found`, 404);
     }
+    assertOwnsRow(scope, doctorOwnerName(doctor), "Doctor");
     return doctor;
   },
 
@@ -159,7 +177,7 @@ export const doctorService = {
     email: string;
     tier: string;
     patientVolumeDaily: number;
-  }) {
+  }, scope: DataScope = UNRESTRICTED_SCOPE) {
     const existingDoctor = await prisma.doctor.findUnique({
       where: { bmdcRegNumber: data.bmdcRegNumber },
     });
@@ -172,9 +190,12 @@ export const doctorService = {
 
     const assignment = await resolveTerritoryAssignment(doctorTerritoryInput(data));
     const territoryVal = assignment.territory || null;
-    const territoryAndMio =
-      data.territoryAndMio ||
-      (territoryVal ? `${territoryVal}` : "Unassigned");
+    const assignedMio = scope.unrestricted
+      ? extractMioName(data.territoryAndMio)
+      : (scope.mioName as string);
+    const territoryAndMio = scope.unrestricted
+      ? (data.territoryAndMio || (territoryVal ? `${territoryVal}` : "Unassigned"))
+      : doctorTerritoryAndMio(territoryVal, scope.mioName as string);
 
     const created = await prisma.doctor.create({
       data: {
@@ -186,6 +207,7 @@ export const doctorService = {
         ...assignment,
         territory: territoryVal,
         territoryAndMio,
+        assignedMio,
         email: data.email,
         tier: data.tier,
         patientVolumeDaily: data.patientVolumeDaily,
@@ -221,9 +243,10 @@ export const doctorService = {
       email?: string;
       tier?: string;
       patientVolumeDaily?: number;
-    }
+    },
+    scope: DataScope = UNRESTRICTED_SCOPE
   ) {
-    const existing = await this.getDoctorById(id);
+    const existing = await this.getDoctorById(id, scope);
 
     if (data.bmdcRegNumber) {
       const existingDuplicate = await prisma.doctor.findUnique({
@@ -239,9 +262,19 @@ export const doctorService = {
 
     const assignment = hasTerritoryAssignment(data) || data.territoryAndMio !== undefined
       ? await resolveTerritoryAssignment(doctorTerritoryInput(data), { currentId: existing.territoryId }) : {};
+    const updateData: Record<string, any> = { ...data, ...assignment };
+    if (scope.unrestricted) {
+      if (data.territoryAndMio !== undefined) {
+        updateData.assignedMio = extractMioName(data.territoryAndMio);
+      }
+    } else {
+      const territory = (assignment as { territory?: string }).territory ?? existing.territory ?? "";
+      updateData.assignedMio = scope.mioName;
+      updateData.territoryAndMio = doctorTerritoryAndMio(territory, scope.mioName as string);
+    }
     const updated = await prisma.doctor.update({
       where: { id },
-      data: { ...data, ...assignment },
+      data: updateData,
     });
 
     const isTierChanged = data.tier && data.tier !== existing.tier;
@@ -265,8 +298,8 @@ export const doctorService = {
     return updated;
   },
 
-  async deleteDoctor(id: string) {
-    const existing = await this.getDoctorById(id);
+  async deleteDoctor(id: string, scope: DataScope = UNRESTRICTED_SCOPE) {
+    const existing = await this.getDoctorById(id, scope);
     const deleted = await prisma.doctor.delete({ where: { id } });
 
     await auditLogService.recordAuditEvent({
@@ -299,7 +332,7 @@ export const doctorService = {
       patientVolumeDaily?: number;
     }>;
     updateExisting?: boolean;
-  }) {
+  }, scope: DataScope = UNRESTRICTED_SCOPE) {
     if (!Array.isArray(data.doctors) || data.doctors.length === 0) {
       throw new AppError("No doctors provided for import", 400);
     }
@@ -326,7 +359,12 @@ export const doctorService = {
       const chamber = item.chamber?.trim() || "Central Chamber";
       const assignment = assignments[index];
       const territory = assignment.territory;
-      const territoryAndMio = item.territoryAndMio?.trim() || (territory ? `${territory} / Unassigned` : "Unassigned");
+      const territoryAndMio = scope.unrestricted
+        ? (item.territoryAndMio?.trim() || (territory ? `${territory} / Unassigned` : "Unassigned"))
+        : doctorTerritoryAndMio(territory, scope.mioName as string);
+      const assignedMio = scope.unrestricted
+        ? extractMioName(territoryAndMio)
+        : (scope.mioName as string);
       const email = item.email?.trim() || "doctor@akpharma.com";
       const tier = item.tier?.trim() || "Tier 1 (High Prescriber)";
       const patientVolumeDaily = Number(item.patientVolumeDaily) || 20;
@@ -336,6 +374,13 @@ export const doctorService = {
       });
 
       if (existing) {
+        if (!ownsRow(scope, doctorOwnerName(existing))) {
+          skippedCount++;
+          errors.push(
+            `Doctor '${doctorName}' (BMDC ${bmdc}) is assigned to another MIO`
+          );
+          continue;
+        }
         if (data.updateExisting) {
           await prisma.doctor.update({
             where: { id: existing.id },
@@ -346,6 +391,7 @@ export const doctorService = {
               chamber,
               ...assignment,
               territoryAndMio,
+              assignedMio,
               email,
               tier,
               patientVolumeDaily,
@@ -366,6 +412,7 @@ export const doctorService = {
             chamber,
             ...assignment,
             territoryAndMio,
+            assignedMio,
             email,
             tier,
             patientVolumeDaily,

@@ -15,14 +15,15 @@ import {
   bulkImportDoctorSchema,
   getDoctorsQuerySchema,
 } from "../validations/doctorValidation";
+import { requireAuth } from "../middlewares/requireAuth";
 
 const router = Router();
 
-router.get("/", validateQuery(getDoctorsQuerySchema), getAllDoctors);
-router.post("/bulk-import", validateBody(bulkImportDoctorSchema), bulkImportDoctors);
-router.get("/:id", validateParams(doctorIdParamSchema), getDoctorById);
-router.post("/", validateBody(createDoctorSchema), createDoctor);
-router.put("/:id", validateParams(doctorIdParamSchema), validateBody(updateDoctorSchema), updateDoctor);
-router.delete("/:id", validateParams(doctorIdParamSchema), deleteDoctor);
+router.get("/", requireAuth(), validateQuery(getDoctorsQuerySchema), getAllDoctors);
+router.post("/bulk-import", requireAuth(), validateBody(bulkImportDoctorSchema), bulkImportDoctors);
+router.get("/:id", requireAuth(), validateParams(doctorIdParamSchema), getDoctorById);
+router.post("/", requireAuth(), validateBody(createDoctorSchema), createDoctor);
+router.put("/:id", requireAuth(), validateParams(doctorIdParamSchema), validateBody(updateDoctorSchema), updateDoctor);
+router.delete("/:id", requireAuth(), validateParams(doctorIdParamSchema), deleteDoctor);
 
 export default router;

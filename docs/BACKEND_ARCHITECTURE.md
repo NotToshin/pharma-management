@@ -132,9 +132,30 @@ Token helpers and `requireAuth` / `requirePermission` behavior are in [AUTHENTIC
 | Order mutations (`POST`, `PATCH`, `PUT`, `DELETE`) | `requireAuth()` plus the matching Sales Orders create/edit/delete permission |
 | `GET /api/staff/next-employee-id`, `POST /api/staff` | `requireAuth()` plus `requirePermission("Staff Directory & Roles", "create")` |
 | `PUT /api/staff/:id` | `requireAuth()` plus `requirePermission("Staff Directory & Roles", "edit")` |
+| `/api/doctors`, `/api/clients`, `GET /api/orders`, `GET /api/orders/stats`, `/api/targets*` | `requireAuth()` plus the MIO row scope below |
 | Other business routes | No `requireAuth` |
 
 That gap is real. New routes that change users, money, or stock still call `requireAuth()`, and `requirePermission(moduleName, action)` when the module catalog has that name. `req.user` is typed in `src/types/express.d.ts`.
+
+### Data scope
+
+`src/services/dataScopeService.ts` resolves a `DataScope` from `req.user` and is passed from each controller into the service. Administrators (`SUPERADMIN`/`SUPER_ADMIN`, `ADMIN`/`ADMINISTRATOR`) and all non-MIO roles are unrestricted. An MIO (`MIO_FIELD`, `MIO`, or "Medical Information" role name) is limited to rows whose owner equals `SystemUser.name`:
+
+| Resource | Owner column |
+|---|---|
+| Orders | `assignedMio` |
+| Clients | `assignedMio` |
+| Targets | `mioName` |
+| Doctors | `assignedMio`, with the legacy `territoryAndMio` label as fallback |
+
+- List queries merge the owner filter with the existing search/filter predicates; counts use the same `where`.
+- `GET /orders/stats`, `GET /targets` achievement orders, and target options are scoped too. Target options return only the MIO's own officer entry.
+- Detail reads and every mutation assert ownership first and throw `404` for an out-of-scope row.
+- Restricted creates and edits overwrite the owner from the scope; client/doctor bulk imports skip rows owned by another officer.
+- `npm run doctors:backfill-mio` fills `Doctor.assignedMio` from existing `"<territory> / MIO: <name>"` labels. Run it once after deploying the column.
+- `npm run permissions:mio-scope` grants the MIO role read/create/edit on `Doctors List`, `Pharmacy Clients`, and `Sales Orders`; super admins bypass these checks.
+
+That scope is not a replacement for module permissions: a role still needs the matching `requirePermission` grant on routes that declare one (orders), and the UI still hides pages by matrix.
 
 ## Response
 

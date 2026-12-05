@@ -5,6 +5,12 @@ import { auditLogService } from "./auditLogService";
 import type { Prisma } from "@prisma/client";
 import { loadOrderAttributionSources, normalizeAssignment, resolveOrderMio } from "./orderAttributionService";
 import { territoryService } from "./territoryService";
+import {
+  DataScope,
+  UNRESTRICTED_SCOPE,
+  ownerWhere,
+  assertOwnsRow,
+} from "./dataScopeService";
 import type { QueryTerritoryTargetInput } from "../validations/territoryTargetValidation";
 
 export const territoryTargetService = {
@@ -13,13 +19,20 @@ export const territoryTargetService = {
    * Search, filter, sort, and pagination are all resolved on the server. Missing
    * limit (or "all"/"-1") keeps returning every row for backward compatibility.
    */
-  async getAllTargets(filters?: QueryTerritoryTargetInput) {
+  async getAllTargets(
+    filters?: QueryTerritoryTargetInput,
+    scope: DataScope = UNRESTRICTED_SCOPE
+  ) {
     const where: Prisma.TerritoryTargetWhereInput = {};
     if (filters?.fiscalYear && filters.fiscalYear !== "all") {
       where.fiscalYear = { equals: filters.fiscalYear, mode: "insensitive" };
     }
     if (filters?.territory && filters.territory !== "all") {
       where.territory = { equals: filters.territory, mode: "insensitive" };
+    }
+    // An MIO only ever sees their own quota rows.
+    if (!scope.unrestricted) {
+      where.mioName = { equals: scope.mioName as string, mode: "insensitive" };
     }
 
     // Pagination parsing (backward compatible: missing limit / "all" / "-1" => all rows)
@@ -51,6 +64,7 @@ export const territoryTargetService = {
         orderBy: { createdAt: "asc" },
       }),
       prisma.order.findMany({
+        where: ownerWhere(scope, "assignedMio"),
         select: {
           id: true,
           orderNumber: true,
@@ -254,7 +268,7 @@ export const territoryTargetService = {
    * Generates dynamic options for dropdowns populated strictly from real database entities,
    * with master territories from the Territory collection
    */
-  async getTargetOptions() {
+  async getTargetOptions(scope: DataScope = UNRESTRICTED_SCOPE) {
     const [masterTerritories, allocations, staffList, clients, orders, targets] = await Promise.all([
       territoryService.getAllTerritories(),
       prisma.mioZoneAllocation.findMany({
@@ -369,8 +383,14 @@ export const territoryTargetService = {
       territories,
       territoryList,
       territoryIdMap,
-      mios: Array.from(miosMap.values()).sort((a, b) => a.name.localeCompare(b.name)),
-      territoryMioMap,
+      mios: scope.unrestricted
+        ? Array.from(miosMap.values()).sort((a, b) => a.name.localeCompare(b.name))
+        : [{ name: scope.mioName as string }],
+      territoryMioMap: scope.unrestricted
+        ? territoryMioMap
+        : Object.fromEntries(
+            Object.keys(territoryMioMap).map((key) => [key, scope.mioName as string])
+          ),
     };
   },
 
@@ -386,12 +406,14 @@ export const territoryTargetService = {
     achievedAmount?: number;
     fiscalYear?: string;
     notes?: string | null;
-  }) {
+  }, scope: DataScope = UNRESTRICTED_SCOPE) {
     const assignment = await resolveTerritoryAssignment(data, { required: true });
     const targetTerritoryName = assignment.territory;
     const targetTerritoryId = assignment.territoryId;
 
-    const mioName = data.mioName.trim();
+    const mioName = scope.unrestricted
+      ? data.mioName.trim()
+      : (scope.mioName as string);
     const fiscalYear = data.fiscalYear?.trim() || "Fiscal Year 2026";
     const targetAmount = Number(data.targetAmount);
 
@@ -485,7 +507,8 @@ export const territoryTargetService = {
       achievedAmount?: number;
       fiscalYear?: string;
       notes?: string | null;
-    }
+    },
+    scope: DataScope = UNRESTRICTED_SCOPE
   ) {
     const existing = await prisma.territoryTarget.findUnique({
       where: { id },
@@ -495,6 +518,7 @@ export const territoryTargetService = {
     if (!existing) {
       throw new AppError("Target quota record not found", 404);
     }
+    assertOwnsRow(scope, existing.mioName, "Target quota record");
 
     const assignment = hasTerritoryAssignment(data)
       ? await resolveTerritoryAssignment(data, { required: true, currentId: existing.territoryId })
@@ -502,7 +526,9 @@ export const territoryTargetService = {
     const targetTerritoryName = assignment.territory;
     const targetTerritoryId = assignment.territoryId;
 
-    const mioName = data.mioName ? data.mioName.trim() : existing.mioName;
+    const mioName = scope.unrestricted
+      ? (data.mioName ? data.mioName.trim() : existing.mioName)
+      : (scope.mioName as string);
 
     const calculatedAchieved =
       data.achievedAmount !== undefined
@@ -514,7 +540,7 @@ export const territoryTargetService = {
       data: {
         territoryId: targetTerritoryId,
         territory: targetTerritoryName,
-        ...(data.mioName ? { mioName } : {}),
+        mioName,
         ...(data.targetAmount !== undefined ? { targetAmount: Number(data.targetAmount) } : {}),
         achievedAmount: calculatedAchieved,
         ...(data.fiscalYear ? { fiscalYear: data.fiscalYear.trim() } : {}),
@@ -545,7 +571,7 @@ export const territoryTargetService = {
   /**
    * Deletes a target quota record
    */
-  async deleteTarget(id: string) {
+  async deleteTarget(id: string, scope: DataScope = UNRESTRICTED_SCOPE) {
     const existing = await prisma.territoryTarget.findUnique({
       where: { id },
     });
@@ -553,6 +579,7 @@ export const territoryTargetService = {
     if (!existing) {
       throw new AppError("Target quota record not found", 404);
     }
+    assertOwnsRow(scope, existing.mioName, "Target quota record");
 
     await prisma.territoryTarget.delete({
       where: { id },
