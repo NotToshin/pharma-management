@@ -21,24 +21,18 @@ import {
   Receipt,
   Users2,
   Settings,
-  ChevronsUpDown,
   ChevronRight,
-  LogOut,
   Sparkles,
-  ShieldCheck,
-  Shield,
-  User,
   X,
   ShoppingCart,
 } from "lucide-react"
-import { logout, getStoredUser } from "@/lib/auth"
+import { getStoredUser } from "@/lib/auth"
 import { featureForPath, userCan } from "@/lib/permissions"
 import { apiFetch, getEndpoint } from "@/lib/api"
 
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
   SidebarHeader,
@@ -62,10 +56,8 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 
 interface NavSubItem {
   title: string
@@ -229,12 +221,9 @@ function activeMenuKey(pathname: string) {
   return null
 }
 
-interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
-  onOpenAccount?: () => void
-  onOpenPrivileges?: () => void
-}
+type AppSidebarProps = React.ComponentProps<typeof Sidebar>
 
-export function AppSidebar({ onOpenAccount, onOpenPrivileges, ...props }: AppSidebarProps) {
+export function AppSidebar({ ...props }: AppSidebarProps) {
   const pathname = usePathname()
   const { state, isMobile, setOpenMobile } = useSidebar()
   const isCollapsed = state === "collapsed" && !isMobile
@@ -263,22 +252,6 @@ export function AppSidebar({ onOpenAccount, onOpenPrivileges, ...props }: AppSid
   React.useEffect(() => {
     closeMobileNav()
   }, [pathname, closeMobileNav])
-
-  const hasRbacPermission = React.useMemo(() => {
-    if (!currentUser) return false
-    return userCan(
-      {
-        id: "",
-        name: currentUser.name,
-        email: currentUser.email,
-        role: currentUser.role || "",
-        roleName: currentUser.role || "",
-        permissions: currentUser.permissions || [],
-      },
-      "Role Permissions (RBAC)",
-      "view"
-    )
-  }, [currentUser])
 
   const canAccessRoute = React.useCallback(
     (href?: string, _title?: string) => {
@@ -603,125 +576,6 @@ export function AppSidebar({ onOpenAccount, onOpenPrivileges, ...props }: AppSid
           )
         })}
       </SidebarContent>
-
-      {/* 3. User Dropdown Footer */}
-      <SidebarFooter className="shrink-0 border-t border-slate-100 p-2">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton
-                  size="lg"
-                  className="transition-colors hover:bg-slate-50 cursor-pointer min-h-[44px]"
-                >
-                  <Avatar className="h-8 w-8 shrink-0 rounded-lg border border-slate-200">
-                    <AvatarImage
-                      src={currentUser?.avatar || "/avatar.png"}
-                      alt={currentUser?.name || "Operator"}
-                    />
-                    <AvatarFallback className="rounded-lg bg-indigo-600 text-xs font-semibold text-white">
-                      {currentUser?.name
-                        ? currentUser.name.slice(0, 2).toUpperCase()
-                        : "AP"}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="ml-2 grid flex-1 text-left text-xs leading-tight group-data-[collapsible=icon]:hidden">
-                    <span className="truncate font-semibold text-slate-900">
-                      {currentUser?.name || "Super Administrator"}
-                    </span>
-                    <span className="truncate font-mono text-[10px] text-slate-500">
-                      {currentUser?.email || "superadmin@pharma.com"}
-                    </span>
-                  </div>
-                  <ChevronsUpDown className="ml-auto h-3.5 w-3.5 text-slate-400 group-data-[collapsible=icon]:hidden" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                className="w-60 rounded-xl border border-slate-200 bg-white p-1.5 text-xs shadow-xl"
-                side={isCollapsed ? "right" : "top"}
-                align={isCollapsed ? "end" : "start"}
-                sideOffset={8}
-              >
-                <DropdownMenuLabel className="p-2 font-normal">
-                  <div className="flex items-center gap-2.5 text-left">
-                    <Avatar className="h-9 w-9 rounded-lg border border-slate-200 shrink-0">
-                      <AvatarImage
-                        src={currentUser?.avatar || "/avatar.png"}
-                        alt={currentUser?.name || "Operator"}
-                      />
-                      <AvatarFallback className="rounded-lg bg-indigo-600 text-xs font-semibold text-white">
-                        {currentUser?.name
-                          ? currentUser.name.slice(0, 2).toUpperCase()
-                          : "AP"}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="grid flex-1 text-left text-xs leading-tight min-w-0">
-                      <span className="truncate font-bold text-slate-900">
-                        {currentUser?.name || "Super Administrator"}
-                      </span>
-                      <span className="truncate font-mono text-[10px] text-slate-500">
-                        {currentUser?.email || "superadmin@pharma.com"}
-                      </span>
-                      <span className="mt-0.5 truncate text-[10px] font-medium text-indigo-600">
-                        {currentUser?.role || "SUPERADMIN"}
-                      </span>
-                    </div>
-                  </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator className="my-1 bg-slate-100" />
-
-                {/* Account Overview Dialog trigger */}
-                <DropdownMenuItem
-                  onClick={() => {
-                    closeMobileNav()
-                    onOpenAccount?.()
-                  }}
-                  className="cursor-pointer gap-2.5 rounded-lg py-2 px-2.5 text-slate-700 hover:bg-slate-50 focus:bg-slate-50 text-xs"
-                >
-                  <User className="h-4 w-4 text-slate-500" />
-                  <span>Account Overview</span>
-                </DropdownMenuItem>
-
-                {/* Role Privileges Dialog trigger */}
-                <DropdownMenuItem
-                  onClick={() => {
-                    closeMobileNav()
-                    onOpenPrivileges?.()
-                  }}
-                  className="cursor-pointer gap-2.5 rounded-lg py-2 px-2.5 text-slate-700 hover:bg-slate-50 focus:bg-slate-50 text-xs"
-                >
-                  <Shield className="h-4 w-4 text-[#0090FF]" />
-                  <span>Role Privileges & Scope</span>
-                </DropdownMenuItem>
-
-                {/* RBAC link if permitted */}
-                {hasRbacPermission && (
-                  <DropdownMenuItem
-                    asChild
-                    className="cursor-pointer gap-2.5 rounded-lg py-2 px-2.5 text-slate-700 hover:bg-slate-50 focus:bg-slate-50 text-xs"
-                  >
-                    <Link href="/settings/rbac" onClick={closeMobileNav}>
-                      <ShieldCheck className="h-4 w-4 text-indigo-600" />
-                      <span>RBAC Security Matrix</span>
-                    </Link>
-                  </DropdownMenuItem>
-                )}
-
-                <DropdownMenuSeparator className="my-1 bg-slate-100" />
-
-                {/* Log out */}
-                <DropdownMenuItem
-                  onClick={() => logout()}
-                  className="cursor-pointer gap-2.5 rounded-lg py-2 px-2.5 font-semibold text-rose-600 hover:bg-rose-50 focus:bg-rose-50 focus:text-rose-600 text-xs"
-                >
-                  <LogOut className="h-4 w-4 text-rose-600" />
-                  <span>Log out</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
 
       <SidebarRail />
     </Sidebar>

@@ -63,7 +63,7 @@ Names come from `backend/src/constants/moduleCatalog.ts`. The sidebar is `fronte
 
 `/doctors/timeline` and `/field-force/approvals` exist and are not in the sidebar or `ROUTE_FEATURES`, so any signed-in user can open them.
 
-`RolePermission` stores `read`, `create`, `edit`, `delete`, optional `specialAction` / `specialGranted`, and `overviewGrants` for summary cards. Seed creates `SystemRole` code `SUPERADMIN`. Who passes checks, and which routes call `requireAuth`, is in [AUTHENTICATION.md](./AUTHENTICATION.md). RBAC user and role routes and territory master creation require a token. Doctor, client, order list/stats, and target routes authenticate and apply the MIO row scope; most other business routes still do not.
+`RolePermission` stores `read`, `create`, `edit`, `delete`, optional `specialAction` / `specialGranted`, and `overviewGrants` for summary cards. Overview grants only choose cards inside a page the role can read; they never grant the page itself. Seed creates `SystemRole` code `SUPERADMIN`. Who passes checks, and which routes call `requireAuth`, is in [AUTHENTICATION.md](./AUTHENTICATION.md). RBAC user and role routes and territory master creation require a token. Doctor, client, order list/stats, and target routes authenticate and apply the MIO row scope; most other business routes still do not.
 
 ## Workflows
 

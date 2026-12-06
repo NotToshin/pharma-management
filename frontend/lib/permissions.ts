@@ -102,6 +102,8 @@ export function userCan(
 
   const rawAction = String(action || "")
   if (rawAction.toLowerCase().startsWith("overview:")) {
+    // A card can only be visible inside a Dashboard the role can read.
+    if (!row.read) return false
     const key = rawAction.slice("overview:".length)
     const grants = row.overviewGrants
     if (!grants || typeof grants !== "object" || Array.isArray(grants) || !(key in grants)) {
@@ -111,12 +113,11 @@ export function userCan(
   }
 
   const field = ACTION_FIELD[rawAction.toLowerCase()] || "read"
+  // Page access is the row's read flag. `overviewGrants` only choose which
+  // Dashboard cards render once the page itself is allowed; they must never
+  // grant the page when read is false.
   if (field === "read" && normalizeModuleName(feature) === "dashboard") {
-    const grants = row.overviewGrants
-    if (grants && typeof grants === "object" && !Array.isArray(grants)) {
-      const values = Object.values(grants as Record<string, boolean>)
-      if (values.length > 0) return values.some(Boolean)
-    }
+    return Boolean(row.read)
   }
   return Boolean(row[field])
 }

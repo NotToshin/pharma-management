@@ -38,6 +38,7 @@ import { ImageUploader } from "@/components/image-uploader"
 import {
   clearAuthSession,
   getStoredUser,
+  isUserSuperAdmin,
   logout,
   purgeLegacyClientTokens,
   updateStoredUser,
@@ -223,6 +224,16 @@ export function AppShell({
   const fallbackRoute = React.useMemo(
     () => firstAccessibleRoute(permissionUser),
     [permissionUser]
+  )
+
+  // Only rows that actually grant an action belong under "Granted Module
+  // Access"; overview-only rows (e.g. Dashboard read=false) are not access.
+  const grantedPermissions = React.useMemo(
+    () =>
+      (permissionUser.permissions || []).filter((p: any) =>
+        Boolean(p.read || p.create || p.edit || p.delete || p.specialGranted)
+      ),
+    [permissionUser.permissions]
   )
 
   // A role without Dashboard access should never sit on the 403 screen: send it
@@ -651,13 +662,18 @@ export function AppShell({
                   </span>
 
                   <div className="max-h-[240px] space-y-1.5 overflow-y-auto pr-1">
-                    {userData.permissions.length === 0 ? (
+                    {isUserSuperAdmin(permissionUser) && grantedPermissions.length === 0 ? (
                       <div className="rounded-lg bg-slate-50 p-4 text-center text-slate-400">
                         Full Super Administrator clearance active. All
                         operational modules unlocked.
                       </div>
+                    ) : grantedPermissions.length === 0 ? (
+                      <div className="rounded-lg bg-slate-50 p-4 text-center text-slate-400">
+                        No module access assigned yet. Contact your Super
+                        Administrator.
+                      </div>
                     ) : (
-                      userData.permissions.map((p: any, i: number) => (
+                      grantedPermissions.map((p: any, i: number) => (
                         <div
                           key={i}
                           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 p-2.5"

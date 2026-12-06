@@ -181,7 +181,7 @@ Each account links to `app/finance/bank-ledger/[id]/page.tsx`, which loads `GET 
 
 1. Middleware checks a session cookie. Only `/settings/rbac` has a role check there.
 2. The app shell (`components/app-shell.tsx`) calls `featureForPath` and `userCan(user, feature, "view")`. Unknown paths stay visible.
-3. `PermissionGate` and `usePermission().can(feature, action)` hide buttons. Actions: `view`, `create`, `edit`, `delete`, `special`. `view` is the `read` field. Cards use `overview:<key>`.
+3. `PermissionGate` and `usePermission().can(feature, action)` hide buttons. Actions: `view`, `create`, `edit`, `delete`, `special`. `view` is the `read` field. Cards use `overview:<key>`. Dashboard page access requires `read=true`; `overviewGrants` only choose which cards render inside an allowed Dashboard.
 4. Post-login landing is permission-aware. `resolveLandingRoute(user, from)` keeps the requested page when the role can view it, otherwise `firstAccessibleRoute(user)` returns the first sidebar-ordered module. `/dashboard` must not be hardcoded as the destination; roles without Dashboard access go straight to their first module. A direct visit to a catalogued page the role cannot view redirects the same way instead of rendering the 403 card.
 
 ```tsx

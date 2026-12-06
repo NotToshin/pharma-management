@@ -37,9 +37,9 @@ Dialogs use the base `max-w-[calc(100vw-2rem)]` mobile gutter and `max-h-[calc(1
 
 Wide tables scroll inside their card through the `Table` primitive's `.table-scroll` wrapper; the page itself must not scroll horizontally. Pagination wraps. iOS inputs receive a 16px font below 640px from `globals.css` so Safari does not auto-zoom on focus.
 
-Sidebar groups, in order: Overview & Analytics, Doctor Management, Inventory & Warehouse, Sales & Deliveries, Finance & Treasury, HR & System Control. Collapsible parents open for the current path. Items the user cannot view are omitted. The Pharmacy Clients badge comes from the API. Header menu: Account Overview, Role Privileges, Log out.
+Sidebar groups, in order: Overview & Analytics, Doctor Management, Inventory & Warehouse, Sales & Deliveries, Finance & Treasury, HR & System Control. Collapsible parents open for the current path. Items the user cannot view are omitted. The Pharmacy Clients badge comes from the API. Header menu: Account Overview, Role Privileges, Log out. The sidebar has no user menu or footer dropdown; the header profile control is the only one.
 
-Dashboard and analytics pages use KPI cards and Recharts. Card visibility follows `overviewGrants` via `userCan(user, feature, "overview:<key>")`. A hidden card is a permission, not an empty state. Keys are in `backend/src/constants/moduleCatalog.ts`.
+Dashboard and analytics pages use KPI cards and Recharts. Card visibility follows `overviewGrants` via `userCan(user, feature, "overview:<key>")`. A card grant never grants page access: the module must also have `read=true`, otherwise the page redirects and the card is hidden. A hidden card is a permission, not an empty state. Keys are in `backend/src/constants/moduleCatalog.ts`.
 
 ## Components
 
