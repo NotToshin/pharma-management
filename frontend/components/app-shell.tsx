@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { ThemeProvider } from "@/components/theme-provider"
 import {
   SidebarProvider,
@@ -31,7 +31,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
-import { Shield, User, LogOut, ShieldAlert, ArrowLeft } from "lucide-react"
+import { Shield, User, LogOut, ShieldAlert, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Toaster } from "@/components/ui/toaster"
 import { ImageUploader } from "@/components/image-uploader"
@@ -43,7 +43,7 @@ import {
   updateStoredUser,
 } from "@/lib/auth"
 import { apiFetch, refreshSession, getEndpoint } from "@/lib/api"
-import { featureForPath, userCan } from "@/lib/permissions"
+import { featureForPath, firstAccessibleRoute, userCan } from "@/lib/permissions"
 
 const routeTitleMap: Record<string, string> = {
   "/dashboard": "Dashboard",
@@ -88,6 +88,7 @@ export function AppShell({
   children: React.ReactNode
 }>) {
   const pathname = usePathname()
+  const router = useRouter()
   const [mounted, setMounted] = React.useState(false)
   const [authorized, setAuthorized] = React.useState(false)
 
@@ -194,23 +195,51 @@ export function AppShell({
     document.title = `AK-Pharma | ${pageName}`
   }, [pathname])
 
+  const permissionUser = React.useMemo(
+    () => ({
+      id: "",
+      name: userData.name,
+      email: userData.email,
+      role: userData.role,
+      roleName: userData.roleName,
+      permissions: userData.permissions,
+    }),
+    [
+      userData.name,
+      userData.email,
+      userData.role,
+      userData.roleName,
+      userData.permissions,
+    ]
+  )
+
   const isCurrentPageAllowed = React.useMemo(() => {
     if (pathname === "/login" || pathname === "/") return true
     const feature = featureForPath(pathname)
     if (!feature) return true
-    return userCan(
-      {
-        id: "",
-        name: userData.name,
-        email: userData.email,
-        role: userData.role,
-        roleName: userData.roleName,
-        permissions: userData.permissions,
-      },
-      feature,
-      "view"
-    )
-  }, [pathname, userData])
+    return userCan(permissionUser, feature, "view")
+  }, [pathname, permissionUser])
+
+  const fallbackRoute = React.useMemo(
+    () => firstAccessibleRoute(permissionUser),
+    [permissionUser]
+  )
+
+  // A role without Dashboard access should never sit on the 403 screen: send it
+  // to the first module it can open instead.
+  React.useEffect(() => {
+    if (!authorized || isLoginPage || pathname === "/") return
+    if (isCurrentPageAllowed) return
+    if (!fallbackRoute || fallbackRoute === pathname) return
+    router.replace(fallbackRoute)
+  }, [
+    authorized,
+    isLoginPage,
+    pathname,
+    isCurrentPageAllowed,
+    fallbackRoute,
+    router,
+  ])
 
   const handleLogout = () => {
     logout()
@@ -440,6 +469,11 @@ export function AppShell({
                 <main className="flex-1 p-4 sm:p-6 md:p-8">
                   {isCurrentPageAllowed ? (
                     children
+                  ) : fallbackRoute && fallbackRoute !== pathname ? (
+                    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-xs font-medium text-slate-500">
+                      <Loader2 className="h-5 w-5 animate-spin text-[#0090FF]" />
+                      Redirecting to your assigned module...
+                    </div>
                   ) : (
                     <div className="mx-auto flex min-h-[60vh] max-w-[620px] flex-col items-center justify-center p-0 text-center sm:p-6">
                       <div className="w-full rounded-2xl border border-rose-200 bg-rose-50/40 p-5 shadow-xs sm:p-8">
@@ -458,19 +492,16 @@ export function AppShell({
                         <p className="mt-2.5 text-xs leading-relaxed text-slate-600">
                           Your assigned corporate operational role (
                           <strong className="text-rose-600">{userData.roleName}</strong>)
-                          has not been granted view permissions for this page.
-                          Please contact the Super Administrator to update your permissions in the
-                          RBAC security control matrix.
+                          has no module access. Please contact the Super Administrator to
+                          update your permissions in the RBAC security control matrix.
                         </p>
                         <div className="mt-6 flex items-center justify-center">
                           <Button
-                            asChild
+                            onClick={handleLogout}
                             className="h-8 gap-2 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
                           >
-                            <a href="/dashboard">
-                              <ArrowLeft className="h-3.5 w-3.5" />
-                              Return to Dashboard
-                            </a>
+                            <LogOut className="h-3.5 w-3.5" />
+                            Sign out
                           </Button>
                         </div>
                       </div>

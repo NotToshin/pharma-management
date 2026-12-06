@@ -30,15 +30,17 @@ export function middleware(request: NextRequest) {
   const isLoginPage = pathname === "/login"
   const isRootPage = pathname === "/"
 
-  // 3. Root landing page handling
+  // 3. Root landing page handling. It resolves the first permitted module on
+  // the client, where the cached permission matrix is available.
   if (isRootPage) {
     if (hasValidSession) {
-      return NextResponse.redirect(new URL("/dashboard", request.url))
+      return NextResponse.next()
     }
     return NextResponse.redirect(new URL("/login", request.url))
   }
 
-  // 4. Authenticated user visiting /login -> redirect directly to /dashboard.
+  // 4. Authenticated user visiting /login -> send to the landing resolver, not
+  // straight to /dashboard (a role may not have Dashboard access).
   // expired=1 is an explicit sign-in request from the app shell. Honor it and
   // drop the client-side session flags so they cannot bounce the browser back.
   if (isLoginPage) {
@@ -50,7 +52,7 @@ export function middleware(request: NextRequest) {
       return response
     }
     if (hasValidSession) {
-      return NextResponse.redirect(new URL("/dashboard", request.url))
+      return NextResponse.redirect(new URL("/", request.url))
     }
     return NextResponse.next()
   }

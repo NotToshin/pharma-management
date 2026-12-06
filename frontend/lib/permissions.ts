@@ -120,3 +120,75 @@ export function userCan(
   }
   return Boolean(row[field])
 }
+
+/**
+ * Canonical sidebar order used to choose the first page an operator may open.
+ * `/dashboard` is first, so users who can see it still land there; everyone
+ * else falls through to the first module their role can view.
+ */
+export const NAVIGABLE_ROUTES = [
+  "/dashboard",
+  "/analytics/targets",
+  "/analytics/territories",
+  "/field-force/zones",
+  "/doctors/database",
+  "/field-force/visit-logs",
+  "/procurement/orders",
+  "/inventory/ledger",
+  "/inventory/adjustments",
+  "/logistics/orders",
+  "/sales/clients",
+  "/finance/profit-loss",
+  "/finance/overview",
+  "/finance/bank-ledger",
+  "/finance/collections",
+  "/finance/supplier-payments",
+  "/finance/expenses",
+  "/hr/staff-directory",
+  "/hr/salary",
+  "/settings/rbac",
+  "/settings/audit-logs",
+] as const
+
+/** Unknown routes stay allowed, matching the app shell's view check. */
+export function canAccessPath(
+  user: AuthUser | null | undefined,
+  pathname: string
+): boolean {
+  const feature = featureForPath(pathname.split("?")[0])
+  return feature ? userCan(user, feature, "view") : true
+}
+
+/**
+ * First route in sidebar order the operator can open. Returns null only when no
+ * catalogued module is granted, so callers can fall back to the access-denied
+ * screen instead of redirecting in a loop.
+ */
+export function firstAccessibleRoute(
+  user: AuthUser | null | undefined
+): string | null {
+  for (const path of NAVIGABLE_ROUTES) {
+    const feature = featureForPath(path)
+    if (feature && userCan(user, feature, "view")) return path
+  }
+  return null
+}
+
+/**
+ * Post-login destination: the page the operator originally requested when
+ * allowed, otherwise the first module assigned to their role.
+ */
+export function resolveLandingRoute(
+  user: AuthUser | null | undefined,
+  fromUrl?: string | null
+): string | null {
+  const candidate = (fromUrl || "").trim()
+  if (
+    candidate.startsWith("/") &&
+    !candidate.startsWith("//") &&
+    canAccessPath(user, candidate)
+  ) {
+    return candidate
+  }
+  return firstAccessibleRoute(user)
+}

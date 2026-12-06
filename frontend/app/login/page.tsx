@@ -10,6 +10,7 @@ import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Lock } from "lucide-re
 import { toast } from "sonner"
 import { setAuthSession } from "@/lib/auth"
 import { API_URL, getApiUrl } from "@/lib/api"
+import { resolveLandingRoute } from "@/lib/permissions"
 
 function LoginForm() {
   const router = useRouter()
@@ -82,13 +83,18 @@ function LoginForm() {
       // the session profile and flags; never a JWT.
       setAuthSession({ user })
 
-      setSuccessMessage("Session verified. Redirecting...")
+      // Land on the requested page when this role can view it, otherwise on the
+      // first module assigned to the role. Never bounce a user without
+      // Dashboard access into the dashboard's 403 screen.
+      const targetDestination = resolveLandingRoute(user, fromUrl)
+      if (!targetDestination) {
+        setErrorMessage(
+          "Your account has no module access assigned. Contact your Super Administrator to update your role permissions."
+        )
+        return
+      }
 
-      // Target redirect destination
-      const targetDestination =
-        fromUrl && fromUrl.startsWith("/") && !fromUrl.startsWith("//")
-          ? fromUrl
-          : "/dashboard"
+      setSuccessMessage("Session verified. Redirecting...")
 
       router.push(targetDestination)
       router.refresh()
