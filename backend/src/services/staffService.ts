@@ -2,6 +2,7 @@ import { resolveTerritoryAssignment, hasTerritoryAssignment } from "./territoryA
 import { Prisma, StaffStatus } from "@prisma/client";
 import prisma from "../utils/prisma";
 import { AppError } from "../errors";
+import { attachOperatorAvatars } from "../utils/avatarResolver";
 import { auditLogService } from "./auditLogService";
 import { employeeIdSchema } from "../validations/staffValidation";
 
@@ -121,6 +122,7 @@ export const staffService = {
         id: true,
         name: true,
         email: true,
+        avatar: true,
         role: { select: { name: true, code: true } },
       },
       orderBy: { name: "asc" },
@@ -130,6 +132,7 @@ export const staffService = {
       id: user.id,
       name: user.name,
       email: user.email,
+      avatar: user.avatar ?? "",
       roleName: user.role?.name || "",
       roleCode: user.role?.code || "",
     }));
@@ -213,7 +216,7 @@ export const staffService = {
     ]);
 
     return {
-      rows,
+      rows: await attachOperatorAvatars(rows),
       meta: {
         total,
         page,
@@ -226,6 +229,7 @@ export const staffService = {
   async createStaff(data: {
     empId?: string;
     fullName: string;
+    avatar?: string;
     phone: string;
     email?: string;
     nidNumber?: string;
@@ -279,6 +283,7 @@ export const staffService = {
       data: {
         empId: finalEmpId,
         fullName: data.fullName,
+        avatar: data.avatar || null,
         phone: data.phone,
         email: data.email || null,
         nidNumber: data.nidNumber || "N/A",
@@ -342,12 +347,13 @@ export const staffService = {
       reasonForChange: "Workforce personnel onboarding and compensation allocation.",
     });
 
-    return newStaff;
+    return (await attachOperatorAvatars([newStaff]))[0];
   },
 
   async updateStaff(id: string, data: {
     empId?: string;
     fullName?: string;
+    avatar?: string;
     phone?: string;
     email?: string;
     nidNumber?: string;
@@ -400,6 +406,7 @@ export const staffService = {
         data: {
           empId,
           fullName: data.fullName,
+          avatar: data.avatar === undefined ? undefined : data.avatar || null,
           phone: data.phone,
           email: data.email === undefined ? undefined : data.email || null,
           nidNumber: data.nidNumber,
@@ -449,7 +456,7 @@ export const staffService = {
       reasonForChange: "Workforce administrative record update.",
     });
 
-    return updated;
+    return (await attachOperatorAvatars([updated]))[0];
   },
 
   async deleteStaff(id: string) {

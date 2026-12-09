@@ -3,6 +3,7 @@ import prisma from "../utils/prisma";
 import { AppError } from "../errors";
 import { CreateAuditLogInput, QueryAuditLogInput, SignAuditLogInput } from "../validations/auditLogValidation";
 import { getActorContext } from "../utils/requestContext";
+import { attachActorAvatars } from "../utils/avatarResolver";
 
 export interface LogAuditEventOptions {
   actorId?: string;
@@ -139,7 +140,8 @@ export const auditLogService = {
       }),
     ]);
 
-    const formattedLogs = rawLogs.map((log) => ({
+    const logsWithActorAvatars = await attachActorAvatars(rawLogs);
+    const formattedLogs = logsWithActorAvatars.map((log) => ({
       ...log,
       formattedTimestamp: formatAuditTimestamp(log.timestamp),
       isoTimestamp: log.timestamp.toISOString(),
@@ -303,6 +305,7 @@ export const auditLogService = {
             id: true,
             name: true,
             email: true,
+            avatar: true,
             territory: true,
             role: {
               select: {
@@ -321,6 +324,7 @@ export const auditLogService = {
 
     return {
       ...log,
+      actorAvatar: log.actor?.avatar ?? "",
       formattedTimestamp: formatAuditTimestamp(log.timestamp),
       isoTimestamp: log.timestamp.toISOString(),
     };

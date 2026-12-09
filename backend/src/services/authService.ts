@@ -189,6 +189,20 @@ export const authService = {
       },
     });
 
+    if (avatarChanged && updated.avatar) {
+      // Keep the HR directory in sync when the same person updates their login
+      // avatar. Staff and SystemUser remain separate records; this only copies
+      // the image for matching staff emails.
+      await prisma.staff
+        .updateMany({
+          where: { email: { equals: updated.email, mode: "insensitive" } },
+          data: { avatar: updated.avatar },
+        })
+        .catch((error) => {
+          console.warn("Could not sync the profile picture to the staff directory:", error);
+        });
+    }
+
     const changedFields = [
       nameChanged ? "name" : null,
       avatarChanged ? "profile picture" : null,

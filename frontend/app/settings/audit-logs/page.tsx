@@ -46,7 +46,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { PersonAvatar } from "@/components/ui/person-avatar"
 import {
   History,
   ShieldCheck,
@@ -81,6 +81,7 @@ export interface AuditLogEntry {
   actorName: string
   actorEmail: string
   actorRole: string
+  actorAvatar?: string
   ipAddress: string
   userAgent?: string | null
   module: string
@@ -933,11 +934,13 @@ export default function AuditLogsPage() {
                     {/* Operating Actor */}
                     <TableCell className="py-3 text-xs text-slate-800">
                       <div className="flex items-center gap-2">
-                        <Avatar className="h-7 w-7 rounded-full border border-slate-200">
-                          <AvatarFallback className="bg-slate-100 text-[10px] font-bold text-slate-700">
-                            {log.actorName ? log.actorName.slice(0, 2).toUpperCase() : "OP"}
-                          </AvatarFallback>
-                        </Avatar>
+                        <PersonAvatar
+                          src={log.actorAvatar}
+                          name={log.actorName}
+                          fallback={log.actorName ? log.actorName.slice(0, 2).toUpperCase() : "OP"}
+                          className="h-7 w-7 rounded-full border border-slate-200"
+                          fallbackClassName="bg-slate-100 text-[10px] font-bold text-slate-700"
+                        />
                         <div className="leading-tight max-w-[130px] truncate">
                           <span className="block font-semibold text-slate-900 truncate">
                             {log.actorName}
@@ -1132,13 +1135,17 @@ export default function AuditLogsPage() {
                   </h4>
                   <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-3.5">
                     <div className="flex items-center gap-3">
-                      <Avatar className="h-9 w-9 rounded-full border border-slate-200">
-                        <AvatarFallback className="bg-slate-100 text-[11px] font-bold text-slate-700">
-                          {selectedEntry.actorName
+                      <PersonAvatar
+                        src={selectedEntry.actorAvatar}
+                        name={selectedEntry.actorName}
+                        fallback={
+                          selectedEntry.actorName
                             ? selectedEntry.actorName.slice(0, 2).toUpperCase()
-                            : "OP"}
-                        </AvatarFallback>
-                      </Avatar>
+                            : "OP"
+                        }
+                        className="h-9 w-9 rounded-full border border-slate-200"
+                        fallbackClassName="bg-slate-100 text-[11px] font-bold text-slate-700"
+                      />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-bold text-slate-900">
                           {selectedEntry.actorName}

@@ -49,7 +49,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { PersonAvatar } from "@/components/ui/person-avatar"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
 import { toast } from "sonner"
 import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
@@ -122,6 +122,7 @@ export interface AllocationItem {
   mioName: string
   employeeId: string
   phone: string
+  avatar?: string
   email?: string | null
   division: string
   territory: string
@@ -143,6 +144,7 @@ export interface StaffMioOption {
   empId: string
   fullName: string
   phone: string
+  avatar?: string
   email?: string | null
   department?: string | null
   territory?: string | null
@@ -787,11 +789,13 @@ export default function MioZoneAllocationsPage() {
                     {/* Officer Details */}
                     <TableCell className="py-3.5 pl-0">
                       <div className="flex items-center gap-2.5">
-                        <Avatar className="h-8 w-8 rounded-full border border-slate-200">
-                          <AvatarFallback className="bg-blue-50 text-xs font-semibold text-[#0090FF]">
-                            {item.mioName.slice(0, 2).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
+                        <PersonAvatar
+                          src={item.avatar}
+                          name={item.mioName}
+                          fallback={item.mioName.slice(0, 2).toUpperCase()}
+                          className="h-8 w-8 rounded-full border border-slate-200"
+                          fallbackClassName="bg-blue-50 text-xs font-semibold text-[#0090FF]"
+                        />
                         <div className="leading-tight">
                           <span className="block text-xs font-semibold text-slate-900">
                             {item.mioName}

@@ -1,4 +1,5 @@
 import { territoryIdField } from "./territoryValidation";
+import { cloudinaryImageUrlSchema } from "./authValidation";
 import { z } from "zod";
 
 const staffStatusEnum = z.enum(["ACTIVE", "INACTIVE", "SUSPENDED", "TERMINATED", "PROBATION", "ON_LEAVE"]);
@@ -12,6 +13,7 @@ export const createStaffSchema = z.object({
   body: z.object({
     empId: employeeIdSchema.optional(),
     fullName: z.string().min(1, "Full name is required"),
+    avatar: cloudinaryImageUrlSchema.optional().or(z.literal("")),
     phone: z.string().min(1, "Phone is required"),
     email: z.string().email("Invalid email format").optional().or(z.literal("")),
     nidNumber: z.string().optional().or(z.literal("")),
@@ -40,6 +42,7 @@ export const updateStaffSchema = z.object({
   body: z.object({
     empId: employeeIdSchema.optional(),
     fullName: z.string().min(1).optional(),
+    avatar: cloudinaryImageUrlSchema.optional().or(z.literal("")),
     phone: z.string().min(1).optional(),
     email: z.string().email("Invalid email format").optional().or(z.literal("")),
     nidNumber: z.string().optional().or(z.literal("")),

@@ -42,7 +42,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { PersonAvatar } from "@/components/ui/person-avatar"
 import {
   Printer,
   Pencil,
@@ -86,6 +86,7 @@ export interface StaffItem {
   id: string
   empId: string
   fullName: string
+  avatar?: string
   designation: string
   department: string
   territory: string
@@ -269,6 +270,7 @@ export default function SalaryManagementPage() {
         id: s.id,
         empId: s.empId || "",
         fullName: s.fullName || "Unnamed Staff",
+        avatar: s.avatar || "",
         designation: s.role?.name || s.designation || s.department || "Staff Member",
         department: s.department || "General",
         territory: s.territory || "Unassigned",
@@ -292,6 +294,13 @@ export default function SalaryManagementPage() {
 
   React.useEffect(() => {
     fetchData()
+  }, [fetchData])
+
+  React.useEffect(() => {
+    const handleProfileUpdated = () => fetchData()
+    window.addEventListener("ak-user-updated", handleProfileUpdated)
+    return () =>
+      window.removeEventListener("ak-user-updated", handleProfileUpdated)
   }, [fetchData])
 
   // Server-paginated fetch for the register table only
@@ -381,6 +390,11 @@ export default function SalaryManagementPage() {
   const assignedEmpIds = React.useMemo(() => {
     return new Set(salaries.map((s) => s.empId))
   }, [salaries])
+
+  const staffAvatarByEmpId = React.useMemo(
+    () => new Map(staffDirectory.map((staff) => [staff.empId, staff.avatar || ""])),
+    [staffDirectory]
+  )
 
   const filteredStaffPickerList = React.useMemo(() => {
     const q = staffPickerSearch.trim().toLowerCase()
@@ -1080,11 +1094,13 @@ export default function SalaryManagementPage() {
                   {selectedStaff ? (
                     <div className="flex items-center justify-between rounded-xl border border-blue-200 bg-blue-50/50 p-3.5 shadow-sm transition-all">
                       <div className="flex items-center gap-3">
-                        <Avatar className="h-10 w-10 border border-blue-200 bg-white">
-                          <AvatarFallback className="bg-[#0090FF] text-xs font-bold text-white">
-                            {selectedStaff.fullName.slice(0, 2).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
+                        <PersonAvatar
+                          src={selectedStaff.avatar}
+                          name={selectedStaff.fullName}
+                          fallback={selectedStaff.fullName.slice(0, 2).toUpperCase()}
+                          className="h-10 w-10 border border-blue-200 bg-white"
+                          fallbackClassName="bg-[#0090FF] text-xs font-bold text-white"
+                        />
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-slate-900 text-sm">
@@ -1207,11 +1223,13 @@ export default function SalaryManagementPage() {
                                   className="flex cursor-pointer items-center justify-between rounded-lg p-2 hover:bg-blue-50/80 transition-colors"
                                 >
                                   <div className="flex items-center gap-2.5">
-                                    <Avatar className="h-7 w-7 border border-slate-200">
-                                      <AvatarFallback className="bg-slate-100 text-[10px] font-bold text-slate-700">
-                                        {staff.fullName.slice(0, 2).toUpperCase()}
-                                      </AvatarFallback>
-                                    </Avatar>
+                                    <PersonAvatar
+                                      src={staff.avatar}
+                                      name={staff.fullName}
+                                      fallback={staff.fullName.slice(0, 2).toUpperCase()}
+                                      className="h-7 w-7 border border-slate-200"
+                                      fallbackClassName="bg-slate-100 text-[10px] font-bold text-slate-700"
+                                    />
                                     <div>
                                       <div className="flex items-center gap-1.5">
                                         <span className="text-xs font-bold text-slate-900">
@@ -1679,11 +1697,13 @@ export default function SalaryManagementPage() {
                       {/* Employee Info */}
                       <TableCell className="py-3 pl-0">
                         <div className="flex items-center gap-2.5">
-                          <Avatar className="h-8 w-8 rounded-full border border-slate-200">
-                            <AvatarFallback className="bg-slate-100 text-[11px] font-bold text-slate-700">
-                              {emp.fullName.slice(0, 2).toUpperCase()}
-                            </AvatarFallback>
-                          </Avatar>
+                          <PersonAvatar
+                            src={staffAvatarByEmpId.get(emp.empId)}
+                            name={emp.fullName}
+                            fallback={emp.fullName.slice(0, 2).toUpperCase()}
+                            className="h-8 w-8 rounded-full border border-slate-200"
+                            fallbackClassName="bg-slate-100 text-[11px] font-bold text-slate-700"
+                          />
                           <div>
                             <span className="block font-bold text-slate-900">
                               {emp.fullName}

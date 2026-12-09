@@ -55,7 +55,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { PersonAvatar } from "@/components/ui/person-avatar"
+import { ImageUploader } from "@/components/image-uploader"
 import {
   Users2,
   Plus,
@@ -147,6 +148,7 @@ export interface Employee {
   id: string
   empId: string
   fullName: string
+  avatar?: string
   phone: string
   fathersName: string
   mothersName: string
@@ -172,6 +174,7 @@ interface StaffRecord {
   id: string
   empId: string
   fullName: string
+  avatar?: string | null
   phone: string
   fathersName?: string | null
   mothersName?: string | null
@@ -200,6 +203,7 @@ function formatEmployee(item: StaffRecord): Employee {
     id: item.id,
     empId: item.empId,
     fullName: item.fullName,
+    avatar: item.avatar || "",
     phone: item.phone,
     fathersName: item.fathersName || "N/A",
     mothersName: item.mothersName || "N/A",
@@ -449,6 +453,18 @@ export default function StaffDirectoryPage() {
     fetchStaffData(listQuery.queryKey)
   }, [fetchStaffData, listQuery.queryKey])
 
+  // A profile picture is stored on the operator account, not the Staff row.
+  // Refresh the visible roster when the signed-in operator changes theirs.
+  React.useEffect(() => {
+    const handleProfileUpdated = () => {
+      fetchStaffOverview()
+      fetchStaffData(listQuery.queryKey)
+    }
+    window.addEventListener("ak-user-updated", handleProfileUpdated)
+    return () =>
+      window.removeEventListener("ak-user-updated", handleProfileUpdated)
+  }, [fetchStaffOverview, fetchStaffData, listQuery.queryKey])
+
   React.useEffect(() => {
     if (isAddOpen || isEditOpen) void fetchSupervisors()
   }, [isAddOpen, isEditOpen, fetchSupervisors])
@@ -563,6 +579,25 @@ export default function StaffDirectoryPage() {
     setSelectedEmp((current) => current?.id === savedEmployee.id ? savedEmployee : current)
     setPrintProfile((current) => current?.id === savedEmployee.id ? savedEmployee : current)
     return { savedEmployee, detailsSaved }
+  }
+
+  const handleStaffAvatarUploaded = async (avatarUrl: string) => {
+    if (!selectedEmp) throw new Error("Select a staff member before uploading a photo.")
+    const res = await apiFetch(`${API_URL}/staff/${selectedEmp.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ avatar: avatarUrl }),
+    })
+    const json = await res.json().catch(() => null)
+    if (!res.ok) {
+      throw new Error(json?.message || "Could not update the staff photo.")
+    }
+    applySavedEmployee(json.data || json, {
+      workSchedule: selectedEmp.workSchedule,
+      emergencyName: selectedEmp.emergencyName,
+      emergencyRelationship: selectedEmp.emergencyRelationship,
+      emergencyPhone: selectedEmp.emergencyPhone,
+    })
   }
 
   const handleAddEmployee = async (e: React.FormEvent) => {
@@ -1048,14 +1083,14 @@ export default function StaffDirectoryPage() {
                 >
                   <TableCell className="py-3 pl-0">
                     <div className="flex items-center gap-2.5">
-                      <Avatar
+                      <PersonAvatar
+                        src={emp.avatar}
+                        name={emp.fullName}
+                        fallback={emp.fullName.slice(0, 2).toUpperCase()}
                         onClick={() => handleOpenPortfolio(emp)}
                         className="h-8 w-8 cursor-pointer rounded-full border border-slate-200 transition-colors hover:border-[#0090FF]"
-                      >
-                        <AvatarFallback className="bg-slate-100 text-xs font-semibold text-slate-700">
-                          {emp.fullName.slice(0, 2).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
+                        fallbackClassName="bg-slate-100 text-xs font-semibold text-slate-700"
+                      />
                       <div className="leading-tight">
                         <button
                           onClick={() => handleOpenPortfolio(emp)}
@@ -1217,18 +1252,41 @@ export default function StaffDirectoryPage() {
           {selectedEmp && (
             <div className="flex h-full flex-col space-y-4 p-6">
               <SheetHeader>
-                <SheetTitle className="text-lg font-bold text-slate-900">
-                  {selectedEmp.fullName}
-                </SheetTitle>
+                <div className="flex items-center gap-3">
+                  <PersonAvatar
+                    src={selectedEmp.avatar}
+                    name={selectedEmp.fullName}
+                    fallback={selectedEmp.fullName.slice(0, 2).toUpperCase()}
+                    className="h-12 w-12 rounded-xl border border-slate-200"
+                    fallbackClassName="bg-slate-900 text-sm font-bold text-white"
+                  />
+                  <div className="min-w-0">
+                    <SheetTitle className="truncate text-lg font-bold text-slate-900">
+                      {selectedEmp.fullName}
+                    </SheetTitle>
+                    <p className="mt-1 text-xs font-semibold text-[#0090FF]">
+                      {selectedEmp.roleName || selectedEmp.designation}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {selectedEmp.department}
+                    </p>
+                  </div>
+                </div>
               </SheetHeader>
-              <div>
-                <p className="text-xs font-semibold text-[#0090FF]">
-                  {selectedEmp.roleName || selectedEmp.designation}
-                </p>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {selectedEmp.department}
-                </p>
-              </div>
+              <PermissionGate feature="Staff Directory & Roles" action="edit">
+                <ImageUploader
+                  value={selectedEmp.avatar}
+                  name={selectedEmp.fullName}
+                  variant="avatar"
+                  resource="profile"
+                  onUploaded={handleStaffAvatarUploaded}
+                  buttonLabel="Upload staff photo"
+                  changeButtonLabel="Change photo"
+                  successMessage="Staff photo updated"
+                  description="Shown in the Staff Directory, payroll, and MIO lists."
+                  previewClassName="h-16 w-16"
+                />
+              </PermissionGate>
               <div className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-xs">
                 <div>
                   <strong>Employee ID:</strong>{" "}

@@ -42,7 +42,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { PersonAvatar } from "@/components/ui/person-avatar"
 import {
   Shield,
   ShieldCheck,
@@ -101,6 +101,7 @@ interface UserAssignment {
   id: string
   name: string
   email: string
+  avatar?: string
   passwordHash: string
   roleCode: string
   roleName: string
@@ -115,6 +116,7 @@ interface StaffDirectoryItem {
   id: string
   empId: string
   fullName: string
+  avatar?: string | null
   email?: string | null
   phone?: string | null
   department?: string | null
@@ -417,6 +419,19 @@ export default function RBACManagementPage() {
       fetchUsers(usersPage, usersLimit)
     }
   }, [isAuthorized, fetchUsers, debouncedSearch, roleFilter, statusFilter, usersPage, usersLimit])
+
+  // Operator avatars live on the account row. Refresh the visible page and the
+  // provisioning staff list immediately after the signed-in profile changes.
+  React.useEffect(() => {
+    if (!isAuthorized) return
+    const handleProfileUpdated = () => {
+      fetchUsers(usersPage, usersLimit)
+      fetchStaffList()
+    }
+    window.addEventListener("ak-user-updated", handleProfileUpdated)
+    return () =>
+      window.removeEventListener("ak-user-updated", handleProfileUpdated)
+  }, [isAuthorized, fetchUsers, fetchStaffList, usersPage, usersLimit])
 
   // Click outside to close staff picker dropdown
   React.useEffect(() => {
@@ -1136,11 +1151,13 @@ export default function RBACManagementPage() {
 
           {currentUser && (
             <div className="mt-6 inline-flex items-center gap-3 rounded-xl border border-rose-200/80 bg-white px-4 py-2.5 text-left text-xs shadow-2xs">
-              <Avatar className="h-8 w-8 rounded-lg border border-slate-200">
-                <AvatarFallback className="bg-slate-900 text-xs font-bold text-white">
-                  {(currentUser.name || "US").slice(0, 2).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
+              <PersonAvatar
+                src={currentUser.avatar}
+                name={currentUser.name}
+                fallback={(currentUser.name || "US").slice(0, 2).toUpperCase()}
+                className="h-8 w-8 rounded-lg border border-slate-200"
+                fallbackClassName="bg-slate-900 text-xs font-bold text-white"
+              />
               <div>
                 <span className="block font-bold text-slate-900">{currentUser.name}</span>
                 <span className="block font-mono text-[11px] text-slate-500">
@@ -1535,11 +1552,13 @@ export default function RBACManagementPage() {
                   >
                     <TableCell className="py-3 pl-0">
                       <div className="flex items-center gap-2.5">
-                        <Avatar className="h-7 w-7 rounded-full border border-slate-200">
-                          <AvatarFallback className="bg-slate-100 text-xs font-semibold text-slate-700">
-                            {(user.name || "OP").slice(0, 2).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
+                        <PersonAvatar
+                          src={user.avatar}
+                          name={user.name}
+                          fallback={(user.name || "OP").slice(0, 2).toUpperCase()}
+                          className="h-7 w-7 rounded-full border border-slate-200"
+                          fallbackClassName="bg-slate-100 text-xs font-semibold text-slate-700"
+                        />
                         <div>
                           <div className="flex items-center gap-1.5">
                             <span className="block text-xs font-bold text-slate-900">
@@ -2034,10 +2053,19 @@ export default function RBACManagementPage() {
                             onClick={() => handleSelectStaff(staff)}
                             className="flex cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 hover:bg-slate-100 transition-colors text-xs"
                           >
-                            <span className="font-medium text-slate-800 truncate mr-2">
-                              {staff.fullName}
+                            <span className="flex min-w-0 items-center gap-2">
+                              <PersonAvatar
+                                src={staff.avatar}
+                                name={staff.fullName}
+                                fallback={staff.fullName.slice(0, 2).toUpperCase()}
+                                className="h-6 w-6 shrink-0 border border-slate-200"
+                                fallbackClassName="bg-slate-100 text-[9px] font-bold text-slate-700"
+                              />
+                              <span className="truncate font-medium text-slate-800">
+                                {staff.fullName}
+                              </span>
                             </span>
-                            <span className="font-mono text-[11px] text-slate-500 shrink-0 font-medium">
+                            <span className="ml-2 shrink-0 font-mono text-[11px] font-medium text-slate-500">
                               {staff.empId}
                             </span>
                           </div>

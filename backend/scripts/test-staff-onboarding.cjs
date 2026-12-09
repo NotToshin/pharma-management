@@ -9,6 +9,7 @@ process.env.JWT_REFRESH_SECRET = 'staff-test-refresh';
 global.prisma = {
   staff: { findMany() {}, findUnique() {}, create() {} },
   role: { findUnique() {} },
+  systemUser: { findMany() {} },
   $transaction() {},
 };
 const { Prisma } = require('@prisma/client');
@@ -35,6 +36,7 @@ beforeEach(() => {
   mock.method(prisma.staff, 'findUnique', async ({ where }) =>
     structuredClone(state.staff.find(row => where.id ? row.id === where.id : row.empId === where.empId) || null));
   mock.method(prisma.role, 'findUnique', async () => ({ id: 'role-1', name: 'Test Role' }));
+  mock.method(prisma.systemUser, 'findMany', async () => []);
   mock.method(prisma.staff, 'create', async ({ data }) => {
     if (state.staff.some(row => row.empId === data.empId)) throw duplicateError();
     const saved = { id: `staff-${state.staff.length + 1}`, ...data };

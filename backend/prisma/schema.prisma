@@ -148,6 +148,7 @@ model Staff {
   id                    String      @id @default(auto()) @map("_id") @db.ObjectId
   empId                 String      @unique
   fullName              String
+  avatar                String? // Cloudinary secure URL for the staff directory photo
   phone                 String
   email                 String?
   nidNumber             String?

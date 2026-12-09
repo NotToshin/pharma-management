@@ -2,6 +2,7 @@ import { resolveTerritoryAssignment, hasTerritoryAssignment } from "./territoryA
 import { StaffStatus } from "@prisma/client";
 import prisma from "../utils/prisma";
 import { AppError } from "../errors";
+import { attachOperatorAvatars } from "../utils/avatarResolver";
 import { auditLogService } from "./auditLogService";
 import {
   paginationHelper,
@@ -42,7 +43,7 @@ export const zoneAllocationService = {
     paginationOptions?: IPaginationOptions
   ): Promise<IPaginatedResult<any[]>> {
 
-    const [allocations, staffMembers, allDoctors, allClients] = await Promise.all([
+    const [allocations, staffMembersRaw, allDoctors, allClients] = await Promise.all([
       prisma.mioZoneAllocation.findMany({
         orderBy: { createdAt: "desc" },
       }),
@@ -82,6 +83,7 @@ export const zoneAllocationService = {
     ]);
 
     // Map staff by ID and Name for fast lookup
+    const staffMembers = await attachOperatorAvatars(staffMembersRaw);
     const staffById = new Map<string, any>();
     const staffByName = new Map<string, any>();
     const staffByEmpId = new Map<string, any>();
@@ -135,6 +137,7 @@ export const zoneAllocationService = {
         mioName: matchedStaff?.fullName || alloc.mioName,
         employeeId: actualEmpId,
         phone: actualPhone,
+        avatar: matchedStaff?.avatar || "",
         division: alloc.division,
         territoryId: alloc.territoryId,
         territory: alloc.territory,
@@ -259,12 +262,15 @@ export const zoneAllocationService = {
       orderBy: { fullName: "asc" },
     });
 
-    return allStaff.map((s) => ({
+    const staffWithAvatars = await attachOperatorAvatars(allStaff);
+
+    return staffWithAvatars.map((s) => ({
       id: s.id,
       empId: s.empId,
       fullName: s.fullName,
       phone: s.phone,
       email: s.email,
+      avatar: s.avatar,
       department: s.department,
       territory: s.territory,
       role: s.role?.name || "Medical Information Officer",

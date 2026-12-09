@@ -11,7 +11,7 @@ export const loginSchema = z.object({
  * delivery host, so a submitted URL can be verified without storing Cloudinary
  * credentials on the backend.
  */
-const cloudinaryImageUrlSchema = z
+export const cloudinaryImageUrlSchema = z
   .string()
   .trim()
   .min(1, "Avatar URL is required")

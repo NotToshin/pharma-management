@@ -233,6 +233,8 @@ Maintain this existing guide and the frontend guide when contracts or workflows 
 
 Updating an ID persists it and synchronizes `MioZoneAllocation.employeeId` in the same transaction, matching the stable staff ID or the previous employee ID on unlinked legacy allocations. Successful changes retain the existing audit event with prior/new payloads. No schema migration is required. `npm run test:staff` runs isolated schema, service, concurrency, allocation rollback, and route-authentication regression checks without connecting to MongoDB.
 
+`Staff.avatar` stores an optional Cloudinary staff-directory photo. `PUT /api/staff/:id` accepts it, and `PATCH /api/auth/profile` copies a changed operator avatar to staff rows with the same email so the two records stay visually aligned. `utils/avatarResolver.ts` attaches `avatar` to staff list, create, update, zone `staff-mios`, and enriched allocation responses, preferring the stored staff photo and otherwise matching the staff email to a `SystemUser` first, then a unique normalized full name; it also attaches `actorAvatar` to audit log rows by actor id or email. The helpers are cosmetic: they fall back to an empty string if lookup fails so a profile-picture query cannot break staff or audit reads. The field is nullable and needs no data backfill, but deployment must run `npx prisma generate` and sync the schema with `npx prisma db push`.
+
 ## Sales order creation and FEFO allocation
 
 `POST /api/orders` creates the order, deducts stock, mirrors product-batch quantities, and increments the pharmacy receivable in one interactive transaction. The transaction uses `maxWait: 10_000` and `timeout: 15_000`; the longer budget is a safety net, not a substitute for the query reductions below.
