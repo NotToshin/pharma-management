@@ -89,7 +89,7 @@ import {
 import { doctorFormSchema } from "@/lib/validations/doctorValidation"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import { SkeletonTableRows } from "@/components/ui/skeleton"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -1613,20 +1613,19 @@ export default function DoctorMasterDatabasePage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {doctors.length === 0 ? (
+            {loading && doctors.length === 0 ? (
+              <SkeletonTableRows
+                rows={6}
+                columns={8}
+                label="Loading practitioner records..."
+              />
+            ) : doctors.length === 0 ? (
               <TableRow>
                 <TableCell
                   colSpan={8}
                   className="py-12 text-center text-xs text-slate-400"
                 >
-                  {loading ? (
-                    <GlobalLoadingSpinner
-                      message="Loading practitioner records..."
-                      className="py-0"
-                    />
-                  ) : (
-                    "No registered doctors found matching your criteria."
-                  )}
+                  No registered doctors found matching your criteria.
                 </TableCell>
               </TableRow>
             ) : (

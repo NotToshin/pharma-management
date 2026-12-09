@@ -88,7 +88,9 @@ const res = await apiFetch(getEndpoint("/doctors"), {
 | Saving | `toast.loading`, then success or error with the same id |
 | Delete | `DeleteConfirmationModal`. Never `window.confirm` or `alert` |
 
-Shell boot shows “Loading...” until mounted, then “Authenticating secure session...” until the session check finishes.
+Shell boot shows “Loading...” until mounted, then “Authenticating secure session...” until the session check finishes. That boot copy is text-only and is not replaced with skeletons.
+
+Data-loading states render the shared skeletons from `components/ui/skeleton.tsx`. Table gates use `SkeletonTableRows` inside the existing `TableBody` (same column count as the loaded table). Card gates use `SkeletonTableCard`; page gates use `SkeletonStatus` plus `SkeletonKpiGrid`, `SkeletonChartCard`, `SkeletonFeedCard`, or `SkeletonTimeline`. Keep the existing per-page loading copy as the `SkeletonStatus` label rather than inventing new text. Do not keep a content spinner beside a skeleton.
 
 ## Validation
 

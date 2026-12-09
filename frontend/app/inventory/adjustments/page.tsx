@@ -12,7 +12,10 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import {
+  SkeletonStatus,
+  SkeletonTable,
+} from "@/components/ui/skeleton"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -898,10 +901,12 @@ export default function StockAdjustmentsPage() {
         </div>
 
         {loading ? (
-          <GlobalLoadingSpinner
-            message="Loading stock adjustments from database..."
-            className="py-8"
-          />
+          <SkeletonStatus
+            label="Loading stock adjustments from database..."
+            className="py-2"
+          >
+            <SkeletonTable rows={6} columns={8} />
+          </SkeletonStatus>
         ) : adjustments.length === 0 ? (
           <div className="py-12 text-center text-xs text-slate-400">
             <Package className="mx-auto h-8 w-8 text-slate-300" />

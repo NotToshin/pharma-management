@@ -41,7 +41,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import { SkeletonTableRows } from "@/components/ui/skeleton"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -1054,17 +1054,11 @@ export default function StaffDirectoryPage() {
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableRow>
-                <TableCell
-                  colSpan={9}
-                  className="py-6 text-center text-xs text-slate-400"
-                >
-                  <GlobalLoadingSpinner
-                    message="Loading live staff directory from database..."
-                    className="py-0"
-                  />
-                </TableCell>
-              </TableRow>
+              <SkeletonTableRows
+                rows={6}
+                columns={9}
+                label="Loading live staff directory from database..."
+              />
             ) : employees.length === 0 ? (
               <TableRow>
                 <TableCell

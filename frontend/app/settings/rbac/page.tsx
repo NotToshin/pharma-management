@@ -12,7 +12,12 @@ import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
 import { ServerListPagination } from "@/components/server-list-controls"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import {
+  Skeleton,
+  SkeletonStatus,
+  SkeletonTable,
+  SkeletonTableRows,
+} from "@/components/ui/skeleton"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -1523,15 +1528,11 @@ export default function RBACManagementPage() {
           </TableHeader>
           <TableBody>
             {isUsersLoading && assignments.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} className="py-8 text-center text-xs text-slate-400">
-                  <GlobalLoadingSpinner
-                    size="sm"
-                    className="py-0"
-                    message="Loading provisioned credentials..."
-                  />
-                </TableCell>
-              </TableRow>
+              <SkeletonTableRows
+                rows={6}
+                columns={6}
+                label="Loading provisioned credentials..."
+              />
             ) : assignments.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} className="py-8 text-center text-xs text-slate-400">
@@ -1962,7 +1963,9 @@ export default function RBACManagementPage() {
               </div>
             </div>
           ) : (
-            <GlobalLoadingSpinner className="py-8" message="Loading permission matrix..." />
+            <SkeletonStatus label="Loading permission matrix..." className="py-2">
+              <SkeletonTable rows={8} columns={6} />
+            </SkeletonStatus>
           )}
               </div>
             </div>
@@ -2030,11 +2033,21 @@ export default function RBACManagementPage() {
                 {isStaffDropdownOpen && (
                   <div className="absolute top-[100%] left-0 right-0 z-50 mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg ring-1 ring-black/5 animate-in fade-in-0 zoom-in-95">
                     {isStaffLoading ? (
-                      <GlobalLoadingSpinner
-                        size="sm"
-                        className="py-2"
-                        message="Loading staff directory..."
-                      />
+                      <SkeletonStatus
+                        label="Loading staff directory..."
+                        className="space-y-1.5 px-2 py-1.5"
+                      >
+                        {Array.from({ length: 3 }).map((_, index) => (
+                          <div
+                            key={index}
+                            className="flex items-center gap-2"
+                          >
+                            <Skeleton className="h-6 w-6 shrink-0 rounded-full" />
+                            <Skeleton className="h-3 flex-1" />
+                            <Skeleton className="h-3 w-10" />
+                          </div>
+                        ))}
+                      </SkeletonStatus>
                     ) : filteredStaffList.length === 0 ? (
                       <div className="py-4 text-center text-xs text-slate-400">
                         No matching staff found.

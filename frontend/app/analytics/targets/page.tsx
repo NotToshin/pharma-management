@@ -41,7 +41,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import {
+  SkeletonChart,
+  SkeletonStatus,
+  SkeletonTableRows,
+} from "@/components/ui/skeleton"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -1051,11 +1055,12 @@ export default function TargetVsAchievementPage() {
 
         <div className="h-[280px] w-full pt-4">
           {isLoading ? (
-            <GlobalLoadingSpinner
-              message="Loading MIO performance analytics from database..."
-              size="sm"
-              className="h-full py-0"
-            />
+            <SkeletonStatus
+              label="Loading MIO performance analytics from database..."
+              className="h-full"
+            >
+              <SkeletonChart height={264} />
+            </SkeletonStatus>
           ) : chartData.length === 0 ? (
             <div className="flex h-full items-center justify-center text-xs text-slate-400">
               No MIO quotas registered in database yet.
@@ -1350,17 +1355,11 @@ export default function TargetVsAchievementPage() {
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={7}
-                    className="h-32 text-center text-xs text-slate-400"
-                  >
-                    <GlobalLoadingSpinner
-                      message="Loading MIO performance ledger from database..."
-                      className="py-0"
-                    />
-                  </TableCell>
-                </TableRow>
+                <SkeletonTableRows
+                  rows={8}
+                  columns={7}
+                  label="Loading MIO performance ledger from database..."
+                />
               ) : targets.length === 0 ? (
                 <TableRow>
                   <TableCell

@@ -13,7 +13,13 @@ import { usePermission } from "@/hooks/usePermission"
 import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import {
+  Skeleton,
+  SkeletonKpiGrid,
+  SkeletonStatus,
+  SkeletonTableCard,
+  SkeletonTableRows,
+} from "@/components/ui/skeleton"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -2070,14 +2076,11 @@ function LogisticsOrdersContent() {
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableRow>
-                <TableCell colSpan={9} className="py-2 text-center">
-                  <GlobalLoadingSpinner
-                    message="Loading order register from database..."
-                    className="py-0"
-                  />
-                </TableCell>
-              </TableRow>
+              <SkeletonTableRows
+                rows={6}
+                columns={9}
+                label="Loading order register from database..."
+              />
             ) : orders.length === 0 ? (
               <TableRow>
                 <TableCell
@@ -2412,7 +2415,24 @@ export default function LogisticsOrdersPage() {
   return (
     <React.Suspense
       fallback={
-        <GlobalLoadingSpinner message="Loading Logistics Dispatch..." className="py-8" />
+        <SkeletonStatus
+          label="Loading Logistics Dispatch..."
+          className="mx-auto max-w-[1360px] pb-10"
+          contentClassName="space-y-6"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-2">
+              <Skeleton className="h-6 w-56 max-w-full" />
+              <Skeleton className="h-3 w-80 max-w-full" />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Skeleton className="h-9 w-32 rounded-lg" />
+              <Skeleton className="h-9 w-36 rounded-lg" />
+            </div>
+          </div>
+          <SkeletonKpiGrid count={4} />
+          <SkeletonTableCard columns={9} rows={6} toolbar pagination />
+        </SkeletonStatus>
       }
     >
       <LogisticsOrdersContent />

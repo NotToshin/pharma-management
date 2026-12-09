@@ -83,7 +83,7 @@ import {
 } from "lucide-react"
 import { apiFetch } from "@/lib/api"
 import { toast } from "sonner"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Skeleton, SkeletonTableRows } from "@/components/ui/skeleton"
 import { Label } from "@/components/ui/label"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
 import { ServerListToolbar, ServerListPagination, useServerListQuery } from "@/components/server-list-controls"
@@ -682,14 +682,11 @@ function TerritoryManager({
                   </TableHeader>
                   <TableBody>
                     {loading ? (
-                      <TableRow>
-                        <TableCell
-                          colSpan={5}
-                          className="py-8 text-center text-xs text-slate-500"
-                        >
-                          Loading territories...
-                        </TableCell>
-                      </TableRow>
+                      <SkeletonTableRows
+                        rows={6}
+                        columns={5}
+                        label="Loading territories..."
+                      />
                     ) : rows.length === 0 ? (
                       <TableRow>
                         <TableCell

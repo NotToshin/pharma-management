@@ -63,7 +63,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import { SkeletonTableRows } from "@/components/ui/skeleton"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -1370,14 +1370,11 @@ export default function DoctorVisitLogsPage() {
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-xs text-slate-500">
-                  <GlobalLoadingSpinner
-                    message="Loading doctor visit logs..."
-                    className="py-0"
-                  />
-                </TableCell>
-              </TableRow>
+              <SkeletonTableRows
+                rows={6}
+                columns={8}
+                label="Loading doctor visit logs..."
+              />
             ) : logs.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-12 text-center text-slate-500">

@@ -92,7 +92,7 @@ import {
 import { clientFormSchema } from "@/lib/validations/clientValidation"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import { SkeletonTableRows } from "@/components/ui/skeleton"
 import { getStoredUser, isMioUser } from "@/lib/auth"
 import { usePermission } from "@/hooks/usePermission"
 
@@ -995,14 +995,11 @@ export default function ClientsDirectoryPage() {
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableRow>
-                <TableCell colSpan={7} className="py-2 text-center">
-                  <GlobalLoadingSpinner
-                    message="Loading chemist master directory..."
-                    className="py-0"
-                  />
-                </TableCell>
-              </TableRow>
+              <SkeletonTableRows
+                rows={6}
+                columns={7}
+                label="Loading chemist master directory..."
+              />
             ) : clients.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="py-10 text-center text-xs text-slate-400">

@@ -12,7 +12,11 @@ import {
   ServerListToolbar,
   useServerListQuery,
 } from "@/components/server-list-controls"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import {
+  Skeleton,
+  SkeletonStatus,
+  SkeletonTable,
+} from "@/components/ui/skeleton"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -875,7 +879,12 @@ export default function AuditLogsPage() {
         </div>
 
         {loading ? (
-          <GlobalLoadingSpinner message="Verifying and loading statutory audit records..." />
+          <SkeletonStatus
+            label="Verifying and loading statutory audit records..."
+            className="py-2"
+          >
+            <SkeletonTable rows={6} columns={8} />
+          </SkeletonStatus>
         ) : logs.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-slate-400">
             <FileText className="h-8 w-8 text-slate-300" />
@@ -1374,11 +1383,27 @@ export default function AuditLogsPage() {
           </DialogHeader>
 
           {isVerifying ? (
-            <GlobalLoadingSpinner
-              size="lg"
-              className="py-8"
-              message="Recalculating and checking chronological hash chain..."
-            />
+            <SkeletonStatus
+              label="Recalculating and checking chronological hash chain..."
+              className="py-2"
+            >
+              <div className="space-y-3">
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <Skeleton className="h-4 w-48 max-w-full" />
+                  <Skeleton className="h-3 w-full" />
+                  <Skeleton className="h-3 w-4/5" />
+                </div>
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <div
+                    key={index}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 p-3"
+                  >
+                    <Skeleton className="h-3 w-40 max-w-full" />
+                    <Skeleton className="h-3 w-16" />
+                  </div>
+                ))}
+              </div>
+            </SkeletonStatus>
           ) : verificationResult ? (
             <div className="mt-3 space-y-3 text-xs">
               <div className={`rounded-xl border p-4 ${

@@ -28,7 +28,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import { SkeletonTableRows } from "@/components/ui/skeleton"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -1655,14 +1655,11 @@ export default function SalaryManagementPage() {
             </TableHeader>
             <TableBody>
               {loading || pageLoading ? (
-                <TableRow>
-                  <TableCell colSpan={8} className="py-12 text-center text-slate-400">
-                    <GlobalLoadingSpinner
-                      message={`Loading payroll register for ${selectedMonth}...`}
-                      className="py-0"
-                    />
-                  </TableCell>
-                </TableRow>
+                <SkeletonTableRows
+                  rows={6}
+                  columns={8}
+                  label={`Loading payroll register for ${selectedMonth}...`}
+                />
               ) : salaryPageRows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={8} className="py-12 text-center text-slate-400">

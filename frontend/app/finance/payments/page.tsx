@@ -3,7 +3,7 @@
 import PermissionGate from "@/components/permission-gate"
 
 import * as React from "react"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import { SkeletonTableRows } from "@/components/ui/skeleton"
 import { API_URL, apiFetch } from "@/lib/api"
 import {
   ServerListPagination,
@@ -1374,14 +1374,11 @@ export default function GeneralPaymentsPage() {
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="py-2 text-center">
-                    <GlobalLoadingSpinner
-                      message="Loading expenses..."
-                      className="py-0"
-                    />
-                  </TableCell>
-                </TableRow>
+                <SkeletonTableRows
+                  rows={6}
+                  columns={7}
+                  label="Loading expenses..."
+                />
               ) : vouchers.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={7} className="py-12 text-center text-xs text-slate-400">

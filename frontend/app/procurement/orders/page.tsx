@@ -3,7 +3,7 @@
 import PermissionGate from "@/components/permission-gate"
 
 import * as React from "react"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import { SkeletonTableRows } from "@/components/ui/skeleton"
 import { DivisionTerritoryFields } from "@/components/division-territory-fields"
 import { groupTerritories, useTerritories } from "@/hooks/use-territories"
 import Link from "next/link"
@@ -1574,14 +1574,11 @@ export default function WholesalerPurchaseOrdersPage() {
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableRow>
-                <TableCell colSpan={9} className="py-2 text-center">
-                  <GlobalLoadingSpinner
-                    message="Loading wholesaler purchase orders from database..."
-                    className="py-0"
-                  />
-                </TableCell>
-              </TableRow>
+              <SkeletonTableRows
+                rows={6}
+                columns={9}
+                label="Loading wholesaler purchase orders from database..."
+              />
             ) : orders.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={9} className="py-8 text-center text-xs text-slate-400">

@@ -52,7 +52,10 @@ import {
 import { PersonAvatar } from "@/components/ui/person-avatar"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
 import { toast } from "sonner"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import {
+  SkeletonStatus,
+  SkeletonTable,
+} from "@/components/ui/skeleton"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -730,10 +733,12 @@ export default function MioZoneAllocationsPage() {
         </div>
 
         {loading ? (
-          <GlobalLoadingSpinner
-            message="Connecting to database and calculating live network..."
-            className="py-8"
-          />
+          <SkeletonStatus
+            label="Connecting to database and calculating live network..."
+            className="py-2"
+          >
+            <SkeletonTable rows={6} columns={7} />
+          </SkeletonStatus>
         ) : allocations.length === 0 ? (
           <div className="flex h-48 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 p-8 text-center">
             <Users2 className="h-8 w-8 text-slate-300" />

@@ -4,7 +4,11 @@ import PermissionGate from "@/components/permission-gate"
 
 import * as React from "react"
 import Link from "next/link"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import {
+  SkeletonCardGrid,
+  SkeletonStatus,
+  SkeletonTableRows,
+} from "@/components/ui/skeleton"
 import {
   AccountFormDialog,
   type FinancialAccountRecord,
@@ -763,9 +767,12 @@ export default function AccountLedgerPage() {
         </div>
 
         {loading && accounts.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 bg-white p-4">
-            <GlobalLoadingSpinner message="Loading accounts..." className="py-0" />
-          </div>
+          <SkeletonStatus label="Loading accounts..." className="py-1">
+            <SkeletonCardGrid
+              count={4}
+              columnsClassName="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+            />
+          </SkeletonStatus>
         ) : accounts.length === 0 ? (
           <div className="rounded-xl border-2 border-dashed border-slate-200 bg-white p-6 text-center text-xs text-slate-400">
             No bank accounts or cash drawers configured. Click{" "}
@@ -1015,14 +1022,11 @@ export default function AccountLedgerPage() {
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow>
-                  <TableCell colSpan={8} className="py-2 text-center">
-                    <GlobalLoadingSpinner
-                      message="Loading treasury ledger data from database..."
-                      className="py-0"
-                    />
-                  </TableCell>
-                </TableRow>
+                <SkeletonTableRows
+                  rows={6}
+                  columns={8}
+                  label="Loading treasury ledger data from database..."
+                />
               ) : ledger.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={8} className="py-8 text-center text-xs text-slate-400">

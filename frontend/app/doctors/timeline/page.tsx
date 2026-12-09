@@ -20,7 +20,10 @@ import {
 } from "lucide-react"
 
 import { apiFetch, getEndpoint } from "@/lib/api"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import {
+  SkeletonStatus,
+  SkeletonTimeline,
+} from "@/components/ui/skeleton"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -301,7 +304,12 @@ export default function VisitHistoryTimelinePage() {
         <div className="relative space-y-8 pl-6 sm:pl-8">
           {events.length === 0 ? (
             loading ? (
-              <GlobalLoadingSpinner message="Loading detailing chronology..." />
+              <SkeletonStatus
+                label="Loading detailing chronology..."
+                className="py-2"
+              >
+                <SkeletonTimeline items={3} />
+              </SkeletonStatus>
             ) : (
               <div className="py-16 text-center text-xs text-slate-400">
                 <AlertCircle className="mx-auto mb-2 h-8 w-8 text-slate-300" />

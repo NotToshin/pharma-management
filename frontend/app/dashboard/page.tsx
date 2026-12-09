@@ -3,7 +3,13 @@
 import * as React from "react"
 import Link from "next/link"
 import { apiFetch, getEndpoint } from "@/lib/api"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import {
+  Skeleton,
+  SkeletonChartCard,
+  SkeletonFeedCard,
+  SkeletonKpiGrid,
+  SkeletonStatus,
+} from "@/components/ui/skeleton"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -107,9 +113,51 @@ export default function MasterExecutiveDashboardPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-[1380px]">
-        <GlobalLoadingSpinner message="Loading executive dashboard telemetry..." className="py-24" />
-      </div>
+      <SkeletonStatus
+        label="Loading executive dashboard telemetry..."
+        className="mx-auto max-w-[1380px] pb-16 font-sans text-slate-900"
+        contentClassName="space-y-6"
+      >
+        <SkeletonKpiGrid count={4} />
+
+        <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
+          <SkeletonChartCard className="lg:col-span-8" height={280} />
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-none lg:col-span-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="space-y-1.5">
+                <Skeleton className="h-3.5 w-36" />
+                <Skeleton className="h-3 w-40" />
+              </div>
+              <Skeleton className="h-5 w-16 rounded-full" />
+            </div>
+            <div className="mt-4 space-y-4">
+              {[62, 48, 74, 55].map((width, index) => (
+                <div key={index} className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Skeleton className="h-3 w-28" />
+                    <Skeleton className="h-3 w-16" />
+                  </div>
+                  <Skeleton
+                    className="h-2 w-full rounded-full"
+                    style={{ maxWidth: `${width}%` }}
+                  />
+                </div>
+              ))}
+            </div>
+            <Skeleton className="mt-4 h-12 w-full rounded-xl" />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <SkeletonFeedCard rows={4} />
+          <SkeletonFeedCard rows={4} />
+        </div>
+
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+          <SkeletonFeedCard className="lg:col-span-6" rows={3} />
+          <SkeletonFeedCard className="lg:col-span-6" rows={3} />
+        </div>
+      </SkeletonStatus>
     )
   }
 

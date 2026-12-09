@@ -7,7 +7,11 @@ import { API_URL, apiFetch } from "@/lib/api"
 import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import {
+  SkeletonStatus,
+  SkeletonTable,
+  SkeletonTableRows,
+} from "@/components/ui/skeleton"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -1051,14 +1055,11 @@ export default function ActiveInventoryLedgerPage() {
             </TableHeader>
             <TableBody>
               {loading ? (
-                <TableRow>
-                  <TableCell colSpan={10} className="py-2 text-center">
-                    <GlobalLoadingSpinner
-                      message="Loading audited FEFO stock ledger from server..."
-                      className="py-0"
-                    />
-                  </TableCell>
-                </TableRow>
+                <SkeletonTableRows
+                  rows={6}
+                  columns={10}
+                  label="Loading audited FEFO stock ledger from server..."
+                />
               ) : ledger.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={10} className="py-14 text-center text-xs text-slate-400">
@@ -1880,7 +1881,9 @@ export default function ActiveInventoryLedgerPage() {
             </DialogDescription>
           </DialogHeader>
           {movementLoading ? (
-            <GlobalLoadingSpinner message="Loading medicine movements..." className="py-6" />
+            <SkeletonStatus label="Loading medicine movements..." className="py-2">
+              <SkeletonTable rows={4} columns={4} />
+            </SkeletonStatus>
           ) : (
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

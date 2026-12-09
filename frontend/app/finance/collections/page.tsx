@@ -5,7 +5,13 @@ import { useSearchParams } from "next/navigation"
 import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import PermissionGate from "@/components/permission-gate"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import {
+  Skeleton,
+  SkeletonKpiGrid,
+  SkeletonStatus,
+  SkeletonTable,
+  SkeletonTableCard,
+} from "@/components/ui/skeleton"
 import { apiFetch } from "@/lib/api"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -936,7 +942,12 @@ function DeliveryCollectionsContent() {
 
       <Card className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
         {isLoading ? (
-          <GlobalLoadingSpinner message="Loading invoice collection register..." />
+          <SkeletonStatus
+            label="Loading invoice collection register..."
+            className="p-6"
+          >
+            <SkeletonTable rows={6} columns={8} />
+          </SkeletonStatus>
         ) : (
           <Table>
             <TableHeader>
@@ -1539,9 +1550,46 @@ function DeliveryCollectionsContent() {
 
           <div className="flex-1 overflow-y-auto bg-slate-100 p-3 print:hidden sm:p-5">
             {isPrintLoading || !printData || !printOrder ? (
-              <div className="flex min-h-[360px] items-center justify-center">
-                <GlobalLoadingSpinner message="Preparing invoice copies..." />
-              </div>
+              <SkeletonStatus
+                label="Preparing invoice copies..."
+                className="mx-auto w-full max-w-[680px] rounded-lg border border-slate-300 bg-white p-4 sm:p-6"
+              >
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="space-y-2">
+                      <Skeleton className="h-5 w-40 max-w-full" />
+                      <Skeleton className="h-3 w-56 max-w-full" />
+                    </div>
+                    <div className="space-y-2">
+                      <Skeleton className="ml-auto h-5 w-28" />
+                      <Skeleton className="ml-auto h-3 w-40" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {Array.from({ length: 4 }).map((_, index) => (
+                      <div key={index} className="space-y-1.5">
+                        <Skeleton className="h-3 w-16" />
+                        <Skeleton className="h-3.5 w-24 max-w-full" />
+                      </div>
+                    ))}
+                  </div>
+                  <SkeletonTable rows={4} columns={4} />
+                  <div className="ml-auto w-full max-w-xs space-y-2 border-t border-slate-100 pt-3">
+                    <div className="flex items-center justify-between gap-4">
+                      <Skeleton className="h-3 w-24" />
+                      <Skeleton className="h-3 w-20" />
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <Skeleton className="h-3 w-28" />
+                      <Skeleton className="h-3 w-24" />
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <Skeleton className="h-4 w-24" />
+                      <Skeleton className="h-4 w-28" />
+                    </div>
+                  </div>
+                </div>
+              </SkeletonStatus>
             ) : (
               <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
                 {["INVOICE", "OFFICE COPY"].map((copyLabel) => (
@@ -1576,9 +1624,24 @@ export default function DeliveryCashCollectionsPage() {
   return (
     <React.Suspense
       fallback={
-        <div className="mx-auto max-w-[1420px] py-16">
-          <GlobalLoadingSpinner message="Loading invoice collection register..." />
-        </div>
+        <SkeletonStatus
+          label="Loading invoice collection register..."
+          className="mx-auto max-w-[1420px]"
+          contentClassName="space-y-6"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-2">
+              <Skeleton className="h-6 w-64 max-w-full" />
+              <Skeleton className="h-3 w-80 max-w-full" />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Skeleton className="h-9 w-36 rounded-lg" />
+              <Skeleton className="h-9 w-40 rounded-lg" />
+            </div>
+          </div>
+          <SkeletonKpiGrid count={4} />
+          <SkeletonTableCard columns={8} rows={6} toolbar pagination />
+        </SkeletonStatus>
       }
     >
       <DeliveryCollectionsContent />

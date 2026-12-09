@@ -6,7 +6,7 @@ import * as React from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 import { apiFetch } from "@/lib/api"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import { SkeletonTableRows } from "@/components/ui/skeleton"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -696,11 +696,11 @@ export function PartySettlementPage({
           </TableHeader>
           <TableBody>
             {billsLoading && bills.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={8} className="py-2 text-center">
-                  <GlobalLoadingSpinner message="Loading open orders..." className="py-0" />
-                </TableCell>
-              </TableRow>
+              <SkeletonTableRows
+                rows={6}
+                columns={8}
+                label="Loading open orders..."
+              />
             ) : bills.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} className="py-8 text-center text-xs text-slate-400">
@@ -803,11 +803,11 @@ export function PartySettlementPage({
           </TableHeader>
           <TableBody>
             {paymentsLoading && payments.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={7} className="py-2 text-center">
-                  <GlobalLoadingSpinner message="Loading payments..." className="py-0" />
-                </TableCell>
-              </TableRow>
+              <SkeletonTableRows
+                rows={6}
+                columns={7}
+                label="Loading payments..."
+              />
             ) : payments.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="py-8 text-center text-xs text-slate-400">

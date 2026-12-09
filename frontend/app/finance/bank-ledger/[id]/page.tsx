@@ -12,7 +12,14 @@ import {
   type FinancialAccountRecord,
 } from "@/components/finance/account-form-dialog"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import {
+  Skeleton,
+  SkeletonCardGrid,
+  SkeletonKpiGrid,
+  SkeletonStatus,
+  SkeletonTableCard,
+  SkeletonTableRows,
+} from "@/components/ui/skeleton"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -362,7 +369,32 @@ export default function BankAccountDetailsPage() {
   }
 
   if (loading && !details) {
-    return <GlobalLoadingSpinner message="Loading account details..." className="py-6" />
+    return (
+      <SkeletonStatus
+        label="Loading account details..."
+        className="mx-auto max-w-[1360px] pb-12 font-sans text-slate-900"
+        contentClassName="space-y-5"
+      >
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="flex items-start gap-3">
+            <Skeleton className="h-11 w-11 shrink-0 rounded-xl" />
+            <div className="space-y-2">
+              <Skeleton className="h-6 w-56 max-w-full" />
+              <Skeleton className="h-3 w-72 max-w-full" />
+              <Skeleton className="h-3 w-40" />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Skeleton className="h-9 w-44 rounded-lg" />
+            <Skeleton className="h-9 w-28 rounded-lg" />
+            <Skeleton className="h-9 w-24 rounded-lg" />
+          </div>
+        </div>
+        <SkeletonKpiGrid count={4} />
+        <SkeletonCardGrid count={3} columnsClassName="sm:grid-cols-3" />
+        <SkeletonTableCard columns={6} rows={6} toolbar pagination />
+      </SkeletonStatus>
+    )
   }
 
   if (loadError && !details) {
@@ -749,14 +781,11 @@ export default function BankAccountDetailsPage() {
               </TableHeader>
               <TableBody>
                 {rowsLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="py-2 text-center">
-                      <GlobalLoadingSpinner
-                        message="Loading account transactions..."
-                        className="py-0"
-                      />
-                    </TableCell>
-                  </TableRow>
+                  <SkeletonTableRows
+                    rows={6}
+                    columns={6}
+                    label="Loading account transactions..."
+                  />
                 ) : rows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="py-8 text-center text-xs text-slate-400">

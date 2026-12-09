@@ -5,7 +5,14 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 import { toast } from "sonner"
 import { apiFetch } from "@/lib/api"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import {
+  Skeleton,
+  SkeletonCardGrid,
+  SkeletonKpiGrid,
+  SkeletonStatus,
+  SkeletonTableCard,
+  SkeletonTableRows,
+} from "@/components/ui/skeleton"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -236,7 +243,35 @@ export default function SupplierDetailsPage() {
   }, [supplierId])
 
   if (loading) {
-    return <GlobalLoadingSpinner message="Loading supplier details..." className="py-6" />
+    return (
+      <SkeletonStatus
+        label="Loading supplier details..."
+        className="mx-auto max-w-[1360px]"
+        contentClassName="space-y-4"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <Skeleton className="h-11 w-11 shrink-0 rounded-xl" />
+            <div className="space-y-2">
+              <Skeleton className="h-6 w-56 max-w-full" />
+              <Skeleton className="h-3 w-40" />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Skeleton className="h-9 w-40 rounded-lg" />
+            <Skeleton className="h-9 w-36 rounded-lg" />
+          </div>
+        </div>
+        <SkeletonKpiGrid count={3} columnsClassName="sm:grid-cols-3" />
+        <SkeletonCardGrid count={3} columnsClassName="sm:grid-cols-3" />
+        <SkeletonTableCard
+          columns={5}
+          rows={5}
+          title={false}
+          className="border border-slate-200 p-4 shadow-none"
+        />
+      </SkeletonStatus>
+    )
   }
 
   if (notFound || !supplier) {
@@ -506,11 +541,11 @@ export default function SupplierDetailsPage() {
             </TableHeader>
             <TableBody>
               {ordersLoading && orders.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="py-2 text-center">
-                    <GlobalLoadingSpinner message="Loading purchase orders..." className="py-0" />
-                  </TableCell>
-                </TableRow>
+                <SkeletonTableRows
+                  rows={6}
+                  columns={5}
+                  label="Loading purchase orders..."
+                />
               ) : orders.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="py-8 text-center text-xs text-slate-400">

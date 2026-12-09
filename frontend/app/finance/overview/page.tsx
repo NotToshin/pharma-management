@@ -3,7 +3,7 @@
 import PermissionGate from "@/components/permission-gate"
 
 import * as React from "react"
-import { GlobalLoadingSpinner } from "@/components/ui/global-loading-spinner"
+import { SkeletonTableRows } from "@/components/ui/skeleton"
 import { API_URL, apiFetch } from "@/lib/api"
 import {
   ServerListPagination,
@@ -969,14 +969,11 @@ export default function FinanceOverviewPage() {
           </TableHeader>
           <TableBody>
             {txLoading ? (
-              <TableRow>
-                <TableCell colSpan={7} className="py-2 text-center">
-                  <GlobalLoadingSpinner
-                    message="Loading live financial records..."
-                    className="py-0"
-                  />
-                </TableCell>
-              </TableRow>
+              <SkeletonTableRows
+                rows={6}
+                columns={7}
+                label="Loading live financial records..."
+              />
             ) : transactions.length === 0 ? (
               <TableRow>
                 <TableCell
