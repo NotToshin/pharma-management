@@ -1,18 +1,17 @@
 import { Router } from "express";
 import {
-  getRoles,
   createRole,
-  updateRolePermissions,
+  deleteUser,
+  getRoles,
   getUsers,
   provisionUser,
-  updateUser,
-  deleteUser,
+  revokeUserSessions,
   toggleUserStatus,
-  loginOperator,
+  updateRolePermissions,
+  updateUser,
 } from "../controllers/rbacController";
 import { validateBody, validateParams, validateQuery } from "../utils/validate";
 import {
-  loginOperatorSchema,
   provisionUserSchema,
   createRoleSchema,
   updateRolePermissionsSchema,
@@ -20,60 +19,42 @@ import {
   userIdParamSchema,
   getUsersQuerySchema,
 } from "../validations/rbacValidation";
-import { requireAuth } from "../middlewares/requireAuth";
+import { authGuard, requireSuperAdmin } from "../middlewares/authGuard";
 
 const router = Router();
 
-// Authentication
-router.post("/login", validateBody(loginOperatorSchema), loginOperator);
+// The whole matrix is a super-admin surface. `requireSuperAdmin` checks the
+// canonical SystemRole code from the database — never an email, role name, or
+// module grant. There is no public login alias on this router any more.
+router.use(authGuard, requireSuperAdmin);
 
-// Roles & Permissions Matrix (Protected - Super Admin Only)
-router.get("/roles", requireAuth("SUPER_ADMIN"), getRoles);
-router.post(
-  "/roles",
-  requireAuth("SUPER_ADMIN"),
-  validateBody(createRoleSchema),
-  createRole
-);
+router.get("/roles", getRoles);
+router.post("/roles", validateBody(createRoleSchema), createRole);
 router.put(
   "/roles/:id/permissions",
-  requireAuth("SUPER_ADMIN"),
   validateParams(updateRolePermissionsSchema),
   validateBody(updateRolePermissionsSchema),
   updateRolePermissions
 );
 
-// User Provisioning & Delegation (Protected - Super Admin Only)
-router.get(
-  "/users",
-  requireAuth("SUPER_ADMIN"),
-  validateQuery(getUsersQuerySchema),
-  getUsers
-);
-router.post(
-  "/users",
-  requireAuth("SUPER_ADMIN"),
-  validateBody(provisionUserSchema),
-  provisionUser
-);
+router.get("/users", validateQuery(getUsersQuerySchema), getUsers);
+router.post("/users", validateBody(provisionUserSchema), provisionUser);
 router.put(
   "/users/:id",
-  requireAuth("SUPER_ADMIN"),
   validateParams(userIdParamSchema),
   validateBody(updateUserSchema),
   updateUser
 );
-router.delete(
-  "/users/:id",
-  requireAuth("SUPER_ADMIN"),
-  validateParams(userIdParamSchema),
-  deleteUser
-);
+router.delete("/users/:id", validateParams(userIdParamSchema), deleteUser);
 router.put(
   "/users/:id/status",
-  requireAuth("SUPER_ADMIN"),
   validateParams(userIdParamSchema),
   toggleUserStatus
+);
+router.post(
+  "/users/:id/revoke-sessions",
+  validateParams(userIdParamSchema),
+  revokeUserSessions
 );
 
 export default router;

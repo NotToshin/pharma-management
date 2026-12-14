@@ -35,7 +35,7 @@ export function useTerritories() {
     setLoading(true)
     setError("")
     try {
-      const response = await apiFetch(getEndpoint("/territories"))
+      const response = await apiFetch(getEndpoint("/territories/options"))
       const result = await response.json()
       if (!response.ok) throw new Error(result.message || "Could not load territories")
       setTerritories(result.data ?? [])

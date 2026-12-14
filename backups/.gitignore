@@ -1,0 +1,3 @@
+# Local backups - never commit production data
+*
+!.gitignore

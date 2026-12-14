@@ -1,29 +1,70 @@
 import { Router } from "express";
 import {
+  bulkImportDoctors,
+  createDoctor,
+  deleteDoctor,
   getAllDoctors,
   getDoctorById,
-  createDoctor,
+  getDoctorOptions,
   updateDoctor,
-  deleteDoctor,
-  bulkImportDoctors,
 } from "../controllers/doctorController";
+import { authGuard, requirePermission } from "../middlewares/authGuard";
 import { validateBody, validateParams, validateQuery } from "../utils/validate";
 import {
-  createDoctorSchema,
-  updateDoctorSchema,
-  doctorIdParamSchema,
   bulkImportDoctorSchema,
+  createDoctorSchema,
+  doctorIdParamSchema,
   getDoctorsQuerySchema,
+  updateDoctorSchema,
 } from "../validations/doctorValidation";
-import { requireAuth } from "../middlewares/requireAuth";
 
 const router = Router();
 
-router.get("/", requireAuth(), validateQuery(getDoctorsQuerySchema), getAllDoctors);
-router.post("/bulk-import", requireAuth(), validateBody(bulkImportDoctorSchema), bulkImportDoctors);
-router.get("/:id", requireAuth(), validateParams(doctorIdParamSchema), getDoctorById);
-router.post("/", requireAuth(), validateBody(createDoctorSchema), createDoctor);
-router.put("/:id", requireAuth(), validateParams(doctorIdParamSchema), validateBody(updateDoctorSchema), updateDoctor);
-router.delete("/:id", requireAuth(), validateParams(doctorIdParamSchema), deleteDoctor);
+const MODULE = "Doctors List";
+
+router.use(authGuard);
+
+router.get(
+  "/options",
+  requirePermission(["Doctors List", "Doctor Visit Logs"], "read"),
+  getDoctorOptions
+);
+router.get(
+  "/",
+  requirePermission(MODULE, "read"),
+  validateQuery(getDoctorsQuerySchema),
+  getAllDoctors
+);
+router.post(
+  "/bulk-import",
+  requirePermission(MODULE, "create"),
+  validateBody(bulkImportDoctorSchema),
+  bulkImportDoctors
+);
+router.get(
+  "/:id",
+  requirePermission(MODULE, "read"),
+  validateParams(doctorIdParamSchema),
+  getDoctorById
+);
+router.post(
+  "/",
+  requirePermission(MODULE, "create"),
+  validateBody(createDoctorSchema),
+  createDoctor
+);
+router.put(
+  "/:id",
+  requirePermission(MODULE, "edit"),
+  validateParams(doctorIdParamSchema),
+  validateBody(updateDoctorSchema),
+  updateDoctor
+);
+router.delete(
+  "/:id",
+  requirePermission(MODULE, "delete"),
+  validateParams(doctorIdParamSchema),
+  deleteDoctor
+);
 
 export default router;

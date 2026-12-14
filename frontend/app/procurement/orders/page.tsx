@@ -9,7 +9,6 @@ import { groupTerritories, useTerritories } from "@/hooks/use-territories"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
-import * as XLSX from "xlsx"
 import { apiFetch } from "@/lib/api"
 import {
   ServerListPagination,
@@ -404,8 +403,8 @@ export default function WholesalerPurchaseOrdersPage() {
         apiFetch(`/procurement/orders?${listQuery.queryKey}`),
         apiFetch("/procurement/orders/metrics"),
         apiFetch("/wholesalers"),
-        apiFetch("/inventory").catch(() => null),
-        apiFetch("/account-ledger/accounts").catch(() => null),
+        apiFetch("/procurement/orders/inventory-prices").catch(() => null),
+        apiFetch("/account-ledger/accounts/options").catch(() => null),
       ])
 
       if (ordersRes.ok) {
@@ -438,7 +437,7 @@ export default function WholesalerPurchaseOrdersPage() {
           skuCode: b.skuCode,
           brandName: b.brandName,
           genericName: b.genericName,
-          unitPrice: b.unitPrice,
+          unitPrice: Number(b.unitPrice) || 0,
           storageCondition: b.storageCondition,
         }))
         setInventoryItems(items)
@@ -689,10 +688,14 @@ export default function WholesalerPurchaseOrdersPage() {
     }
 
     const hasInvalidItem = formData.items.some(
-      (it) => !it.drugName.trim() || Number(it.quantityOrdered) <= 0
+      (it) =>
+        !it.drugName.trim() ||
+        Number(it.quantityOrdered) <= 0 ||
+        !Number.isFinite(Number(it.unitCostBDT)) ||
+        Number(it.unitCostBDT) <= 0
     )
     if (hasInvalidItem) {
-      toast.error("Please ensure all items have valid drug names and quantities greater than zero")
+      toast.error("Please ensure all items have a drug name, quantity, and purchase rate greater than zero.")
       return
     }
 
@@ -843,6 +846,15 @@ export default function WholesalerPurchaseOrdersPage() {
     const totalIntake = receiveFormItems.reduce((acc, it) => acc + (Number(it.quantityToReceive) || 0), 0)
     if (totalIntake <= 0) {
       toast.warning("Please specify intake units greater than zero")
+      return
+    }
+    const missingRate = receiveFormItems.find(
+      (it) =>
+        Number(it.quantityToReceive) > 0 &&
+        (!Number.isFinite(Number(it.unitPrice)) || Number(it.unitPrice) <= 0)
+    )
+    if (missingRate) {
+      toast.error(`Enter a purchase rate greater than zero for ${missingRate.drugName}.`)
       return
     }
 
@@ -1248,7 +1260,8 @@ export default function WholesalerPurchaseOrdersPage() {
   }
 
   // Export Excel
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
+    const XLSX = await import("xlsx")
     if (orders.length === 0) {
       toast.warning("No purchase order records available to export")
       return

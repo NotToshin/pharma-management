@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "../zod";
 
 export const visitLogFormSchema = z.object({
   dcrCode: z.string().optional(),

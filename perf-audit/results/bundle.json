@@ -1,0 +1,182 @@
+{
+  "/dashboard": {
+    "jsBytes": 393695,
+    "jsKB": 384,
+    "cssBytes": 28181,
+    "totalBytes": 512633,
+    "scriptCount": 26,
+    "requestCount": 58,
+    "apiCount": 6
+  },
+  "/analytics/targets": {
+    "jsBytes": 414278,
+    "jsKB": 405,
+    "cssBytes": 28181,
+    "totalBytes": 474007,
+    "scriptCount": 21,
+    "requestCount": 35,
+    "apiCount": 5
+  },
+  "/analytics/territories": {
+    "jsBytes": 256917,
+    "jsKB": 251,
+    "cssBytes": 28181,
+    "totalBytes": 316685,
+    "scriptCount": 22,
+    "requestCount": 26,
+    "apiCount": 0
+  },
+  "/doctors/database": {
+    "jsBytes": 794661,
+    "jsKB": 776,
+    "cssBytes": 28181,
+    "totalBytes": 963501,
+    "scriptCount": 35,
+    "requestCount": 82,
+    "apiCount": 18
+  },
+  "/field-force/visit-logs": {
+    "jsBytes": 533577,
+    "jsKB": 521,
+    "cssBytes": 28181,
+    "totalBytes": 666922,
+    "scriptCount": 21,
+    "requestCount": 63,
+    "apiCount": 14
+  },
+  "/inventory/ledger": {
+    "jsBytes": 445277,
+    "jsKB": 435,
+    "cssBytes": 28181,
+    "totalBytes": 546191,
+    "scriptCount": 21,
+    "requestCount": 50,
+    "apiCount": 8
+  },
+  "/inventory/adjustments": {
+    "jsBytes": 437768,
+    "jsKB": 428,
+    "cssBytes": 28181,
+    "totalBytes": 546986,
+    "scriptCount": 22,
+    "requestCount": 54,
+    "apiCount": 10
+  },
+  "/logistics/orders": {
+    "jsBytes": 672583,
+    "jsKB": 657,
+    "cssBytes": 28181,
+    "totalBytes": 821565,
+    "scriptCount": 38,
+    "requestCount": 81,
+    "apiCount": 16
+  },
+  "/sales/clients": {
+    "jsBytes": 537242,
+    "jsKB": 525,
+    "cssBytes": 28181,
+    "totalBytes": 658539,
+    "scriptCount": 21,
+    "requestCount": 57,
+    "apiCount": 13
+  },
+  "/finance/overview": {
+    "jsBytes": 555260,
+    "jsKB": 542,
+    "cssBytes": 28181,
+    "totalBytes": 680502,
+    "scriptCount": 21,
+    "requestCount": 57,
+    "apiCount": 8
+  },
+  "/finance/profit-loss": {
+    "jsBytes": 894473,
+    "jsKB": 874,
+    "cssBytes": 28181,
+    "totalBytes": 1038823,
+    "scriptCount": 42,
+    "requestCount": 79,
+    "apiCount": 6
+  },
+  "/finance/bank-ledger": {
+    "jsBytes": 613166,
+    "jsKB": 599,
+    "cssBytes": 28181,
+    "totalBytes": 815095,
+    "scriptCount": 38,
+    "requestCount": 104,
+    "apiCount": 16
+  },
+  "/finance/collections": {
+    "jsBytes": 470308,
+    "jsKB": 459,
+    "cssBytes": 28181,
+    "totalBytes": 542325,
+    "scriptCount": 21,
+    "requestCount": 46,
+    "apiCount": 9
+  },
+  "/finance/supplier-payments": {
+    "jsBytes": 290084,
+    "jsKB": 283,
+    "cssBytes": 28181,
+    "totalBytes": 390211,
+    "scriptCount": 18,
+    "requestCount": 45,
+    "apiCount": 10
+  },
+  "/procurement/orders": {
+    "jsBytes": 457235,
+    "jsKB": 447,
+    "cssBytes": 28181,
+    "totalBytes": 561315,
+    "scriptCount": 20,
+    "requestCount": 56,
+    "apiCount": 15
+  },
+  "/finance/payments": {
+    "jsBytes": 471575,
+    "jsKB": 461,
+    "cssBytes": 28181,
+    "totalBytes": 575461,
+    "scriptCount": 24,
+    "requestCount": 56,
+    "apiCount": 10
+  },
+  "/hr/staff-directory": {
+    "jsBytes": 839073,
+    "jsKB": 819,
+    "cssBytes": 28181,
+    "totalBytes": 1001712,
+    "scriptCount": 38,
+    "requestCount": 85,
+    "apiCount": 10
+  },
+  "/hr/salary": {
+    "jsBytes": 445442,
+    "jsKB": 435,
+    "cssBytes": 28181,
+    "totalBytes": 526534,
+    "scriptCount": 20,
+    "requestCount": 39,
+    "apiCount": 6
+  },
+  "/settings/rbac": {
+    "jsBytes": 446284,
+    "jsKB": 436,
+    "cssBytes": 28181,
+    "totalBytes": 505983,
+    "scriptCount": 20,
+    "requestCount": 37,
+    "apiCount": 5
+  },
+  "/settings/audit-logs": {
+    "jsBytes": 442335,
+    "jsKB": 432,
+    "cssBytes": 28181,
+    "totalBytes": 541533,
+    "scriptCount": 20,
+    "requestCount": 39,
+    "apiCount": 7
+  }
+}

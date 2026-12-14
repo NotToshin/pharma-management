@@ -4,7 +4,6 @@ import PermissionGate from "@/components/permission-gate"
 
 import * as React from "react"
 import { API_URL, apiFetch } from "@/lib/api"
-import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
 import {
@@ -288,7 +287,7 @@ const createEmployeeFormState = () => ({
 
 export default function StaffDirectoryPage() {
   const [employees, setEmployees] = React.useState<Employee[]>([])
-  const [overviewEmployees, setOverviewEmployees] = React.useState<Employee[]>([])
+  const [staffStats, setStaffStats] = React.useState({ total: 0, activeCount: 0, payrollLiability: 0 })
   const [rolesList, setRolesList] = React.useState<RoleItem[]>([])
   const [supervisors, setSupervisors] = React.useState<SupervisorOption[]>([])
   const [isLoadingSupervisors, setIsLoadingSupervisors] = React.useState(false)
@@ -401,17 +400,20 @@ export default function StaffDirectoryPage() {
     }
   }, [])
 
-  // Full roster for the KPI cards & Excel export (backward-compatible "all" request)
-  const fetchStaffOverview = React.useCallback(async () => {
+  // Server-side KPI counters; the full roster is fetched only when exporting.
+  const fetchStaffStats = React.useCallback(async () => {
     try {
-      const res = await apiFetch(`${API_URL}/staff?limit=all`)
-      if (!res.ok) throw new Error("Failed to fetch staff overview")
+      const res = await apiFetch(`${API_URL}/staff/stats`)
+      if (!res.ok) throw new Error("Failed to fetch staff statistics")
       const json = await res.json()
-      const rawData = Array.isArray(json) ? json : json.data || []
-
-      setOverviewEmployees((rawData as StaffRecord[]).map(formatEmployee))
+      const stats = json?.data || json || {}
+      setStaffStats({
+        total: Number(stats.total) || 0,
+        activeCount: Number(stats.activeCount) || 0,
+        payrollLiability: Number(stats.payrollLiability) || 0,
+      })
     } catch (err) {
-      console.error("Error loading staff overview data:", err)
+      console.error("Error loading staff statistics:", err)
     }
   }, [])
 
@@ -439,15 +441,15 @@ export default function StaffDirectoryPage() {
 
   // Refresh the visible page (keeps the current page, or drops to page 1 after writes)
   const refreshStaff = React.useCallback(() => {
-    fetchStaffOverview()
+    fetchStaffStats()
     if (listQuery.page === 1) fetchStaffData(listQuery.queryKey)
     else listQuery.setPage(1)
-  }, [fetchStaffOverview, fetchStaffData, listQuery.page, listQuery.queryKey, listQuery.setPage])
+  }, [fetchStaffStats, fetchStaffData, listQuery.page, listQuery.queryKey, listQuery.setPage])
 
   React.useEffect(() => {
     fetchRolesData()
-    fetchStaffOverview()
-  }, [fetchRolesData, fetchStaffOverview])
+    fetchStaffStats()
+  }, [fetchRolesData, fetchStaffStats])
 
   React.useEffect(() => {
     fetchStaffData(listQuery.queryKey)
@@ -457,13 +459,13 @@ export default function StaffDirectoryPage() {
   // Refresh the visible roster when the signed-in operator changes theirs.
   React.useEffect(() => {
     const handleProfileUpdated = () => {
-      fetchStaffOverview()
+      fetchStaffStats()
       fetchStaffData(listQuery.queryKey)
     }
     window.addEventListener("ak-user-updated", handleProfileUpdated)
     return () =>
       window.removeEventListener("ak-user-updated", handleProfileUpdated)
-  }, [fetchStaffOverview, fetchStaffData, listQuery.queryKey])
+  }, [fetchStaffStats, fetchStaffData, listQuery.queryKey])
 
   React.useEffect(() => {
     if (isAddOpen || isEditOpen) void fetchSupervisors()
@@ -778,44 +780,50 @@ export default function StaffDirectoryPage() {
     }
   }
 
-  const handleExportExcel = () => {
-    const data = overviewEmployees.map((emp) => ({
-      ID: emp.empId,
-      "Full Name": emp.fullName,
-      "Phone Number": emp.phone,
-      "Father's Name": emp.fathersName,
-      "Mother's Name": emp.mothersName,
-      Address: emp.address,
-      "NID Number": emp.nidNumber,
-      Email: emp.email,
-      "Role / Designation": emp.roleName || emp.designation,
-      "Dept.": emp.department,
-      "Start Date": emp.startDate,
-      "Employment Status": emp.employmentStatus,
-      "Salary (৳)": emp.salary,
-      Supervisor: emp.supervisor,
-      "Work Schedule": emp.workSchedule,
-      "Emergency Contact Name": emp.emergencyName,
-      "Emergency Relationship": emp.emergencyRelationship,
-      "Emergency Phone": emp.emergencyPhone,
-    }))
+  const handleExportExcel = async () => {
+    try {
+      const res = await apiFetch(`${API_URL}/staff?limit=all`)
+      if (!res.ok) throw new Error("Failed to fetch staff export")
+      const json = await res.json()
+      const rawData = Array.isArray(json) ? json : json.data || []
+      const fullRoster = (rawData as StaffRecord[]).map(formatEmployee)
+      const XLSX = await import("xlsx")
+      const data = fullRoster.map((emp) => ({
+        ID: emp.empId,
+        "Full Name": emp.fullName,
+        "Phone Number": emp.phone,
+        "Father's Name": emp.fathersName,
+        "Mother's Name": emp.mothersName,
+        Address: emp.address,
+        "NID Number": emp.nidNumber,
+        Email: emp.email,
+        "Role / Designation": emp.roleName || emp.designation,
+        "Dept.": emp.department,
+        "Start Date": emp.startDate,
+        "Employment Status": emp.employmentStatus,
+        "Salary (BDT)": emp.salary,
+        Supervisor: emp.supervisor,
+        "Work Schedule": emp.workSchedule,
+        "Emergency Contact Name": emp.emergencyName,
+        "Emergency Relationship": emp.emergencyRelationship,
+        "Emergency Phone": emp.emergencyPhone,
+      }))
 
-    const worksheet = XLSX.utils.json_to_sheet(data)
-    const workbook = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Staff Directory")
-    XLSX.writeFile(
-      workbook,
-      `AK_Pharma_Staff_Directory_${new Date().toISOString().slice(0, 10)}.xlsx`
-    )
+      const worksheet = XLSX.utils.json_to_sheet(data)
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Staff Directory")
+      XLSX.writeFile(
+        workbook,
+        `AK_Pharma_Staff_Directory_${new Date().toISOString().slice(0, 10)}.xlsx`
+      )
+    } catch (err) {
+      console.error("Staff export failed:", err)
+      toast.error("Failed to export the staff directory.")
+    }
   }
 
-  const activeStaffCount = overviewEmployees.filter(
-    (e) => e.employmentStatus === "Active"
-  ).length
-  const totalPayrollLiability = overviewEmployees.reduce(
-    (acc, curr) => acc + curr.salary,
-    0
-  )
+  const activeStaffCount = staffStats.activeCount
+  const totalPayrollLiability = staffStats.payrollLiability
 
   return (
     <div className="mx-auto max-w-[1360px] space-y-6 pb-10">
@@ -912,7 +920,7 @@ export default function StaffDirectoryPage() {
             </div>
           </div>
           <div className="mt-3 font-mono text-[28px] leading-none font-bold tracking-tight text-slate-900">
-            {overviewEmployees.length} Staff
+            {staffStats.total} Staff
           </div>
         </Card>
 </PermissionGate>

@@ -8,8 +8,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Lock } from "lucide-react"
 import { toast } from "sonner"
-import { setAuthSession } from "@/lib/auth"
-import { API_URL, getApiUrl } from "@/lib/api"
+import { getStoredUser, setAuthSession } from "@/lib/auth"
+import { API_URL, getApiUrl, setCsrfToken } from "@/lib/api"
 import { resolveLandingRoute } from "@/lib/permissions"
 
 function LoginForm() {
@@ -27,6 +27,12 @@ function LoginForm() {
   const [successMessage, setSuccessMessage] = React.useState<string | null>(
     null
   )
+
+  // A cached profile means the browser already has a session; the landing
+  // resolver revalidates it against the API.
+  React.useEffect(() => {
+    if (getStoredUser()) router.replace("/")
+  }, [router])
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -80,7 +86,8 @@ function LoginForm() {
       }
 
       // Tokens arrive only as HttpOnly cookies set by the API response. Store
-      // the session profile and flags; never a JWT.
+      // the session profile; the CSRF token is a non-credential echo value.
+      if (payload.csrfToken) setCsrfToken(payload.csrfToken)
       setAuthSession({ user })
 
       // Land on the requested page when this role can view it, otherwise on the

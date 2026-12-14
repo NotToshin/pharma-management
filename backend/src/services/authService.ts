@@ -1,16 +1,10 @@
 import bcrypt from "bcryptjs";
-import crypto from "crypto";
 import { AppError } from "../errors";
-import {
-  generateAccessToken,
-  generateRefreshToken,
-  verifyRefreshToken,
-  hashToken,
-  compareTokenHash,
-  type RefreshTokenPayload,
-} from "../middlewares/token";
+import { signAccessToken, verifyRefreshToken } from "../middlewares/token";
+import { SUPER_ADMIN_ROLE_CODE } from "../constants/security";
 import prisma from "../utils/prisma";
 import { auditLogService } from "./auditLogService";
+import { sessionService } from "./sessionService";
 
 type AuthUserRecord = {
   id: string;
@@ -20,7 +14,7 @@ type AuthUserRecord = {
   territoryId: string | null;
   territory: string;
   status: string;
-  territoryRef: { id: string; name: string; division: string | null; status: string } | null;
+  territoryRef?: { id: string; name: string; division: string | null; status: string } | null;
   role: {
     code: string;
     name: string;
@@ -31,7 +25,8 @@ type AuthUserRecord = {
 /**
  * Single serializer for every auth/session response so the stored operator
  * profile (including the Cloudinary avatar URL) stays consistent after login,
- * token refresh, and profile updates.
+ * session renewal, and profile updates. `isSuperAdmin` is derived here once,
+ * from the canonical role code, and never recomputed from an email or name.
  */
 function serializeAuthUser(user: AuthUserRecord) {
   return {
@@ -40,6 +35,7 @@ function serializeAuthUser(user: AuthUserRecord) {
     email: user.email,
     role: user.role.code,
     roleName: user.role.name,
+    isSuperAdmin: user.role.code === SUPER_ADMIN_ROLE_CODE,
     territoryId: user.territoryId,
     territoryRef: user.territoryRef,
     territory: user.territoryRef?.name ?? user.territory,
@@ -49,22 +45,40 @@ function serializeAuthUser(user: AuthUserRecord) {
   };
 }
 
+const authUserInclude = {
+  territoryRef: true,
+  role: {
+    include: {
+      permissions: true,
+    },
+  },
+} as const;
+
+const bangkokTimestamp = () =>
+  new Date()
+    .toLocaleString("en-GB", {
+      timeZone: "Asia/Dhaka",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    })
+    .replace(/am|pm/i, (m) => m.toUpperCase());
+
+export interface LoginContext {
+  userAgent?: string | null;
+  ipAddress?: string | null;
+}
+
 export const authService = {
-  async login(email: string, password: string) {
+  async login(email: string, password: string, context: LoginContext = {}) {
     const cleanEmail = email.trim().toLowerCase();
 
     const user = await prisma.systemUser.findUnique({
-      where: {
-        email: cleanEmail,
-      },
-      include: {
-        territoryRef: true,
-        role: {
-          include: {
-            permissions: true,
-          },
-        },
-      },
+      where: { email: cleanEmail },
+      include: authUserInclude,
     });
 
     if (!user) {
@@ -80,39 +94,28 @@ export const authService = {
       throw new AppError("Invalid credentials. Please verify your email and password.", 401);
     }
 
-    // Generate Access & Refresh tokens
-    const accessToken = generateAccessToken({
+    // A session per device. Logging in elsewhere never revokes this one.
+    const { session, refreshToken } = await sessionService.createSession({
       userId: user.id,
-      email: user.email,
-      role: user.role.code,
+      userAgent: context.userAgent,
+      ipAddress: context.ipAddress,
     });
 
-    const refreshToken = generateRefreshToken({
-      userId: user.id,
-      tokenId: crypto.randomUUID(),
-    });
+    const accessToken = signAccessToken(
+      {
+        userId: user.id,
+        email: user.email,
+        role: user.role.code,
+        sessionId: session.id,
+      },
+      session.expiresAt
+    );
 
-    // Hash the refresh token and store in DB
-    const refreshTokenHash = hashToken(refreshToken);
-
-    const nowStr = new Date()
-      .toLocaleString("en-GB", {
-        timeZone: "Asia/Dhaka",
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: true,
-      })
-      .replace(/am|pm/i, (m) => m.toUpperCase());
+    const nowStr = bangkokTimestamp();
 
     await prisma.systemUser.update({
       where: { id: user.id },
-      data: {
-        refreshTokenHash,
-        lastLogin: nowStr,
-      },
+      data: { lastLogin: nowStr },
     });
 
     await auditLogService.recordAuditEvent({
@@ -127,28 +130,41 @@ export const authService = {
       entityType: "SystemUser",
       entityId: user.id,
       changeSummary: `Operator '${user.name}' (${user.role.name || user.role.code}) signed in to system successfully.`,
-      newPayload: { userId: user.id, email: user.email, role: user.role.code, lastLogin: nowStr },
+      newPayload: {
+        userId: user.id,
+        email: user.email,
+        role: user.role.code,
+        sessionId: session.id,
+        lastLogin: nowStr,
+      },
       reasonForChange: "Session authorization and cryptographic token issuance.",
     });
 
     return {
       accessToken,
       refreshToken,
+      session,
       user: serializeAuthUser(user),
+    };
+  },
+
+  /** Payload for the app-shell boot; the API decides what the operator can do. */
+  async me(
+    user: AuthUserRecord,
+    session: { id: string; expiresAt: Date } | null
+  ) {
+    return {
+      user: serializeAuthUser(user),
+      session: session
+        ? { id: session.id, expiresAt: session.expiresAt.toISOString() }
+        : null,
     };
   },
 
   async updateProfile(userId: string, data: { name?: string; avatar?: string }) {
     const existing = await prisma.systemUser.findUnique({
       where: { id: userId },
-      include: {
-        territoryRef: true,
-        role: {
-          include: {
-            permissions: true,
-          },
-        },
-      },
+      include: authUserInclude,
     });
 
     if (!existing) {
@@ -179,14 +195,7 @@ export const authService = {
     const updated = await prisma.systemUser.update({
       where: { id: userId },
       data: updateData,
-      include: {
-        territoryRef: true,
-        role: {
-          include: {
-            permissions: true,
-          },
-        },
-      },
+      include: authUserInclude,
     });
 
     if (avatarChanged && updated.avatar) {
@@ -229,96 +238,30 @@ export const authService = {
   },
 
   /**
-   * Rotates the session from the HttpOnly refresh cookie. The controller passes
-   * only `req.cookies.refreshToken`; no request body can supply a token.
+   * Revokes one session. Used by logout; unknown or already-expired tokens are
+   * ignored because logout must always succeed and clear cookies.
    */
-  async refreshToken(incomingRefreshToken?: string) {
-    if (typeof incomingRefreshToken !== "string" || incomingRefreshToken.length === 0) {
-      throw new AppError("Refresh token is required.", 401);
-    }
+  async logout(refreshToken?: string) {
+    const sessionIds = new Set<string>();
 
-    let decoded: RefreshTokenPayload;
-    try {
-      decoded = verifyRefreshToken(incomingRefreshToken);
-    } catch {
-      throw new AppError("Invalid or expired refresh token. Please log in again.", 401);
-    }
-
-    const user = await prisma.systemUser.findUnique({
-      where: { id: decoded.userId },
-      include: {
-        territoryRef: true,
-        role: {
-          include: {
-            permissions: true,
-          },
-        },
-      },
-    });
-
-    if (!user) {
-      throw new AppError("Invalid or expired refresh token. Please log in again.", 401);
-    }
-
-    if (user.status === "Restricted") {
-      throw new AppError("User account is restricted.", 403);
-    }
-
-    if (!user.refreshTokenHash) {
-      throw new AppError("Session expired or logged out. Please log in again.", 401);
-    }
-
-    // Refresh tokens are single-use. A parallel tab that already rotated the
-    // cookie retries with the new cookie instead of destroying the session.
-    if (!compareTokenHash(incomingRefreshToken, user.refreshTokenHash)) {
-      throw new AppError("Invalid or expired refresh token. Please log in again.", 401);
-    }
-
-    // Refresh token rotation: issue new access token AND new refresh token
-    const newAccessToken = generateAccessToken({
-      userId: user.id,
-      email: user.email,
-      role: user.role.code,
-    });
-
-    const newRefreshToken = generateRefreshToken({
-      userId: user.id,
-      tokenId: crypto.randomUUID(),
-    });
-
-    const newRefreshTokenHash = hashToken(newRefreshToken);
-
-    await prisma.systemUser.update({
-      where: { id: user.id },
-      data: {
-        refreshTokenHash: newRefreshTokenHash,
-      },
-    });
-
-    return {
-      accessToken: newAccessToken,
-      refreshToken: newRefreshToken,
-      user: serializeAuthUser(user),
-    };
-  },
-
-  // Alias for backward compatibility
-  async rotateRefreshToken(incomingRefreshToken?: string) {
-    return this.refreshToken(incomingRefreshToken);
-  },
-
-  async logout(incomingRefreshToken?: string) {
-    if (incomingRefreshToken) {
+    if (refreshToken) {
       try {
-        const decoded = verifyRefreshToken(incomingRefreshToken);
-        const user = await prisma.systemUser.findUnique({
-          where: { id: decoded.userId },
-          include: { role: true },
-        });
+        sessionIds.add(verifyRefreshToken(refreshToken).sessionId);
+      } catch {
+        // Invalid or already expired: nothing to revoke.
+      }
+    }
 
-        await prisma.systemUser.update({
-          where: { id: decoded.userId },
-          data: { refreshTokenHash: null },
+    for (const sessionId of sessionIds) {
+      await sessionService.revoke(sessionId);
+    }
+
+    if (sessionIds.size > 0) {
+      const session = await sessionService.findById([...sessionIds][0]);
+      if (session) {
+        const user = await prisma.systemUser.findUnique({
+          where: { id: session.userId },
+          include: { role: true },
         });
 
         if (user) {
@@ -333,14 +276,62 @@ export const authService = {
             entityTarget: `${user.name} (${user.email})`,
             entityType: "SystemUser",
             entityId: user.id,
-            changeSummary: `Operator '${user.name}' signed out and revoked active refresh credentials.`,
+            changeSummary: `Operator '${user.name}' signed out and revoked the active refresh session.`,
             reasonForChange: "Explicit user session revocation.",
           });
         }
-      } catch {
-        // Token was invalid or already expired; nothing further needed in DB
       }
     }
+
     return { message: "Logout successful" };
+  },
+
+  /** Revokes every other session for the caller; the current one keeps working. */
+  async revokeOtherSessions(userId: string, currentSessionId: string) {
+    const revoked = await sessionService.revokeAll(userId, currentSessionId);
+
+    await auditLogService.recordAuditEvent({
+      actorId: userId,
+      module: "RBAC Security",
+      actionType: "Operator Sessions Revoked",
+      severity: "Security Warning",
+      entityTarget: `User ${userId}`,
+      entityType: "SystemUser",
+      entityId: userId,
+      changeSummary: `Revoked ${revoked} other active session(s).`,
+      reasonForChange: "Self-service session revocation.",
+    });
+
+    return { revoked };
+  },
+
+  /** Admin action: revokes every session for another operator. */
+  async revokeUserSessions(userId: string, actorId?: string) {
+    const user = await prisma.systemUser.findUnique({
+      where: { id: userId },
+      include: { role: true },
+    });
+    if (!user) {
+      throw new AppError("Operator user not found", 404);
+    }
+
+    const revoked = await sessionService.revokeAll(userId);
+
+    await auditLogService.recordAuditEvent({
+      actorId,
+      actorName: user.name,
+      actorEmail: user.email,
+      actorRole: user.role?.name || user.role?.code,
+      module: "RBAC Security",
+      actionType: "Operator Sessions Revoked",
+      severity: "Security Warning",
+      entityTarget: `${user.name} (${user.email})`,
+      entityType: "SystemUser",
+      entityId: user.id,
+      changeSummary: `Administrator revoked ${revoked} active session(s).`,
+      reasonForChange: "Administrative access revocation.",
+    });
+
+    return { revoked };
   },
 };

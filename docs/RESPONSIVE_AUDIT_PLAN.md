@@ -159,7 +159,7 @@ This pass fixed the shared responsive layer and the highest-risk page regions fo
 
 - `tsc --noEmit --incremental false` passes.
 - `next build` passes; all 25 routes generate.
-- Production smoke test: `/login` returns 200; `/` and `/dashboard` redirect to `/login` for an anonymous session.
+- Production smoke test: `/login` returns 200; `/` renders the boot screen and navigates to `/login` when `GET /api/auth/me` returns 401; any app page does the same after its shell boot check.
 - Headless screenshots at 390×844, 768×1024, and 1440×900 confirm: header title/avatar fit, profile text hides on mobile, the mobile sidebar is a sheet, the tablet sidebar is in icon mode, and dashboard KPIs reflow 1/2/4.
 
 ### Remaining before sign-off

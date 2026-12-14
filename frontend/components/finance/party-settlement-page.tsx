@@ -218,7 +218,7 @@ export function PartySettlementPage({
 
   const loadAccounts = React.useCallback(async () => {
     try {
-      const res = await apiFetch("/account-ledger/accounts")
+      const res = await apiFetch("/account-ledger/accounts/options")
       const json = await res.json()
       if (!res.ok) throw new Error(json.message || "Failed to load accounts")
       const loadedAccounts = (json.data || []) as FinancialAccount[]

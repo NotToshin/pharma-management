@@ -212,14 +212,17 @@ test('validation rejects malformed IDs, empty names, unsupported status, and uns
 
 test('mutation routes authenticate and enforce action-specific permissions, preserving target creation', async () => {
   const router = require('../dist/routes/territoryRoutes').default;
+  const authLayer = router.stack.find(layer => !layer.route && typeof layer.handle === 'function');
   const run = (middleware, req) => new Promise(resolve => middleware(req, {}, resolve));
+
+  // Authentication is router-level now; each route starts with its permission.
   for (const [method, action] of [['post', 'create'], ['put', 'edit'], ['delete', 'delete']]) {
     const route = router.stack.find(layer => layer.route?.methods[method]).route;
-    assert.equal((await run(route.stack[0].handle, { headers: {}, cookies: {} })).statusCode, 401);
+    assert.equal((await run(authLayer.handle, { headers: {}, cookies: {} })).statusCode, 401);
     const user = permission => ({ user: { role: { code: 'STAFF', permissions: [permission] } } });
-    assert.equal((await run(route.stack[1].handle, user({ module: 'Territory Sales Breakdown', read: true }))).statusCode, 403);
-    assert.equal(await run(route.stack[1].handle, user({ module: 'Territory Sales Breakdown', [action]: true })), undefined);
-    const targets = await run(route.stack[1].handle, user({ module: 'Target Vs Achievement', [action]: true }));
+    assert.equal((await run(route.stack[0].handle, user({ module: 'Territory Sales Breakdown', read: true }))).statusCode, 403);
+    assert.equal(await run(route.stack[0].handle, user({ module: 'Territory Sales Breakdown', [action]: true })), undefined);
+    const targets = await run(route.stack[0].handle, user({ module: 'Target Vs Achievement', [action]: true }));
     assert.equal(method === 'post' ? targets : targets.statusCode, method === 'post' ? undefined : 403);
   }
 });

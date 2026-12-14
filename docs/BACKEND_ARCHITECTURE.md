@@ -6,41 +6,48 @@ Express API in `backend/`. System behavior is in [SYSTEM_OVERVIEW.md](./SYSTEM_O
 Client → Route → Middleware → Zod → Controller (catchAsync) → Service → Prisma → MongoDB → sendResponse
 ```
 
-Zod and `requireAuth` are not on every route. This file says where each layer is applied.
+Zod is not on every route, but `authGuard` is. Every router calls `router.use(authGuard)`; `requirePermission(module, action)` is applied to sensitive reads and every mutation. This file says where each layer is applied.
 
 ## Layout
 
-`npm run dev` is `tsx watch src/server.ts`. Production is `tsc` then `node dist/server.js`. Dependencies: Express, Prisma, Zod, `jsonwebtoken`, `bcryptjs`, `cookie-parser`, `cors`, `dotenv`. No Helmet, rate limiter, `multer`, or request logger.
+`npm run dev` is `tsx watch src/server.ts`. Production is `tsc` then `node dist/server.js`. Dependencies: Express, Prisma, Zod, `jsonwebtoken`, `bcryptjs`, `cookie-parser`, `cors`, `helmet`, `dotenv`. No rate-limiter package (login throttling is in-process), `multer`, or request logger.
 
 ```text
 backend/src/server.ts          # listen, shutdown, unhandledRejection
-backend/src/app.ts             # middleware and route mounts
+backend/src/app.ts             # trust proxy, helmet, CORS, CSRF, route mounts
 backend/api/index.ts           # Vercel entry, restores __url
 backend/src/config/index.ts    # required env, see SYSTEM_OVERVIEW
 backend/src/routes|controllers|services|validations/
-backend/src/middlewares/       # token.ts, requireAuth.ts, actorContextMiddleware.ts
+backend/src/middlewares/       # authGuard.ts, token.ts, csrfProtection.ts,
+                               # loginRateLimit.ts, actorContextMiddleware.ts
 backend/src/errors/
 backend/src/utils/             # catchAsync, response, validate, prisma, pagination
 backend/prisma/schema.prisma
 ```
 
-`server.ts` handles `EADDRINUSE`, `SIGTERM`, `SIGINT`, and exits if shutdown exceeds 10 seconds. Missing `DATABASE_URL`, `JWT_SECRET`, `JWT_ACCESS_SECRET`, or `JWT_REFRESH_SECRET` throws before listen.
+`server.ts` handles `EADDRINUSE`, `SIGTERM`, `SIGINT`, and exits if shutdown exceeds 10 seconds. Missing `DATABASE_URL`, `JWT_ACCESS_SECRET`, or `JWT_REFRESH_SECRET` throws before listen. `JWT_SECRET` is no longer required.
 
-Middleware order in `app.ts`: CORS, `express.json()` with no size limit, `cookieParser`, `actorContextMiddleware`, then the Vercel URL normalizer (`__url`, `x-matched-path`, `x-forwarded-uri`). After routes: `notFoundHandler`, `globalErrorHandler`.
+Middleware order in `app.ts`: `app.set("trust proxy", config.trust_proxy)`, Helmet, CORS, `express.json()`, `cookieParser`, `csrfProtection`, `actorContextMiddleware`, then the Vercel URL normalizer (`__url`, `x-matched-path`, `x-forwarded-uri`). After routes: `notFoundHandler`, `globalErrorHandler`.
 
-CORS is credential-aware and uses an explicit origin allow-list from `CORS_ORIGINS` (comma-separated). Local development defaults to `http://localhost:3000` and `http://127.0.0.1:3000`; production must name the deployed frontend origin. Requests without an `Origin` header are allowed, and `credentials: true` lets an allowed browser origin send and store the HttpOnly session cookies. `Authorization` is no longer a CORS-allowed header because the API authenticates from cookies only. See [AUTHENTICATION.md](./AUTHENTICATION.md#tokens).
+`trust proxy` comes from `TRUST_PROXY` (default `1`, the platform proxy hop). `req.ip` and `req.hostname` are the only sources for the audit IP and the SameSite decision; raw `x-forwarded-for` is never read.
 
-`actorContextMiddleware` fills the audit actor and never rejects the request. It may trust `x-user-email` when the token is missing. That is attribution, not authorization.
+CORS is credential-aware and uses an explicit origin allow-list from `CORS_ORIGINS` (comma-separated). Local development defaults to `http://localhost:3000` and `http://127.0.0.1:3000`; production must name the deployed frontend origin. Requests without an `Origin` header are allowed, and `credentials: true` lets an allowed browser origin send and store the HttpOnly session cookies. `Authorization` is not a CORS-allowed header because the API authenticates from cookies only; `x-csrf-token` is. See [AUTHENTICATION.md](./AUTHENTICATION.md#cookies-and-deployment).
+
+`actorContextMiddleware` fills the audit transport context (IP from `req.ip`, user agent, optional justification note) and never rejects the request. It does not read `x-user-*` headers and does not attach `req.user`; identity comes from `authGuard`.
 
 ## Routes
 
 Mounted in `app.ts`. Use the first path. Duplicate mounts keep old clients working. Do not add another alias without a caller.
 
-`GET /api` (including `/api/`) returns a `200` JSON status response through `sendResponse`, with `data.health` pointing to `/api/health`. It confirms the API is running without querying the database. Unknown paths still reach `notFoundHandler` and return `404`.
+`GET /api` (including `/api/`) returns a `200` JSON status response through `sendResponse`, with `data.health` pointing to `/api/health`. It confirms the API is running without querying the database. Every other path and method that no route matched reaches the final `notFoundHandler` (`src/errors/notFoundHandler.ts`) mounted in `app.ts` after all routes and before `globalErrorHandler`. It passes an `AppError(404)` to the normal error pipeline, so the response is the standard JSON envelope — never HTML and never a `200`:
+
+```json
+{ "success": false, "statusCode": 404, "status": "fail", "message": "Route not found: GET /api/v1" }
+```
 
 | Mount | Router |
 |---|---|
-| `/api/auth` and `/auth` | `authRoutes.ts` |
+| `/api/auth` | `authRoutes.ts` |
 | `/api/uploads` | `uploadRoutes.ts` |
 | `/api/rbac` | `rbacRoutes.ts` |
 | `/api/audit-logs` | `auditLogRoutes.ts` |
@@ -112,30 +119,53 @@ Body schemas are nested: `z.object({ body: doctorFormSchema })`. Keep that objec
 - Numbers: `z.coerce.number()`, often `.min(0)` and `.int()`.
 - Optional blanks: `z.string().optional().or(z.literal(""))`.
 - Closed sets: `z.enum([...])`.
-- Passwords: login `min(1)`, provisioning `min(6)`.
+- Passwords: login `min(1)`, provisioning and credential updates `min(12)` (`PASSWORD_MIN_LENGTH`).
 - List queries coerce `page` and `limit`. `sortOrder` is `asc` or `desc`.
 
 ## Auth on routes
 
-Token helpers and `requireAuth` / `requirePermission` behavior are in [AUTHENTICATION.md](./AUTHENTICATION.md). Applied today:
+Session, renewal, and permission behavior is in [AUTHENTICATION.md](./AUTHENTICATION.md). Every router calls `router.use(authGuard)`; the only public routes are `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/health`, and `GET /api`.
 
 | Routes | Guard |
 |---|---|
-| `/api/rbac/roles` and `/api/rbac/users` | `requireAuth("SUPER_ADMIN")` |
-| `POST /api/auth/login`, `POST /api/auth/refresh-token`, `POST /api/auth/logout`, `POST /api/rbac/login` | Public. The service checks the password or the HttpOnly refresh cookie. Tokens are never returned in JSON |
-| `PATCH /api/auth/profile` | `requireAuth()`. Updates the caller's own name and/or Cloudinary avatar URL |
-| `POST /api/uploads/signature` | `requireAuth()`. Returns a short-lived signed Cloudinary upload payload |
-| `POST /api/territories` | `requireAuth()` plus create permission on `Territory Sales Breakdown` or `Target Vs Achievement` |
-| `PUT /api/territories/:id`, `DELETE /api/territories/:id` | `requireAuth()` plus `Territory Sales Breakdown` edit or delete permission |
-| `/api/collections/*` (including aliases) | Authenticated. List/detail/metrics require `Delivery Cash Collections` read; `PUT /:id` requires edit; `POST /settle` requires `specialGranted`. There is no create or delete endpoint |
-| `GET /api/account-ledger/accounts/:id` | `requireAuth()` plus `requirePermission("Bank Accounts Ledger", "read")` |
-| Order mutations (`POST`, `PATCH`, `PUT`, `DELETE`) | `requireAuth()` plus the matching Sales Orders create/edit/delete permission |
-| `GET /api/staff/next-employee-id`, `POST /api/staff` | `requireAuth()` plus `requirePermission("Staff Directory & Roles", "create")` |
-| `PUT /api/staff/:id` | `requireAuth()` plus `requirePermission("Staff Directory & Roles", "edit")` |
-| `/api/doctors`, `/api/clients`, `GET /api/orders`, `GET /api/orders/stats`, `/api/targets*` | `requireAuth()` plus the MIO row scope below |
-| Other business routes | No `requireAuth` |
+| `/api/rbac/*` | `authGuard` + `requireSuperAdmin` (canonical `SystemRole.code === "SUPER_ADMIN"`) |
+| `POST /api/auth/login`, `POST /api/auth/logout` | Public. Login is rate-limited; logout always clears cookies |
+| `GET /api/auth/me`, `PATCH /api/auth/profile`, `POST /api/auth/sessions/revoke-all` | `authGuard` |
+| `POST /api/uploads/signature` | `authGuard` |
+| `/api/audit-logs/*` (including `DELETE /clear-all`) | `authGuard` + `Audit Logs (21 CFR Compliant)` read/create/delete/specialGranted |
+| `/api/salary/*` | `authGuard` + `Salary` read/create/edit/delete |
+| `/api/payments/*`, `/api/expense-vouchers/*` | `authGuard` + `Payments` read/create/edit/delete; authorize = specialGranted |
+| `/api/procurement/orders/*`, `/api/purchase-orders/*` | `authGuard` + `Wholesale Purchase Orders` for full reads and mutations; approve = specialGranted. Supplier picker: `/options` (id + name). `GET .../inventory-prices` is the only procurement-cost picker (Wholesale Purchase Orders read) |
+| `/api/inventory/*` | `authGuard`; full list/stats/movements/detail and mutations need `Stock Inventory`. `GET /api/inventory/options` is the minimal picker (no cost/valuation) and requires an any-of grant from Sales Orders / Stock Adjustments / Stock Inventory / Wholesale Purchase Orders |
+| `/api/stock-adjustments/*` | `authGuard` + `Stock Adjustments`; status change = specialGranted |
+| `/api/account-ledger/*` | `authGuard`; full accounts/metrics/detail/transactions and mutations need `Bank Accounts Ledger`. `GET /api/account-ledger/accounts/options` is the minimal picker (no balance/number/institution) and requires an any-of grant from the modules that use an account dropdown |
+| `/api/treasury/*` | `authGuard` + `Bank Accounts Ledger` read/create |
+| `/api/settlements/*` | `authGuard` + `Supplier Payments`; reverse = specialGranted |
+| `/api/collections/*` (including aliases) | `authGuard`; read/edit/specialGranted on `Delivery Cash Collections` |
+| `/api/orders/*` | `authGuard` + `Sales Orders` read/create/edit/delete; MIO row scope |
+| `/api/clients/*` | `authGuard`; full list/detail and mutations need `Pharmacy Clients` (MIO scope applies). `GET /api/clients/stats` returns only MIO-scoped KPI aggregates; `GET /api/clients/options` is the minimal picker (no credit/balance) and requires an any-of grant from the sales/collections/treasury modules |
+| `/api/doctors/*` | `authGuard` + `Doctors List` read/create/edit/delete; MIO row scope. `GET /api/doctors/options` is the visit-log/MIO-scoped minimal picker (Doctor Visit Logs or Doctors List read) |
+| `/api/visit-logs/*`, `/api/doctor-visit-logs/*` | `authGuard` + `Doctor Visit Logs`. `GET .../stats` returns only the KPI counters (no full log payload) |
+| `/api/targets/*`, `/api/territory-targets/*` | `authGuard` + `Target Vs Achievement`; MIO row scope |
+| `/api/territories/*` | `authGuard`; `GET /api/territories/options` is the minimal picker with an any-of module grant; the full list (usage aggregation) requires Territory Sales Breakdown or Target Vs Achievement read; mutations need the territory create/edit/delete grants |
+| `/api/roles/*` (HR job titles) | `authGuard`; list requires `Staff Directory & Roles` read; create/delete need the create/delete grant. Reserved codes rejected |
+| `/api/staff/*` | `authGuard`; full directory list/next-id/supervisors and mutations need `Staff Directory & Roles`. `GET /api/staff/stats` returns directory KPI counters; `GET /api/staff/options` is the permission-gated minimal picker and never selects salary/email/contact PII. `GET /api/staff/provisioning-options` returns work email only to RBAC readers (super-admin route). Salary data comes only from `/api/salary` |
+| `/api/dashboard/*` | `authGuard` + `Dashboard` read |
+| `/api/finance-overview/*` | `authGuard` + `Treasury Overview` read |
+| `/api/profit-loss/*` | `authGuard` + `Profit & Loss` read |
 
-That gap is real. New routes that change users, money, or stock still call `requireAuth()`, and `requirePermission(moduleName, action)` when the module catalog has that name. `req.user` is typed in `src/types/express.d.ts`.
+Run `npm run test:routes` from `backend` to print the full inventory (currently 216 endpoints: 214 authenticated, 210 permissioned, 2 public, 4 auth-only account/upload routes, 0 unguarded); the command exits non-zero when any non-public route lacks a guard. Express JSON responses are compressed with `compression()` (after `helmet()`, before CORS/routes); auth and CSRF behavior are unchanged.
+
+### Sessions and transparent renewal
+
+`Session` is a first-class collection (`sessionService.ts`). Each login creates one row; `authGuard` resolves it on every request:
+
+1. Verify the access token (signature, issuer, audience).
+2. Load the session **with** its user, territory, role, and permissions in one Prisma include (`loadSessionWithUser`) and reject missing/revoked/expired rows or `Restricted` users.
+3. If the access token is missing or expired and a valid refresh cookie exists, rotate the refresh token, set fresh cookies on the response, and continue the same request.
+4. Attach `req.user`, `req.session`, and the audit actor. `/api/auth/me` reuses `req.session` and performs no extra session query.
+
+Rotation is atomic (`updateMany` with the current hash as a compare-and-set). The previously issued token remains valid for `REFRESH_GRACE_SECONDS` (default 45) so parallel requests do not log the operator out; presenting the previous token in that window issues an access token only, and the winning response owns the new refresh cookie. Older tokens revoke the session. `Session.expiresAt` is login + `SESSION_ABSOLUTE_DAYS` (default 30) and refresh never extends it. Logout and "revoke all" set `revokedAt`; `SystemUser.status === "Restricted"` revokes every session and blocks refresh.
 
 ### Data scope
 
@@ -176,7 +206,7 @@ That scope is not a replacement for module permissions: a role still needs the m
 | `AppError` | `status` is `fail` for 4xx and `error` for 5xx. `isOperational` defaults to `true` |
 | `handleZodError` | 400, `errors: [{ field, message }]`, message lists `field (message)` |
 | `handlePrismaError` | P2002 → 400 duplicate, P2025 → 404, P2003/P2014/P2000/P2023 → 400, connection errors → 500 |
-| `notFoundHandler` | 404 `Cannot find <url> on this server` |
+| `notFoundHandler` | 404 `Route not found: <METHOD> <path>` for any unmatched path or method (final catch-all, before `globalErrorHandler`) |
 
 ```json
 { "success": false, "statusCode": 400, "status": "fail", "message": "Validation failed: body.email (Invalid email format)", "errors": [{ "field": "body.email", "message": "Invalid email format" }] }
@@ -192,14 +222,24 @@ That scope is not a replacement for module permissions: a role still needs the m
 6. Do not put passwords, hashes, JWTs, or connection strings in messages or logs.
 7. Do not add a catch-all route that returns `200`. Do not swallow a rejection with an empty `catch`. `unhandledRejection` in `server.ts` shuts the process down.
 
-`loginOperator` still uses `sendResponse(res, 400, ...)` for a missing email or password. New handlers throw `AppError`. Auth 401 and 403 text is in [AUTHENTICATION.md](./AUTHENTICATION.md).
+Unknown-route behavior details:
+
+- The final catch-all is `app.use(notFoundHandler)` in `app.ts`, placed after `GET /`, `GET /api`, and `GET /api/health`, and immediately before `globalErrorHandler`. It handles every method (GET, POST, PUT, PATCH, DELETE, HEAD, …) and every path, API or not.
+- It throws `AppError("Route not found: <METHOD> <originalUrl>", 404)`. `statusCode` is `404`, `status` is `fail`, and the body is JSON. The query string is preserved.
+- A path that matches a mounted router but no route inside it runs that router's middleware first. A guarded router therefore returns `401`/`403` for an unauthenticated or unauthorized caller instead of `404` (for example `GET /api/audit-logs/not-a-route`).
+- A malformed JSON body is rejected by `express.json()` with `400` before routing; that is a client body error, not a missing route.
+- `OPTIONS` is answered by the CORS preflight middleware (`204`), which is standard and required for cross-origin writes.
+- Production responses never include `stack` (the global handler only adds it when `NODE_ENV` is `development`).
+- Route/error handling belongs in `app.ts`; `server.ts` only starts and stops the HTTP listener.
+
+Auth failures use `AppError`: `401` for unknown email, wrong password, missing/invalid/expired sessions, and reused refresh tokens; `403` for a restricted account, a denied role, a denied module action, or a failed CSRF check. Auth 401 and 403 text is in [AUTHENTICATION.md](./AUTHENTICATION.md#status-codes).
 
 ## Territory assignments
 
 `Territory` is the master for territory names, divisions, and active status. `SystemUser`, `Doctor`, `DoctorVisitLog`, `Staff`, `Client`, `Order`, `DeliveryCollection`, `Wholesaler`, `MioZoneAllocation`, and `TerritoryTarget` have an indexed `territoryId` ObjectId and `territoryRef` relation. Deleting a referenced master is restricted. IDs remain nullable for legacy MongoDB documents and optional doctor/staff assignments; `territory` strings remain canonical labels for existing lists, invoices, filters, and exports.
 
 - Resolve assignment writes through `src/services/territoryAssignment.ts`; store the master ID and canonical name together. An ID takes precedence over a supplied label. Imports and legacy callers may submit an exact, case-insensitive master name. Unknown IDs, unknown or ambiguous names, and newly assigned inactive territories throw `AppError` 400. Existing inactive assignments may be retained.
-- `POST /api/rbac/users` requires `territoryId`. Updates may omit assignment fields to preserve the existing territory. User list, provisioning, editing, login, and refresh responses include the ID; user/session responses also expose `territoryRef`. Territory assignments do not grant permissions or automatically scope business data.
+- `POST /api/rbac/users` requires `territoryId`. Updates may omit assignment fields to preserve the existing territory. User list, provisioning, editing, login, and `/auth/me` responses include the ID; user/session responses also expose `territoryRef`. Territory assignments do not grant permissions or automatically scope business data.
 - Doctors and staff may clear an optional assignment; clear both ID and label. Clients, orders, collections, wholesalers, zones, and targets require a master for new assignments. An order may inherit its client's assignment. Client and collection forms send `territoryId` with the canonical name; their Division and Territory Station pattern is in [FRONTEND_GUIDELINES.md](./FRONTEND_GUIDELINES.md#division-and-territory-selection).
 - Zone allocation derives division from the master and synchronizes the staff territory in the same transaction. Territory analytics uses master records, matching operations by ID with exact-name fallback for legacy rows. Do not invent territories or infer divisions from name fragments.
 - New collection invoice defaults came from the retired `GET /api/collections/order-context/:orderId` flow. The simplified register no longer edits territory or creates receipts; sales booking supplies the invoice's recorded territory, MIO, and pharmacy when the row is created.
@@ -335,6 +375,8 @@ Operators update their own name and profile picture from the Account Overview di
 
 ## Other constraints
 
-There is no server file upload or multipart parsing. Images go from the browser directly to Cloudinary using a backend-signed payload; the API stores only the validated URL. Bulk import accepts a JSON array. Logs are `console` plus `AuditLog`. Passwords and refresh tokens are hashed. Session cookies (`accessToken`, `refreshToken`) are HttpOnly and never appear in a response body. Most business routes are still unauthenticated. CORS uses an explicit origin allow-list with credentials enabled.
+Login throttle counters live in the `LoginAttempt` collection (`key`, `failures`, `windowStartedAt`, `lockedUntil`, `expiresAt`) so every API instance shares them; increments are compare-and-set, and an optional TTL index on `expiresAt` cleans expired rows. `SystemUser.refreshTokenHash` is restored as a deprecated, unused field for an additive-only schema diff and is removed by a later cleanup release.
 
-New module: schema and `db push`, `validations/{module}Validation.ts`, `services/{module}Service.ts`, `controllers/{module}Controller.ts` with `catchAsync` and `sendResponse`, `routes/{module}Routes.ts` mounted in `app.ts`, then `ALL_SYSTEM_MODULES` and `ROUTE_FEATURES` if it is a permission screen. Sensitive mutations call `requireAuth()`.
+There is no server file upload or multipart parsing. Images go from the browser directly to Cloudinary using a backend-signed payload; the API stores only the validated URL. Bulk import accepts a JSON array. Logs are `console` plus `AuditLog`. Passwords are hashed; session tokens are never returned in a response body or stored in client storage. Every route authenticates except login, logout, and the health/status endpoints. Helmet sets API security headers, CORS uses an explicit origin allow-list with credentials enabled, and cross-site deployments additionally require the `x-csrf-token` header. Login failures are throttled in-process (`loginRateLimit`); a multi-instance deployment should share that store.
+
+New module: schema and `db push`, `validations/{module}Validation.ts`, `services/{module}Service.ts`, `controllers/{module}Controller.ts` with `catchAsync` and `sendResponse`, `routes/{module}Routes.ts` mounted in `app.ts`, then `ALL_SYSTEM_MODULES` and `ROUTE_FEATURES` if it is a permission screen. Every router starts with `router.use(authGuard)`; sensitive reads and every mutation add `requirePermission(moduleName, action)`. `npm run test:routes` fails if a route lacks a guard.

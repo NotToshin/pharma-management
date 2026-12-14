@@ -27,6 +27,27 @@ export const getAllClients = catchAsync(async (req: Request, res: Response) => {
   );
 });
 
+export const getClientStats = catchAsync(async (req: Request, res: Response) => {
+  const stats = await clientService.getClientStats(resolveDataScope(req.user));
+  res.setHeader("Cache-Control", "no-store");
+  sendResponse(res, 200, "Client statistics retrieved successfully", stats);
+});
+
+export const getClientOptions = catchAsync(async (req: Request, res: Response) => {
+  const options = await clientService.getClientOptions(
+    {
+      search: typeof req.query.search === "string" ? req.query.search : undefined,
+      searchTerm:
+        typeof req.query.searchTerm === "string" ? req.query.searchTerm : undefined,
+      limit: typeof req.query.limit === "string" ? req.query.limit : undefined,
+    },
+    resolveDataScope(req.user)
+  );
+
+  res.setHeader("Cache-Control", "no-store");
+  sendResponse(res, 200, "Client options retrieved successfully", options);
+});
+
 export const getClientById = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
   const client = await clientService.getClientById(id, resolveDataScope(req.user));

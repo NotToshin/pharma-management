@@ -1,0 +1,665 @@
+{
+  "measuredAt": "2026-12-12T17:53:05.715Z",
+  "suffix": 1797097974332,
+  "flows": [
+    {
+      "flow": "client",
+      "create": {
+        "status": 201,
+        "timeMs": 908.6952,
+        "bytes": 615,
+        "prismaCalls": 8,
+        "prismaMs": 841.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.6852
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 159.8803
+          },
+          "client.findUnique": {
+            "count": 1,
+            "ms": 55.935
+          },
+          "territory.findUnique": {
+            "count": 1,
+            "ms": 52.1902
+          },
+          "client.create": {
+            "count": 1,
+            "ms": 179.3303
+          },
+          "auditLog.findFirst": {
+            "count": 1,
+            "ms": 55.9527
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 112.8381
+          },
+          "auditLog.create": {
+            "count": 1,
+            "ms": 173.0583
+          }
+        },
+        "json": {
+          "success": true,
+          "statusCode": 201,
+          "message": "Client created successfully",
+          "data": {
+            "id": "6b1d89f7adf7534d5b62925d",
+            "clientCode": "AKP-CL-9546",
+            "pharmacyName": "Perf Audit Pharmacy 1797097974332",
+            "proprietor": "Perf Audit",
+            "phone": "01700000000",
+            "drugLicenseNo": "N/A",
+            "tradeLicenseNo": "N/A",
+            "address": "Perf audit address",
+            "territory": "Agrabad C/A",
+            "territoryId": "6adf818e501a370b37846d80",
+            "assignedMio": "Unassigned",
+            "creditLimitBDT": 1000,
+            "outstandingBalanceBDT": 0,
+            "creditTermDays": 30,
+            "status": "Active / Healthy",
+            "lastBilledDate": "12 Dec 2026",
+            "createdAt": "2026-12-12T17:52:55.675Z",
+            "updatedAt": "2026-12-12T17:52:55.675Z"
+          }
+        },
+        "message": "Client created successfully"
+      },
+      "cleanup": {
+        "status": 200,
+        "timeMs": 714.0195,
+        "bytes": 73,
+        "prismaCalls": 7,
+        "prismaMs": 703.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.2553
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 221.829
+          },
+          "client.findUnique": {
+            "count": 1,
+            "ms": 55.0705
+          },
+          "client.delete": {
+            "count": 1,
+            "ms": 54.0073
+          },
+          "auditLog.findFirst": {
+            "count": 1,
+            "ms": 52.0693
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 105.4142
+          },
+          "auditLog.create": {
+            "count": 1,
+            "ms": 158.6669
+          }
+        },
+        "json": {
+          "success": true,
+          "statusCode": 200,
+          "message": "Client deleted successfully"
+        },
+        "message": "Client deleted successfully"
+      },
+      "createdId": "6b1d89f7adf7534d5b62925d"
+    },
+    {
+      "flow": "doctor",
+      "create": {
+        "status": 201,
+        "timeMs": 881.4571,
+        "bytes": 571,
+        "prismaCalls": 8,
+        "prismaMs": 856.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.5831
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 166.6119
+          },
+          "doctor.findUnique": {
+            "count": 1,
+            "ms": 58.4262
+          },
+          "territory.findUnique": {
+            "count": 1,
+            "ms": 54.7263
+          },
+          "doctor.create": {
+            "count": 1,
+            "ms": 181.8478
+          },
+          "auditLog.findFirst": {
+            "count": 1,
+            "ms": 56.4666
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 115.0826
+          },
+          "auditLog.create": {
+            "count": 1,
+            "ms": 170.1259
+          }
+        },
+        "json": {
+          "success": true,
+          "statusCode": 201,
+          "message": "Doctor created successfully",
+          "data": {
+            "id": "6b1d89f8adf7534d5b62925f",
+            "doctorName": "Perf Audit Doctor 1797097974332",
+            "phone": "01700000001",
+            "bmdcRegNumber": "PERF-1797097974332",
+            "specialtyAndInstitute": "Perf Audit",
+            "chamber": "Perf Audit Chamber",
+            "territory": "Agrabad C/A",
+            "territoryId": "6adf818e501a370b37846d80",
+            "territoryAndMio": "Unassigned",
+            "assignedMio": null,
+            "email": "perf.doctor.1797097974332@example.test",
+            "tier": "Tier A",
+            "patientVolumeDaily": 1,
+            "createdAt": "2026-12-12T17:52:56.591Z",
+            "updatedAt": "2026-12-12T17:52:56.591Z"
+          }
+        },
+        "message": "Doctor created successfully"
+      },
+      "cleanup": {
+        "status": 200,
+        "timeMs": 702.0729,
+        "bytes": 73,
+        "prismaCalls": 7,
+        "prismaMs": 695.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.5606
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 211.5287
+          },
+          "doctor.findUnique": {
+            "count": 1,
+            "ms": 55.4553
+          },
+          "doctor.delete": {
+            "count": 1,
+            "ms": 58.6354
+          },
+          "auditLog.findFirst": {
+            "count": 1,
+            "ms": 55.7596
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 105.1746
+          },
+          "auditLog.create": {
+            "count": 1,
+            "ms": 156.8258
+          }
+        },
+        "json": {
+          "success": true,
+          "statusCode": 200,
+          "message": "Doctor deleted successfully"
+        },
+        "message": "Doctor deleted successfully"
+      },
+      "createdId": "6b1d89f8adf7534d5b62925f"
+    },
+    {
+      "flow": "territory",
+      "create": {
+        "status": 201,
+        "timeMs": 813.0671,
+        "bytes": 281,
+        "prismaCalls": 7,
+        "prismaMs": 795.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.702
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 166.7298
+          },
+          "territory.findFirst": {
+            "count": 1,
+            "ms": 53.536
+          },
+          "territory.create": {
+            "count": 1,
+            "ms": 176.0328
+          },
+          "auditLog.findFirst": {
+            "count": 1,
+            "ms": 55.7526
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 115.2454
+          },
+          "auditLog.create": {
+            "count": 1,
+            "ms": 171.6303
+          }
+        },
+        "json": {
+          "success": true,
+          "statusCode": 201,
+          "message": "Territory created successfully",
+          "data": {
+            "id": "6b1d89f9adf7534d5b629261",
+            "name": "Perf Audit Territory 1797097974332",
+            "division": "Perf Audit",
+            "status": "Active",
+            "createdAt": "2026-12-12T17:52:57.428Z",
+            "updatedAt": "2026-12-12T17:52:57.428Z"
+          }
+        },
+        "message": "Territory created successfully"
+      },
+      "cleanup": {
+        "status": 200,
+        "timeMs": 1863.9643,
+        "bytes": 281,
+        "prismaCalls": 17,
+        "prismaMs": 6862.2,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.1569
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 170.5631
+          },
+          "territory.findUnique": {
+            "count": 1,
+            "ms": 54.0825
+          },
+          "client.count": {
+            "count": 1,
+            "ms": 565.7581
+          },
+          "order.count": {
+            "count": 1,
+            "ms": 565.4637
+          },
+          "deliveryCollection.count": {
+            "count": 1,
+            "ms": 565.3197
+          },
+          "staff.count": {
+            "count": 1,
+            "ms": 565.1924
+          },
+          "doctor.count": {
+            "count": 1,
+            "ms": 564.8941
+          },
+          "doctorVisitLog.count": {
+            "count": 1,
+            "ms": 564.49
+          },
+          "wholesaler.count": {
+            "count": 1,
+            "ms": 564.3361
+          },
+          "systemUser.count": {
+            "count": 1,
+            "ms": 564.2685
+          },
+          "mioZoneAllocation.count": {
+            "count": 1,
+            "ms": 564.2063
+          },
+          "territoryTarget.count": {
+            "count": 1,
+            "ms": 564.1417
+          },
+          "territory.delete": {
+            "count": 1,
+            "ms": 596.1589
+          },
+          "auditLog.findFirst": {
+            "count": 1,
+            "ms": 57.5977
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 115.7122
+          },
+          "auditLog.create": {
+            "count": 1,
+            "ms": 165.8228
+          }
+        },
+        "json": {
+          "success": true,
+          "statusCode": 200,
+          "message": "Territory deleted successfully",
+          "data": {
+            "id": "6b1d89f9adf7534d5b629261",
+            "name": "Perf Audit Territory 1797097974332",
+            "division": "Perf Audit",
+            "status": "Active",
+            "createdAt": "2026-12-12T17:52:57.428Z",
+            "updatedAt": "2026-12-12T17:52:57.428Z"
+          }
+        },
+        "message": "Territory deleted successfully"
+      },
+      "createdId": "6b1d89f9adf7534d5b629261"
+    },
+    {
+      "flow": "staff",
+      "create": {
+        "status": 201,
+        "timeMs": 1520.0647,
+        "bytes": 931,
+        "prismaCalls": 10,
+        "prismaMs": 1493.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.9711
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 171.872
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 55.818
+          },
+          "role.findUnique": {
+            "count": 1,
+            "ms": 55.8873
+          },
+          "territory.findUnique": {
+            "count": 1,
+            "ms": 55.2647
+          },
+          "staff.create": {
+            "count": 1,
+            "ms": 416.5587
+          },
+          "auditLog.findFirst": {
+            "count": 1,
+            "ms": 56.3365
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 131.4195
+          },
+          "auditLog.create": {
+            "count": 1,
+            "ms": 440.6582
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 54.0637
+          }
+        },
+        "json": {
+          "success": true,
+          "statusCode": 201,
+          "message": "Staff created successfully",
+          "data": {
+            "id": "6b1d89faadf7534d5b629263",
+            "empId": "AKP-2026004",
+            "fullName": "Perf Audit Staff 1797097974332",
+            "avatar": "",
+            "phone": "01700000002",
+            "email": "perf.staff.1797097974332@example.test",
+            "nidNumber": "N/A",
+            "fathersName": "N/A",
+            "mothersName": "N/A",
+            "address": "N/A",
+            "department": "Perf Audit",
+            "territory": "Agrabad C/A",
+            "territoryId": "6adf818e501a370b37846d80",
+            "supervisor": "Toshin Bin Azad (Head of HR)",
+            "workSchedule": null,
+            "emergencyName": null,
+            "emergencyRelationship": null,
+            "emergencyPhone": null,
+            "status": "ACTIVE",
+            "joiningDate": "2026-12-12T17:52:58.372Z",
+            "createdAt": "2026-12-12T17:52:58.380Z",
+            "updatedAt": "2026-12-12T17:52:58.380Z",
+            "roleId": "6adb4ce206c2df8a5438548c",
+            "role": {
+              "id": "6adb4ce206c2df8a5438548c",
+              "name": "Super Administrator",
+              "permissions": [
+                "ALL_ACCESS",
+                "VIEW_DASHBOARD"
+              ],
+              "createdAt": "2026-10-23T12:02:42.654Z",
+              "updatedAt": "2026-10-23T12:02:42.654Z"
+            }
+          }
+        },
+        "message": "Staff created successfully"
+      },
+      "cleanup": {
+        "status": 200,
+        "timeMs": 1075.2601,
+        "bytes": 72,
+        "prismaCalls": 8,
+        "prismaMs": 1061.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 58.0222
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.8819
+          },
+          "staff.findUnique": {
+            "count": 1,
+            "ms": 57.2789
+          },
+          "salary.deleteMany": {
+            "count": 1,
+            "ms": 165.2041
+          },
+          "staff.delete": {
+            "count": 1,
+            "ms": 270.2833
+          },
+          "auditLog.findFirst": {
+            "count": 1,
+            "ms": 56.9883
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 117.9677
+          },
+          "auditLog.create": {
+            "count": 1,
+            "ms": 167.1488
+          }
+        },
+        "json": {
+          "success": true,
+          "statusCode": 200,
+          "message": "Staff deleted successfully"
+        },
+        "message": "Staff deleted successfully"
+      },
+      "createdId": "6b1d89faadf7534d5b629263"
+    },
+    {
+      "flow": "salary",
+      "create": {
+        "status": 201,
+        "timeMs": 1088.765,
+        "bytes": 1481,
+        "prismaCalls": 7,
+        "prismaMs": 1070.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.0914
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 170.6952
+          },
+          "staff.findUnique": {
+            "count": 1,
+            "ms": 58.506
+          },
+          "salary.upsert": {
+            "count": 1,
+            "ms": 329.7911
+          },
+          "auditLog.findFirst": {
+            "count": 1,
+            "ms": 56.6495
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 234.1382
+          },
+          "auditLog.create": {
+            "count": 1,
+            "ms": 164.2182
+          }
+        },
+        "json": {
+          "success": true,
+          "statusCode": 201,
+          "message": "Salary record saved successfully",
+          "data": {
+            "id": "6b1d89fbadf7534d5b629266",
+            "staffId": "6ae0d41d51316a305b2dcd8d",
+            "payPeriod": "Perf Audit 1797097974332",
+            "baseSalary": 1000,
+            "houseRent": 0,
+            "medicalAllowance": 0,
+            "conveyanceTaDa": 0,
+            "salesIncentive": 0,
+            "specialBonus": 0,
+            "providentFund": 0,
+            "taxDeduction": 0,
+            "otherDeductions": 0,
+            "leaveDays": 0,
+            "netPay": 1000,
+            "paymentStatus": "PENDING",
+            "effectiveDate": "2026-12-12T17:52:59.789Z",
+            "createdAt": "2026-12-12T17:52:59.798Z",
+            "updatedAt": "2026-12-12T17:52:59.798Z",
+            "staff": {
+              "id": "6ae0d41d51316a305b2dcd8d",
+              "empId": "AKP-2026001",
+              "fullName": "Arafat",
+              "avatar": null,
+              "phone": "+880 2149889456",
+              "email": "yeasin@pharma.com",
+              "nidNumber": "54654321654",
+              "fathersName": "fdasfas",
+              "mothersName": "fasdfasf",
+              "address": "N/A",
+              "department": "Administrative",
+              "territory": "Dhaka",
+              "territoryId": "6ae6e0cfea79fa7232e25707",
+              "supervisor": "Toshin Bin Azad (Human Resource)",
+              "workSchedule": "Sat - Thu (8:30 AM - 5:30 PM)",
+              "emergencyName": "Yeasin",
+              "emergencyRelationship": "father",
+              "emergencyPhone": "0154654654",
+              "status": "ACTIVE",
+              "joiningDate": "2026-10-26T18:00:00.000Z",
+              "createdAt": "2026-10-27T16:41:00.962Z",
+              "updatedAt": "2026-11-25T18:05:54.866Z",
+              "roleId": "6ae027dc105ed87c4191b902",
+              "role": {
+                "id": "6ae027dc105ed87c4191b902",
+                "name": "Medical Information Officer",
+                "permissions": [
+                  "Target Vs Achievement",
+                  "Territory Sales Breakdown",
+                  "Sales Orders",
+                  "Pharmacy Clients"
+                ],
+                "createdAt": "2026-10-27T04:26:04.492Z",
+                "updatedAt": "2026-12-06T09:22:06.971Z"
+              }
+            }
+          }
+        },
+        "message": "Salary record saved successfully"
+      },
+      "cleanup": {
+        "status": 200,
+        "timeMs": 728.5351,
+        "bytes": 80,
+        "prismaCalls": 7,
+        "prismaMs": 718.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 57.6042
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 163.6653
+          },
+          "salary.findUnique": {
+            "count": 1,
+            "ms": 107.3926
+          },
+          "salary.delete": {
+            "count": 1,
+            "ms": 54.1273
+          },
+          "auditLog.findFirst": {
+            "count": 1,
+            "ms": 52.6243
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 115.6793
+          },
+          "auditLog.create": {
+            "count": 1,
+            "ms": 167.6597
+          }
+        },
+        "json": {
+          "success": true,
+          "statusCode": 200,
+          "message": "Salary record deleted successfully"
+        },
+        "message": "Salary record deleted successfully"
+      },
+      "createdId": "6b1d89fbadf7534d5b629266"
+    }
+  ]
+}

@@ -1,30 +1,70 @@
 import { Router } from "express";
 import {
-  getAllAdjustments,
-  getAdjustmentMetrics,
-  getAdjustmentById,
   createAdjustment,
+  deleteAdjustment,
+  getAllAdjustments,
+  getAdjustmentById,
+  getAdjustmentMetrics,
   updateAdjustment,
   updateAdjustmentStatus,
-  deleteAdjustment,
 } from "../controllers/stockAdjustmentController";
+import { authGuard, requirePermission } from "../middlewares/authGuard";
 import { validateBody, validateParams, validateQuery } from "../utils/validate";
 import {
   createStockAdjustmentSchema,
+  queryStockAdjustmentSchema,
+  stockAdjustmentIdParamSchema,
   updateStockAdjustmentSchema,
   updateStockAdjustmentStatusSchema,
-  stockAdjustmentIdParamSchema,
-  queryStockAdjustmentSchema,
 } from "../validations/stockAdjustmentValidation";
 
 const router = Router();
 
-router.get("/metrics", getAdjustmentMetrics);
-router.get("/", validateQuery(queryStockAdjustmentSchema), getAllAdjustments);
-router.get("/:id", validateParams(stockAdjustmentIdParamSchema), getAdjustmentById);
-router.post("/", validateBody(createStockAdjustmentSchema), createAdjustment);
-router.put("/:id", validateParams(updateStockAdjustmentSchema), validateBody(updateStockAdjustmentSchema), updateAdjustment);
-router.patch("/:id/status", validateParams(updateStockAdjustmentStatusSchema), validateBody(updateStockAdjustmentStatusSchema), updateAdjustmentStatus);
-router.delete("/:id", validateParams(stockAdjustmentIdParamSchema), deleteAdjustment);
+const MODULE = "Stock Adjustments";
+
+router.use(authGuard);
+
+router.get("/metrics", requirePermission(MODULE, "read"), getAdjustmentMetrics);
+router.get(
+  "/",
+  requirePermission(MODULE, "read"),
+  validateQuery(queryStockAdjustmentSchema),
+  getAllAdjustments
+);
+router.get(
+  "/:id",
+  requirePermission(MODULE, "read"),
+  validateParams(stockAdjustmentIdParamSchema),
+  getAdjustmentById
+);
+router.post(
+  "/",
+  requirePermission(MODULE, "create"),
+  validateBody(createStockAdjustmentSchema),
+  createAdjustment
+);
+// The matrix exposes read/create/delete for this module; editing a pending
+// adjustment is therefore guarded by the create grant it was raised with.
+router.put(
+  "/:id",
+  requirePermission(MODULE, "create"),
+  validateParams(updateStockAdjustmentSchema),
+  validateBody(updateStockAdjustmentSchema),
+  updateAdjustment
+);
+// Approving or rejecting a write-off is the module's special action.
+router.patch(
+  "/:id/status",
+  requirePermission(MODULE, "specialGranted"),
+  validateParams(updateStockAdjustmentStatusSchema),
+  validateBody(updateStockAdjustmentStatusSchema),
+  updateAdjustmentStatus
+);
+router.delete(
+  "/:id",
+  requirePermission(MODULE, "delete"),
+  validateParams(stockAdjustmentIdParamSchema),
+  deleteAdjustment
+);
 
 export default router;

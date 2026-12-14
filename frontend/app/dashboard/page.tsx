@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { apiFetch, getEndpoint } from "@/lib/api"
 import {
@@ -16,15 +17,6 @@ import { Button } from "@/components/ui/button"
 import PermissionGate from "@/components/permission-gate"
 import { usePermission } from "@/hooks/usePermission"
 import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from "recharts"
-import {
   TrendingUp,
   Banknote,
   Boxes,
@@ -37,6 +29,11 @@ import {
   ArrowRight,
   Building2,
 } from "lucide-react"
+
+const RunRateChart = dynamic(() => import("@/components/charts/run-rate-chart"), {
+  ssr: false,
+  loading: () => <div className="h-[280px] w-full animate-pulse rounded-xl bg-slate-100" />,
+})
 
 export default function MasterExecutiveDashboardPage() {
   const { can, ready } = usePermission()
@@ -328,71 +325,7 @@ export default function MasterExecutiveDashboardPage() {
           </div>
 
           <div className="h-[280px] w-full pt-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={dashboardData.monthlyRunRate}
-                margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-              >
-                <defs>
-                  <linearGradient id="colorBilled" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#23496D" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#23496D" stopOpacity={0.0} />
-                  </linearGradient>
-                  <linearGradient id="colorCash" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  vertical={false}
-                  stroke="#f1f5f9"
-                />
-                <XAxis
-                  dataKey="month"
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: 11, fill: "#71717A" }}
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: 11, fill: "#71717A" }}
-                />
-                <Tooltip
-                  cursor={{ stroke: "#e2e8f0" }}
-                  contentStyle={{
-                    borderRadius: "10px",
-                    border: "1px solid #e2e8f0",
-                    fontSize: "11px",
-                  }}
-                  formatter={(val: any) => [`৳${val} Lakh`, ""]}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="Revenue"
-                  stroke="#23496D"
-                  strokeWidth={2.5}
-                  fillOpacity={1}
-                  fill="url(#colorBilled)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="Collections"
-                  stroke="#10b981"
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#colorCash)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="Burn"
-                  stroke="#cbd5e1"
-                  strokeWidth={1.5}
-                  fillOpacity={0}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+            <RunRateChart data={dashboardData.monthlyRunRate} />
           </div>
         </Card>
         </PermissionGate>

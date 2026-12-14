@@ -4,7 +4,6 @@ import PermissionGate from "@/components/permission-gate"
 
 import * as React from "react"
 import { API_URL, apiFetch } from "@/lib/api"
-import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
 import { Card } from "@/components/ui/card"
@@ -122,9 +121,10 @@ export interface EmployeeSalary {
 interface TreasuryAccount {
   id: string
   accountTitle: string
-  institution: string
-  balance: number
-  accountNumber: string
+  category?: "BANK" | "CASH" | string
+  institution?: string
+  balance?: number
+  accountNumber?: string
 }
 
 const parseSalaryRecord = (sal: any, fallbackMonth: string): EmployeeSalary => {
@@ -251,9 +251,9 @@ export default function SalaryManagementPage() {
       setLoading(true)
 
       const [staffRes, salaryRes, accountsRes] = await Promise.all([
-        apiFetch(`${API_URL}/staff`).catch(() => null),
+        apiFetch(`${API_URL}/staff/options`).catch(() => null),
         apiFetch(`${API_URL}/salary?month=${encodeURIComponent(selectedMonth)}`).catch(() => null),
-        apiFetch(`${API_URL}/account-ledger/accounts`).catch(() => null),
+        apiFetch(`${API_URL}/account-ledger/accounts/options`).catch(() => null),
       ])
 
       const staffRaw = staffRes && staffRes.ok ? await staffRes.json() : []
@@ -691,7 +691,8 @@ export default function SalaryManagementPage() {
   }
 
   // Export Payroll to Excel Spreadsheet
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
+    const XLSX = await import("xlsx")
     if (salaries.length === 0) {
       toast.info(`No salary records to export for ${selectedMonth}.`)
       return
@@ -1896,17 +1897,11 @@ export default function SalaryManagementPage() {
                         No bank accounts registered in Treasury
                       </SelectItem>
                     ) : (
-                      treasuryAccounts.map((acc) => {
-                        const bal = Number(acc.balance || 0);
-                        const formattedBal = bal < 0 
-                          ? `-৳${Math.abs(bal).toLocaleString("en-IN")}`
-                          : `৳${bal.toLocaleString("en-IN")}`;
-                        return (
-                          <SelectItem key={acc.id} value={acc.id}>
-                            {acc.accountTitle} ({acc.institution}) — Balance: {formattedBal}
-                          </SelectItem>
-                        );
-                      })
+                      treasuryAccounts.map((acc) => (
+                        <SelectItem key={acc.id} value={acc.id}>
+                          {acc.accountTitle} ({acc.category})
+                        </SelectItem>
+                      ))
                     )}
                   </SelectContent>
                 </Select>

@@ -87,6 +87,18 @@ export const deletePurchaseOrder = catchAsync(async (req: Request, res: Response
 // Wholesalers Registry Endpoints
 // ─────────────────────────────────────────────
 
+export const getWholesalerOptions = catchAsync(async (_req: Request, res: Response) => {
+  const options = await purchaseOrderService.getWholesalerOptions();
+  res.setHeader("Cache-Control", "no-store");
+  sendResponse(res, 200, "Wholesaler options retrieved successfully", options);
+});
+
+export const getInventoryPriceOptions = catchAsync(async (_req: Request, res: Response) => {
+  const options = await purchaseOrderService.getInventoryPriceOptions();
+  res.setHeader("Cache-Control", "no-store");
+  sendResponse(res, 200, "Inventory purchase prices retrieved successfully", options);
+});
+
 export const getAllWholesalers = catchAsync(async (req: Request, res: Response) => {
   const wholesalers = await purchaseOrderService.getAllWholesalers();
   sendResponse(res, 200, "Wholesalers retrieved successfully", wholesalers);

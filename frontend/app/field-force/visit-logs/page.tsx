@@ -6,7 +6,6 @@ import * as React from "react"
 import { MasterTerritorySelect } from "@/components/master-territory-select"
 import { DivisionTerritoryFields } from "@/components/division-territory-fields"
 import { groupTerritories, useTerritories } from "@/hooks/use-territories"
-import * as XLSX from "xlsx"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -329,23 +328,14 @@ export default function DoctorVisitLogsPage() {
   // KPI overview aggregates over the complete dataset (list stays server-driven)
   const refreshKpis = React.useCallback(async () => {
     try {
-      const res = await apiFetch(getEndpoint("/visit-logs?limit=0")).catch(() => null)
+      const res = await apiFetch(getEndpoint("/visit-logs/stats")).catch(() => null)
       if (res && res.ok) {
         const result = await res.json()
-        const rawData = Array.isArray(result) ? result : result.data || []
-        const highPotentialCount = rawData.filter(
-          (l: any) => l.feedback === "High Potential"
-        ).length
-        const samplesHandedOut = rawData.reduce((sum: number, item: any) => {
-          const given = item.samplesGiven ? String(item.samplesGiven) : ""
-          if (!given || given.toLowerCase() === "none") return sum
-          const numbers = given.match(/\d+/g)
-          if (numbers) {
-            return sum + numbers.reduce((a, b) => a + parseInt(b, 10), 0)
-          }
-          return sum + 1
-        }, 0)
-        setKpiStats({ highPotentialCount, samplesHandedOut })
+        const stats = result?.data || result || {}
+        setKpiStats({
+          highPotentialCount: Number(stats.highPotentialCount) || 0,
+          samplesHandedOut: Number(stats.samplesHandedOut) || 0,
+        })
       }
     } catch (err) {
       console.error("Failed to fetch visit log KPIs from backend:", err)
@@ -355,7 +345,7 @@ export default function DoctorVisitLogsPage() {
   // Fetch doctor collection from backend
   const fetchDoctors = async () => {
     try {
-      const res = await apiFetch(getEndpoint("/doctors")).catch(() => null)
+      const res = await apiFetch(getEndpoint("/doctors/options")).catch(() => null)
       if (res && res.ok) {
         const result = await res.json()
         const rawData = Array.isArray(result) ? result : result.data || []
@@ -371,7 +361,7 @@ export default function DoctorVisitLogsPage() {
     try {
       setLoadingStaffMios(true)
       let list: any[] = []
-      const res = await apiFetch(getEndpoint("/staff?role=mio")).catch(() => null)
+      const res = await apiFetch(getEndpoint("/staff/options?role=mio")).catch(() => null)
       if (res && res.ok) {
         const json = await res.json()
         list = Array.isArray(json) ? json : json.data || []
@@ -384,7 +374,7 @@ export default function DoctorVisitLogsPage() {
         }
       }
       const miosOnly = list.filter((s: any) => {
-        const roleName = typeof s.role === "string" ? s.role : s.role?.name || ""
+        const roleName = s.roleName || (typeof s.role === "string" ? s.role : s.role?.name || "")
         const lower = roleName.toLowerCase()
         return lower.includes("mio") || lower.includes("medical information")
       })
@@ -709,6 +699,7 @@ export default function DoctorVisitLogsPage() {
 
   // Export Visit Logs to Excel (full dataset from server)
   const handleExportExcel = async () => {
+    const XLSX = await import("xlsx")
     const toastId = toast.loading("Preparing full doctor visit log export...")
     try {
       let exportLogs = logs
@@ -760,7 +751,8 @@ export default function DoctorVisitLogsPage() {
   }
 
   // Import Visit Logs from Excel
-  const handleImportExcel = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportExcel = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const XLSX = await import("xlsx")
     const file = e.target.files?.[0]
     if (!file) return
 

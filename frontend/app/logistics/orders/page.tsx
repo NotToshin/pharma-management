@@ -10,7 +10,6 @@ import { useRouter } from "next/navigation"
 import { API_URL, apiFetch } from "@/lib/api"
 import { isMioUser } from "@/lib/auth"
 import { usePermission } from "@/hooks/usePermission"
-import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
 import {
@@ -432,7 +431,9 @@ function StockProductPicker({
                   </span>
                 </span>
                 <span className="shrink-0 font-mono text-xs font-bold whitespace-nowrap text-slate-700">
-                  ৳{product.unitPrice.toLocaleString("en-IN")}
+                  {product.unitPrice > 0
+                    ? `৳${product.unitPrice.toLocaleString("en-IN")}`
+                    : "Rate on entry"}
                 </span>
               </button>
             )
@@ -582,16 +583,16 @@ function LogisticsOrdersContent() {
   const fetchSupportData = React.useCallback(async () => {
     try {
       const [clientRes, staffRes, invRes] = await Promise.all([
-        apiFetch(`${API_URL}/clients`, { cache: "no-store" }).catch(() => ({
+        apiFetch(`${API_URL}/clients/options`, { cache: "no-store" }).catch(() => ({
           ok: false,
           json: async () => [],
         })),
-        apiFetch(`${API_URL}/staff`).catch(() => ({
+        apiFetch(`${API_URL}/staff/options`).catch(() => ({
           ok: false,
           json: async () => [],
         })),
         // Connected directly to the live inventory batch ledger
-        apiFetch(`${API_URL}/inventory`).catch(() => ({
+        apiFetch(`${API_URL}/inventory/options`).catch(() => ({
           ok: false,
           json: async () => [],
         })),
@@ -709,13 +710,12 @@ function LogisticsOrdersContent() {
     setAssignedMio(
       isMioSession && sessionUser?.name ? sessionUser.name : (client.assignedMio || "")
     )
-    const avail = Math.max(
-      0,
-      client.creditLimitBDT - client.outstandingBalanceBDT
-    )
+    const creditLimit = Number(client.creditLimitBDT)
+    const outstanding = Number(client.outstandingBalanceBDT)
+    const hasCredit = Number.isFinite(creditLimit) && Number.isFinite(outstanding)
     setClientCreditNotice({
       status: client.status,
-      avail: String(avail),
+      avail: hasCredit ? String(Math.max(0, creditLimit - outstanding)) : "",
     })
     setPharmacySuggestions([])
   }
@@ -941,8 +941,8 @@ function LogisticsOrdersContent() {
       toast.error("Please specify at least one product description.")
       return
     }
-    if (validLineItems.some((item) => !Number.isInteger(item.quantity) || item.quantity <= 0 || !Number.isFinite(item.unitCost) || item.unitCost < 0)) {
-      toast.error("Enter positive whole quantities and valid non-negative unit prices.")
+    if (validLineItems.some((item) => !Number.isInteger(item.quantity) || item.quantity <= 0 || !Number.isFinite(item.unitCost) || item.unitCost <= 0)) {
+      toast.error("Enter positive whole quantities and a unit rate greater than zero.")
       return
     }
     if (discountMethod === "amount" && discountAmount > calculatedSubtotal) {
@@ -1100,6 +1100,8 @@ function LogisticsOrdersContent() {
   }
 
   const handleExportExcel = async () => {
+
+    const XLSX = await import("xlsx")
     if (totalCount === 0 && orders.length === 0) {
       toast.error("No orders available to export.")
       return

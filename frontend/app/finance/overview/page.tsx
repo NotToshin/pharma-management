@@ -1,6 +1,7 @@
 "use client"
 
 import PermissionGate from "@/components/permission-gate"
+import dynamic from "next/dynamic"
 
 import * as React from "react"
 import { SkeletonTableRows } from "@/components/ui/skeleton"
@@ -10,7 +11,6 @@ import {
   ServerListToolbar,
   useServerListQuery,
 } from "@/components/server-list-controls"
-import * as XLSX from "xlsx"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -38,15 +38,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from "recharts"
-import {
   TrendingUp,
   Receipt,
   Download,
@@ -60,6 +51,11 @@ import {
   Calendar as CalendarIcon,
   RefreshCw,
 } from "lucide-react"
+
+const CashFlowChart = dynamic(() => import("@/components/charts/cash-flow-chart"), {
+  ssr: false,
+  loading: () => <div className="h-[270px] w-full animate-pulse rounded-xl bg-slate-100" />,
+})
 
 interface MonthlyMetrics {
   month: string
@@ -145,13 +141,14 @@ export default function FinanceOverviewPage() {
   const [transactions, setTransactions] = React.useState<
     FinancialTransaction[]
   >([])
+  const [txLoading, setTxLoading] = React.useState(true)
 
   const fetchOverviewData = React.useCallback(async () => {
     try {
       setLoading(true)
 
       // Primary: Single source of truth from backend finance overview service
-      const overviewRes = await apiFetch(`/finance-overview/metrics?year=${selectedYear}&month=${selectedMonth}`).catch(() => null)
+      const overviewRes = await apiFetch(`/finance-overview/metrics?year=${selectedYear}&month=${selectedMonth}&${listQuery.queryKey}`).catch(() => null)
       if (overviewRes && overviewRes.ok) {
         const json = await overviewRes.json()
         const data = json.data
@@ -178,309 +175,37 @@ export default function FinanceOverviewPage() {
             annualNetProfitBDT: 0,
           })
           setMonthlyTrend(data.monthlyTrend || [])
+          const rows = Array.isArray(data.transactions) ? data.transactions : []
+          const meta = json.meta || {}
+          setTransactions(rows)
+          setTotalPages(meta.totalPage || meta.totalPages || 1)
+          setTotalCount(meta.total ?? rows.length)
+          setTxLoading(false)
           setLoading(false)
           return
         }
       }
 
-      const [ordRes, expRes, voucherRes, batchRes] = await Promise.all([
-        apiFetch("/orders").catch(() => ({
-          ok: false,
-          json: async () => [],
-        })),
-        apiFetch("/payments").catch(() => ({
-          ok: false,
-          json: async () => [],
-        })),
-        apiFetch("/expense-vouchers").catch(() => ({
-          ok: false,
-          json: async () => [],
-        })),
-        apiFetch("/inventory").catch(() => ({
-          ok: false,
-          json: async () => [],
-        })),
-      ])
-
-      const ordJson = ordRes.ok ? await ordRes.json() : []
-      const rawOrders: any[] = Array.isArray(ordJson) ? ordJson : ordJson?.data || []
-
-      const expJson = expRes.ok ? await expRes.json() : []
-      const standardExpenses: any[] = Array.isArray(expJson) ? expJson : expJson?.data || []
-
-      const voucherJson = voucherRes.ok ? await voucherRes.json() : []
-      const voucherExpenses: any[] = Array.isArray(voucherJson)
-        ? voucherJson
-        : voucherJson?.data?.vouchers || voucherJson?.data || []
-
-      const batchJson = batchRes.ok ? await batchRes.json() : []
-      const inventoryBatches: any[] = Array.isArray(batchJson) ? batchJson : batchJson?.data || []
-
-      const allExpenses: any[] = [
-        ...(Array.isArray(standardExpenses) ? standardExpenses : []),
-        ...(Array.isArray(voucherExpenses) ? voucherExpenses : []),
-      ]
-
-      const validOrders = (Array.isArray(rawOrders) ? rawOrders : []).filter(
-        (o) => o.status !== "Cancelled"
-      )
-
-      // Create a batch cost lookup map
-      const batchCostMap = new Map<string, number>()
-      ;(Array.isArray(inventoryBatches) ? inventoryBatches : []).forEach(
-        (b: any) => {
-          const name = (b.brandName || "").trim().toLowerCase()
-          if (name) batchCostMap.set(name, Number(b.unitPrice) || 0)
-        }
-      )
-
-      // 1. Calculate Monthly Trends
-      const trend: MonthlyMetrics[] = MONTH_NAMES.map((name, mIdx) => {
-        const monthOrders = validOrders.filter((o) => {
-          const dateStr = String(o.orderDate || o.createdAt || "")
-          const d = new Date(dateStr)
-          if (!isNaN(d.getTime())) {
-            return d.getFullYear() === selectedYear && d.getMonth() === mIdx
-          }
-          return (
-            dateStr.includes(name) && dateStr.includes(String(selectedYear))
-          )
-        })
-
-        const rev = monthOrders.reduce(
-          (sum, o) => sum + (Number(o.orderValue) || 0),
-          0
-        )
-        const coll = monthOrders
-          .filter(
-            (o) => o.status === "Delivered & Invoiced" || o.status === "Settled"
-          )
-          .reduce((sum, o) => sum + (Number(o.orderValue) || 0), 0)
-
-        const monthExpenses = allExpenses.filter((e) => {
-          const expDate = String(e.expenseDate || e.date || e.createdAt || "")
-          const d = new Date(expDate)
-          if (!isNaN(d.getTime())) {
-            return d.getFullYear() === selectedYear && d.getMonth() === mIdx
-          }
-          return (
-            expDate.includes(name) && expDate.includes(String(selectedYear))
-          )
-        })
-
-        const expTotal = monthExpenses.reduce(
-          (sum, e) => sum + (Number(e.amount || e.totalAmount) || 0),
-          0
-        )
-
-        return {
-          month: name,
-          monthIndex: mIdx,
-          year: selectedYear,
-          Revenue: Number((rev / 100000).toFixed(2)),
-          Collections: Number((coll / 100000).toFixed(2)),
-          Expenses: Number((expTotal / 100000).toFixed(2)),
-          rawRevenue: rev,
-          rawCollections: coll,
-          rawExpenses: expTotal,
-        }
-      })
-
-      setMonthlyTrend(trend)
-
-      // 2. Target Month Data Calculation
-      const targetMonthData = trend[selectedMonth] || {
-        rawRevenue: 0,
-        rawCollections: 0,
-        rawExpenses: 0,
-      }
-
-      const monthOrders = validOrders.filter((o) => {
-        const dateStr = String(o.orderDate || o.createdAt || "")
-        const d = new Date(dateStr)
-        if (!isNaN(d.getTime())) {
-          return (
-            d.getFullYear() === selectedYear && d.getMonth() === selectedMonth
-          )
-        }
-        return (
-          dateStr.includes(MONTH_NAMES[selectedMonth]) &&
-          dateStr.includes(String(selectedYear))
-        )
-      })
-
-      const ordersToEvaluate =
-        monthOrders.length > 0 ? monthOrders : validOrders
-
-      const currentEarn =
-        targetMonthData.rawRevenue > 0
-          ? targetMonthData.rawRevenue
-          : validOrders.reduce((sum, o) => sum + (Number(o.orderValue) || 0), 0)
-
-      const currentColl =
-        targetMonthData.rawCollections > 0
-          ? targetMonthData.rawCollections
-          : validOrders
-              .filter(
-                (o) =>
-                  o.status === "Delivered & Invoiced" || o.status === "Settled"
-              )
-              .reduce((sum, o) => sum + (Number(o.orderValue) || 0), 0)
-
-      // DA / TA (Operational Burn) pulled directly from Expense vouchers
-      const selectedMonthExpenses = allExpenses.filter((e) => {
-        const expDate = String(e.expenseDate || e.date || e.createdAt || "")
-        const d = new Date(expDate)
-        if (!isNaN(d.getTime())) {
-          return (
-            d.getFullYear() === selectedYear && d.getMonth() === selectedMonth
-          )
-        }
-        return (
-          expDate.includes(MONTH_NAMES[selectedMonth]) &&
-          expDate.includes(String(selectedYear))
-        )
-      })
-
-      const tadaBurn =
-        selectedMonthExpenses.length > 0
-          ? selectedMonthExpenses.reduce(
-              (sum, e) => sum + (Number(e.amount || e.totalAmount) || 0),
-              0
-            )
-          : allExpenses.reduce(
-              (sum, e) => sum + (Number(e.amount || e.totalAmount) || 0),
-              0
-            )
-
-      // Dynamic COGS: calculated from line item quantities and batch procurement cost
-      let dynamicCogs = 0
-      ordersToEvaluate.forEach((ord) => {
-        let items: any[] = []
-        if (Array.isArray(ord.itemsDetail)) {
-          items = ord.itemsDetail
-        } else if (typeof ord.itemsDetail === "string") {
-          try {
-            items = JSON.parse(ord.itemsDetail)
-          } catch {
-            items = []
-          }
-        }
-
-        if (items.length > 0) {
-          items.forEach((item) => {
-            const desc = (item.description || "").trim().toLowerCase()
-            const qty = Number(item.quantity) || 1
-            const cost = batchCostMap.get(desc) || Number(item.unitCost) || 0
-            dynamicCogs += qty * cost
-          })
-        } else {
-          // If no line items exist, default base manufacturing COGS is 50%
-          dynamicCogs += Math.round((Number(ord.orderValue) || 0) * 0.5)
-        }
-      })
-
-      // Avoid COGS exceeding revenue if retail price matches batch unit price directly
-      if (dynamicCogs >= currentEarn && currentEarn > 0) {
-        dynamicCogs = Math.round(currentEarn * 0.5)
-      }
-
-      // Exact Retained Profit and Margin calculation
-      const calculatedProfit = Math.max(0, currentEarn - dynamicCogs - tadaBurn)
-      const cogsPercent =
-        currentEarn > 0
-          ? Number(((dynamicCogs / currentEarn) * 100).toFixed(1))
-          : 0
-      const tadaPercent =
-        currentEarn > 0
-          ? Number(((tadaBurn / currentEarn) * 100).toFixed(1))
-          : 0
-      const netMarginPercent =
-        currentEarn > 0
-          ? Number(((calculatedProfit / currentEarn) * 100).toFixed(1))
-          : 0
-
-      setMarginBreakdown({
-        cogsAmount: dynamicCogs,
-        cogsPercent,
-        tadaAmount: tadaBurn,
-        tadaPercent,
-        profitAmount: calculatedProfit,
-        netMarginPercent,
-      })
-
-      const currentAr = Math.max(0, currentEarn - currentColl)
-
-      setMetrics({
-        currentEarnBDT: currentEarn,
-        currentCollectionsBDT: currentColl,
-        currentBurnBDT: tadaBurn,
-        currentArBDT: currentAr,
-        currentNetProfitBDT: calculatedProfit,
-      })
-
-      // Annual Totals
-      const annualEarn =
-        trend.reduce((sum, m) => sum + m.rawRevenue, 0) || currentEarn
-      const annualColl =
-        trend.reduce((sum, m) => sum + m.rawCollections, 0) || currentColl
-      const annualBurn =
-        trend.reduce((sum, m) => sum + m.rawExpenses, 0) || tadaBurn
-      const annualNetProfit = Math.max(0, annualColl - annualBurn)
-
-      setAnnualMetrics({
-        annualEarnBDT: annualEarn,
-        annualCollectionsBDT: annualColl,
-        annualBurnBDT: annualBurn,
-        annualNetProfitBDT: annualNetProfit,
-      })
+      setTxLoading(false)
     } catch (err) {
       console.error("Failed to load live financial overview:", err)
     } finally {
       setLoading(false)
     }
-  }, [API_URL, selectedYear, selectedMonth])
+  }, [API_URL, selectedYear, selectedMonth, listQuery.queryKey])
 
   React.useEffect(() => {
     fetchOverviewData()
   }, [fetchOverviewData])
 
-  // Fetch the paginated transactions ledger from the server
-  const [txLoading, setTxLoading] = React.useState(true)
-  const fetchTransactions = React.useCallback(async () => {
-    try {
-      setTxLoading(true)
-      const res = await apiFetch(
-        `/finance-overview/metrics?year=${selectedYear}&month=${selectedMonth}&${listQuery.queryKey}`
-      )
-      if (!res.ok) {
-        throw new Error(`Failed to load transactions: ${res.statusText}`)
-      }
-      const json = await res.json()
-      const data = json.data || {}
-      const rows = Array.isArray(data.transactions) ? data.transactions : []
-      const meta = json.meta || {}
-      setTransactions(rows)
-      setTotalPages(meta.totalPage || meta.totalPages || 1)
-      setTotalCount(meta.total ?? rows.length)
-    } catch (err: any) {
-      console.error("Finance overview transactions fetch error:", err)
-    } finally {
-      setTxLoading(false)
-    }
-  }, [selectedYear, selectedMonth, listQuery.queryKey])
-
-  React.useEffect(() => {
-    fetchTransactions()
-  }, [fetchTransactions])
-
-  // Manual refresh of KPIs and the transactions ledger
+  // Manual refresh of KPIs and the transactions ledger (one Treasury-permissioned call)
   const handleRefresh = () => {
     fetchOverviewData()
-    fetchTransactions()
   }
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
+
+    const XLSX = await import("xlsx")
     const data = transactions.map((t) => ({
       "Transaction Ref": t.trxCode,
       "Counterparty / Entity": t.partyName,
@@ -714,71 +439,7 @@ export default function FinanceOverviewPage() {
           </div>
 
           <div className="h-[270px] w-full pt-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={monthlyTrend}
-                margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-              >
-                <defs>
-                  <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0090FF" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#0090FF" stopOpacity={0.0} />
-                  </linearGradient>
-                  <linearGradient id="colorColl" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  vertical={false}
-                  stroke="#f1f5f9"
-                />
-                <XAxis
-                  dataKey="month"
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: 11, fill: "#71717A" }}
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: 11, fill: "#71717A" }}
-                />
-                <Tooltip
-                  cursor={{ stroke: "#e2e8f0" }}
-                  contentStyle={{
-                    borderRadius: "8px",
-                    border: "1px solid #e2e8f0",
-                    fontSize: "11px",
-                  }}
-                  formatter={(val: any) => [`৳${val} Lakh`, ""]}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="Revenue"
-                  stroke="#0090FF"
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#colorRev)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="Collections"
-                  stroke="#10b981"
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#colorColl)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="Expenses"
-                  stroke="#f43f5e"
-                  strokeWidth={1.5}
-                  fillOpacity={0}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+            <CashFlowChart data={monthlyTrend} />
           </div>
         </Card>
 </PermissionGate>

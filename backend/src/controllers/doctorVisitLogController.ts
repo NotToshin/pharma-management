@@ -25,6 +25,12 @@ export const getAllVisitLogs = catchAsync(async (req: Request, res: Response) =>
   );
 });
 
+export const getVisitLogStats = catchAsync(async (_req: Request, res: Response) => {
+  const stats = await doctorVisitLogService.getVisitLogStats();
+  res.setHeader("Cache-Control", "no-store");
+  sendResponse(res, 200, "Visit log statistics retrieved successfully", stats);
+});
+
 export const getVisitLogById = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
   const log = await doctorVisitLogService.getVisitLogById(id);

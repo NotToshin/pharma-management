@@ -6,7 +6,6 @@ import * as React from "react"
 import { groupTerritories, useTerritories } from "@/hooks/use-territories"
 import { DivisionTerritoryFields } from "@/components/division-territory-fields"
 import { getEndpoint, apiFetch } from "@/lib/api"
-import * as XLSX from "xlsx"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -237,7 +236,13 @@ export default function ClientsDirectoryPage() {
   const { territories: masterTerritories, loading: territoriesLoading, error: territoriesError } = useTerritories()
   const router = useRouter()
   const [clients, setClients] = React.useState<ClientProfile[]>([])
-  const [aggregateClients, setAggregateClients] = React.useState<ClientProfile[]>([])
+  const [clientStats, setClientStats] = React.useState({
+    total: 0,
+    totalCreditPool: 0,
+    totalOutstanding: 0,
+    activeHealthyCount: 0,
+    healthyPercent: 100,
+  })
   const [staffList, setStaffList] = React.useState<StaffMember[]>([])
   const [loading, setLoading] = React.useState(true)
 
@@ -307,10 +312,7 @@ export default function ClientsDirectoryPage() {
     try {
       setLoading(true)
 
-      const [clientRes, staffRes] = await Promise.all([
-        apiFetch(getEndpoint(`/clients?${queryString}`)).catch(() => null),
-        staffList.length === 0 ? apiFetch(getEndpoint("/staff")).catch(() => null) : null,
-      ])
+      const clientRes = await apiFetch(getEndpoint(`/clients?${queryString}`)).catch(() => null)
 
       if (clientRes && clientRes.ok) {
         const json = await clientRes.json()
@@ -325,37 +327,52 @@ export default function ClientsDirectoryPage() {
         }
 
         setClients(rawData.map(mapClientProfile))
-        if (typeof window !== "undefined") {
-          window.dispatchEvent(new Event("clients-updated"))
-        }
-      }
-
-      if (staffRes && staffRes.ok) {
-        const staffJson = await staffRes.json()
-        const rawStaff = Array.isArray(staffJson) ? staffJson : staffJson.data || []
-        setStaffList(
-          rawStaff.map((s: any) => ({
-            id: s.id,
-            name: s.fullName || s.name,
-            territory: s.territory,
-          }))
-        )
       }
     } catch (err) {
       console.error("Error loading clients from backend:", err)
     } finally {
       setLoading(false)
     }
-  }, [listQuery.queryKey, staffList.length])
+  }, [listQuery.queryKey])
 
-  // Full dataset for the KPI summary cards (list table itself stays paged)
-  const fetchClientAggregates = React.useCallback(async () => {
+  // Staff options are reference data; keep them out of the list-fetch effect so
+  // loading them cannot retrigger the client request.
+  const fetchStaffOptions = React.useCallback(async () => {
     try {
-      const res = await apiFetch(getEndpoint("/clients?limit=0")).catch(() => null)
+      const staffRes = await apiFetch(getEndpoint("/staff/options")).catch(() => null)
+      if (!staffRes || !staffRes.ok) return
+      const staffJson = await staffRes.json()
+      const rawStaff = Array.isArray(staffJson) ? staffJson : staffJson.data || []
+      setStaffList(
+        rawStaff.map((s: any) => ({
+          id: s.id,
+          name: s.fullName || s.name,
+          territory: s.territory,
+        }))
+      )
+    } catch (err) {
+      console.error("Error loading staff options:", err)
+    }
+  }, [])
+
+  React.useEffect(() => {
+    fetchStaffOptions()
+  }, [fetchStaffOptions])
+
+  // KPI aggregate endpoint: no full client dataset is sent to the browser.
+  const fetchClientStats = React.useCallback(async () => {
+    try {
+      const res = await apiFetch(getEndpoint("/clients/stats")).catch(() => null)
       if (res && res.ok) {
         const json = await res.json()
-        const raw = Array.isArray(json) ? json : json.data || []
-        setAggregateClients(raw.map(mapClientProfile))
+        const stats = json?.data || json || {}
+        setClientStats({
+          total: Number(stats.total) || 0,
+          totalCreditPool: Number(stats.totalCreditPool) || 0,
+          totalOutstanding: Number(stats.totalOutstanding) || 0,
+          activeHealthyCount: Number(stats.activeHealthyCount) || 0,
+          healthyPercent: Number.isFinite(Number(stats.healthyPercent)) ? Number(stats.healthyPercent) : 100,
+        })
       }
     } catch (err) {
       console.warn("Could not load client aggregate totals:", err)
@@ -363,16 +380,19 @@ export default function ClientsDirectoryPage() {
   }, [])
 
   const refreshClients = React.useCallback(async () => {
-    await Promise.all([fetchData(listQuery.queryKey), fetchClientAggregates()])
-  }, [fetchData, fetchClientAggregates, listQuery.queryKey])
+    await Promise.all([fetchData(listQuery.queryKey), fetchClientStats()])
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("clients-updated"))
+    }
+  }, [fetchData, fetchClientStats, listQuery.queryKey])
 
   React.useEffect(() => {
     fetchData(listQuery.queryKey)
   }, [fetchData, listQuery.queryKey])
 
   React.useEffect(() => {
-    fetchClientAggregates()
-  }, [fetchClientAggregates])
+    fetchClientStats()
+  }, [fetchClientStats])
 
   // Direct connection to /logistics/orders
   const handleRedirectToOrder = (client: ClientProfile) => {
@@ -543,6 +563,7 @@ export default function ClientsDirectoryPage() {
 
   // Excel Export Handler (Fetching complete dataset when limit=0)
   const handleExportExcel = async () => {
+    const XLSX = await import("xlsx")
     const toastId = toast.loading("Preparing chemist client master database export...")
     try {
       let exportClients = clients
@@ -626,7 +647,9 @@ export default function ClientsDirectoryPage() {
     setIsImportOpen(true)
   }
 
-  const handleDownloadTemplate = () => {
+  const handleDownloadTemplate = async () => {
+
+    const XLSX = await import("xlsx")
     const sampleData = [
       {
         "Client Code": "AKP-CL-8801",
@@ -665,7 +688,9 @@ export default function ClientsDirectoryPage() {
     toast.success("Excel template downloaded successfully!")
   }
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+
+    const XLSX = await import("xlsx")
     const file = e.target.files?.[0]
     if (!file) return
 
@@ -778,12 +803,11 @@ export default function ClientsDirectoryPage() {
     setIsStatementOpen(true)
   }
 
-  // Summary Metrics (computed over the full client dataset, not just the current page)
-  const kpiClients = aggregateClients.length > 0 ? aggregateClients : clients
-  const totalCreditPool = kpiClients.reduce((sum, c) => sum + c.creditLimitBDT, 0)
-  const totalOutstanding = kpiClients.reduce((sum, c) => sum + c.outstandingBalanceBDT, 0)
-  const activeHealthyCount = kpiClients.filter((c) => c.status === "Active / Healthy").length
-  const healthyPercent = kpiClients.length > 0 ? Math.round((activeHealthyCount / kpiClients.length) * 100) : 100
+  // Summary Metrics come from the MIO-scoped server aggregate, not a full list.
+  const totalCreditPool = clientStats.totalCreditPool
+  const totalOutstanding = clientStats.totalOutstanding
+  const activeHealthyCount = clientStats.activeHealthyCount
+  const healthyPercent = clientStats.healthyPercent
 
   return (
     <div className="mx-auto max-w-[1360px] space-y-6 pb-12">
@@ -872,7 +896,7 @@ export default function ClientsDirectoryPage() {
             {healthyPercent}%
           </div>
           <p className="mt-1 text-[11px] text-slate-400">
-            {activeHealthyCount} of {kpiClients.length} accounts in good standing
+            {activeHealthyCount} of {clientStats.total} accounts in good standing
           </p>
         </Card>
 </PermissionGate>

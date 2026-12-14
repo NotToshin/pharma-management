@@ -156,6 +156,36 @@ export const doctorService = {
     };
   },
 
+  /** Minimal MIO-scoped picker for the visit-log form. */
+  async getDoctorOptions(search?: string, scope: DataScope = UNRESTRICTED_SCOPE) {
+    const conditions: Prisma.DoctorWhereInput[] = [doctorWhereForScope(scope)];
+    const term = (search || "").trim();
+    if (term) {
+      conditions.push({
+        OR: [
+          { doctorName: { contains: term, mode: "insensitive" } },
+          { specialtyAndInstitute: { contains: term, mode: "insensitive" } },
+          { bmdcRegNumber: { contains: term, mode: "insensitive" } },
+        ],
+      });
+    }
+    return prisma.doctor.findMany({
+      where: conditions.length > 1 ? { AND: conditions } : conditions[0],
+      select: {
+        id: true,
+        doctorName: true,
+        specialtyAndInstitute: true,
+        chamber: true,
+        territory: true,
+        territoryAndMio: true,
+        assignedMio: true,
+        bmdcRegNumber: true,
+      },
+      orderBy: { doctorName: "asc" },
+      take: 500,
+    });
+  },
+
   async getDoctorById(id: string, scope: DataScope = UNRESTRICTED_SCOPE) {
     const doctor = await prisma.doctor.findUnique({ where: { id } });
     if (!doctor) {

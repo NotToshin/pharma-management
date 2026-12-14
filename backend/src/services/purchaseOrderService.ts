@@ -454,6 +454,13 @@ export const purchaseOrderService = {
     }> = [];
 
     for (const item of input.receivedItems) {
+      const receiveQty = Number(item.quantityToReceive);
+      if (!Number.isFinite(receiveQty) || receiveQty <= 0) {
+        throw new AppError(
+          `Received quantity must be greater than zero for "${item.drugName}".`,
+          400
+        );
+      }
       const idx = updatedItems.findIndex(
         (it) => (it.skuCode && it.skuCode === item.skuCode) || it.drugName.toLowerCase() === item.drugName.toLowerCase()
       );
@@ -461,10 +468,24 @@ export const purchaseOrderService = {
 
       if (idx !== -1) {
         const currentRec = updatedItems[idx].quantityReceived || 0;
-        updatedItems[idx].quantityReceived = currentRec + Number(item.quantityToReceive);
+        updatedItems[idx].quantityReceived = currentRec + receiveQty;
       }
 
       if (input.updateInventoryBatches) {
+        const rawPurchasePrice =
+          Number(item.unitPrice) || Number(poLine?.unitCostBDT) || 0;
+        const purchasePrice = discountedUnitCost(
+          rawPurchasePrice,
+          Number(existing.subtotalBDT) || 0,
+          Number(existing.discountBDT) || 0
+        );
+        if (!Number.isFinite(purchasePrice) || purchasePrice <= 0) {
+          throw new AppError(
+            `Purchase rate must be greater than zero for received item "${item.drugName}".`,
+            400
+          );
+        }
+
         const received = await receiveIndependentBatch(tx, {
           brandName: item.drugName,
           genericName: poLine?.genericName || item.drugName,
@@ -474,12 +495,8 @@ export const purchaseOrderService = {
           batchNumber: item.batchNumber,
           mfgDate: item.mfgDate || formatCurrentDate(),
           expiryDate: item.expiryDate || formatCurrentDate(new Date(Date.now() + 365 * 24 * 60 * 60 * 1000 * 2)),
-          quantity: Number(item.quantityToReceive),
-          purchasePrice: discountedUnitCost(
-            Number(item.unitPrice) || Number(poLine?.unitCostBDT) || 0,
-            Number(existing.subtotalBDT) || 0,
-            Number(existing.discountBDT) || 0
-          ),
+          quantity: receiveQty,
+          purchasePrice,
           warehouseBin: item.warehouseBin || "Dock Bay 01",
           storageCondition: item.storageCondition || poLine?.storageRequirement || "Controlled Ambient (<25°C)",
           purchaseOrderId: existing.id,
@@ -579,6 +596,34 @@ export const purchaseOrderService = {
   // ─────────────────────────────────────────────
   // Wholesaler Registry CRUD
   // ─────────────────────────────────────────────
+
+  /** Minimal supplier picker payload: id + name only. */
+  async getWholesalerOptions() {
+    return prisma.wholesaler.findMany({
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+  },
+
+  /**
+   * Purchase-cost picker for the procurement screen only. Inventory options
+   * deliberately omit cost; this projection is gated by the Wholesale Purchase
+   * Orders read grant so procurement officers can prefill the PO rate.
+   */
+  async getInventoryPriceOptions() {
+    return prisma.inventoryBatch.findMany({
+      select: {
+        id: true,
+        skuCode: true,
+        brandName: true,
+        genericName: true,
+        storageCondition: true,
+        unitPrice: true,
+      },
+      orderBy: { brandName: "asc" },
+      take: 500,
+    });
+  },
 
   async getAllWholesalers() {
     return prisma.wholesaler.findMany({

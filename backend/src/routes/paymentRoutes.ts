@@ -1,32 +1,67 @@
 import { Router } from "express";
 import {
+  authorizeVoucher,
+  createVoucher,
+  deleteVoucher,
   getAllVouchers,
-  getVoucherMetrics,
   getNextVoucherNumber,
   getVoucherById,
-  createVoucher,
+  getVoucherMetrics,
   updateVoucher,
-  authorizeVoucher,
-  deleteVoucher,
 } from "../controllers/paymentController";
+import { authGuard, requirePermission } from "../middlewares/authGuard";
 import { validate, validateBody, validateParams, validateQuery } from "../utils/validate";
 import {
-  createVoucherSchema,
-  updateVoucherSchema,
   authorizeVoucherSchema,
-  voucherIdParamSchema,
+  createVoucherSchema,
   queryVoucherSchema,
+  updateVoucherSchema,
+  voucherIdParamSchema,
 } from "../validations/paymentValidation";
 
 const router = Router();
 
-router.get("/metrics", getVoucherMetrics);
-router.get("/next-number", getNextVoucherNumber);
-router.get("/", validateQuery(queryVoucherSchema), getAllVouchers);
-router.get("/:id", validateParams(voucherIdParamSchema), getVoucherById);
-router.post("/", validateBody(createVoucherSchema), createVoucher);
-router.put("/:id", validate(updateVoucherSchema), updateVoucher);
-router.post("/:id/authorize", validate(authorizeVoucherSchema), authorizeVoucher);
-router.delete("/:id", validateParams(voucherIdParamSchema), deleteVoucher);
+const MODULE = "Payments";
+
+router.use(authGuard);
+
+router.get("/metrics", requirePermission(MODULE, "read"), getVoucherMetrics);
+router.get("/next-number", requirePermission(MODULE, "create"), getNextVoucherNumber);
+router.get(
+  "/",
+  requirePermission(MODULE, "read"),
+  validateQuery(queryVoucherSchema),
+  getAllVouchers
+);
+router.get(
+  "/:id",
+  requirePermission(MODULE, "read"),
+  validateParams(voucherIdParamSchema),
+  getVoucherById
+);
+router.post(
+  "/",
+  requirePermission(MODULE, "create"),
+  validateBody(createVoucherSchema),
+  createVoucher
+);
+router.put(
+  "/:id",
+  requirePermission(MODULE, "edit"),
+  validate(updateVoucherSchema),
+  updateVoucher
+);
+router.post(
+  "/:id/authorize",
+  requirePermission(MODULE, "specialGranted"),
+  validate(authorizeVoucherSchema),
+  authorizeVoucher
+);
+router.delete(
+  "/:id",
+  requirePermission(MODULE, "delete"),
+  validateParams(voucherIdParamSchema),
+  deleteVoucher
+);
 
 export default router;

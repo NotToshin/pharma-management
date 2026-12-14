@@ -1,8 +1,6 @@
 import { resolveTerritoryAssignment, hasTerritoryAssignment } from "./territoryAssignment";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import { AppError } from "../errors";
-import config from "../config";
 import { Prisma } from "@prisma/client";
 import {
   paginationHelper,
@@ -10,8 +8,8 @@ import {
   IPaginatedResult,
 } from "../utils/paginationHelper";
 import prisma from "../utils/prisma";
-import { generateAccessToken } from "../middlewares/token";
 import { auditLogService } from "./auditLogService";
+import { SUPER_ADMIN_ROLE_CODE, isSuperAdminCode } from "../constants/security";
 import {
   ALL_SYSTEM_MODULES,
   normalizeOverviewGrants,
@@ -177,10 +175,7 @@ async function syncModuleCatalog() {
   });
 
   for (const role of roles) {
-    const isSuper =
-      role.code === "SUPERADMIN" ||
-      role.code === "SUPER_ADMIN" ||
-      role.name === "Super Administrator";
+    const isSuper = role.code === SUPER_ADMIN_ROLE_CODE;
     const present = new Set(role.permissions.map((permission) => permission.module));
     for (const mod of ALL_SYSTEM_MODULES) {
       if (present.has(mod.module)) continue;
@@ -203,7 +198,7 @@ async function syncModuleCatalog() {
 
 export function generateCode(name: string): string {
   const upper = name.trim().toUpperCase();
-  if (upper.includes("SUPER ADMIN")) return "SUPERADMIN";
+  if (upper.includes("SUPER ADMIN")) return SUPER_ADMIN_ROLE_CODE;
   if (upper.includes("REGIONAL SALES")) return "RSM_EXEC";
   if (upper.includes("MEDICAL INFORMATION")) return "MIO_FIELD";
   if (upper.includes("ACCOUNTANT") || upper.includes("FINANCE")) return "FIN_CONTROLLER";
@@ -213,93 +208,60 @@ export function generateCode(name: string): string {
 
 export const rbacService = {
   async getRoles() {
-    await syncModuleCatalog();
+    // GET must be read-only. Security roles come from SystemRole; the HR Role
+    // collection only supplies the job-title id and staff count when a matching
+    // name exists. Corporate roles without a SystemRole are provisioned through
+    // createRole, never as a side effect of a page read.
+    const [corporateRoles, systemRoles] = await Promise.all([
+      prisma.role.findMany({
+        include: { _count: { select: { staff: true } } },
+        orderBy: { createdAt: "asc" },
+      }),
+      prisma.systemRole.findMany({
+        include: {
+          permissions: true,
+          _count: { select: { users: true } },
+        },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
 
-    // 1. Fetch ALL roles directly from the database Role collection
-    const corporateRoles = await prisma.role.findMany({
-      include: {
-        _count: { select: { staff: true } },
-      },
-      orderBy: { createdAt: "asc" },
-    });
-
-    const systemRoles = await prisma.systemRole.findMany({
-      include: {
-        permissions: true,
-        _count: { select: { users: true } },
-      },
-    });
-
-    const result = [];
-
-    for (const corpRole of corporateRoles) {
-      const code = generateCode(corpRole.name);
-      let sysRole = systemRoles.find(
-        (sr) =>
-          sr.name.toLowerCase() === corpRole.name.toLowerCase() ||
-          sr.code.toUpperCase() === code
+    return systemRoles.map((sysRole) => {
+      const corpRole = corporateRoles.find(
+        (role) =>
+          role.name.toLowerCase() === sysRole.name.toLowerCase() ||
+          generateCode(role.name) === sysRole.code
       );
-
-      // If SystemRole does not exist yet for this corporate role, create it on-demand
-      if (!sysRole) {
-        const isSuper = code === "SUPERADMIN" || code === "SUPER_ADMIN";
-        const newSysRole = await prisma.systemRole.create({
-          data: {
-            name: corpRole.name,
-            code: code,
-            description: `Corporate operational role for ${corpRole.name}`,
-            isSystemDefault: isSuper,
-          },
-        });
-
-        for (const mod of ALL_SYSTEM_MODULES) {
-          await prisma.rolePermission.create({
-            data: {
-              roleId: newSysRole.id,
-              module: mod.module,
-              category: mod.category,
-              read: isSuper || mod.module === "Dashboard",
-              create: isSuper && mod.actions.includes("create"),
-              edit: isSuper && mod.actions.includes("edit"),
-              delete: isSuper && mod.actions.includes("delete"),
-              specialAction: packOverviewGrants(overviewGrantMap(mod, isSuper || mod.module === "Dashboard")),
-              specialGranted: isSuper && Boolean(mod.specialAction),
-            },
-          });
-        }
-
-        sysRole = (await prisma.systemRole.findUnique({
-          where: { id: newSysRole.id },
-          include: {
-            permissions: true,
-            _count: { select: { users: true } },
-          },
-        }))!;
-      }
-
-      result.push({
+      return {
         id: sysRole.id,
-        roleId: corpRole.id,
-        name: corpRole.name,
+        roleId: corpRole?.id,
+        name: sysRole.name || corpRole?.name || sysRole.code,
         code: sysRole.code,
-        description: sysRole.description || `Corporate operational role: ${corpRole.name}`,
-        isSystemDefault: sysRole.isSystemDefault || sysRole.code === "SUPERADMIN" || sysRole.name === "Super Administrator",
-        userCount: (sysRole._count?.users || 0) + (corpRole._count?.staff || 0),
-        staffCount: corpRole._count?.staff || 0,
+        description:
+          sysRole.description ||
+          (corpRole ? `Corporate operational role: ${corpRole.name}` : sysRole.name),
+        isSystemDefault:
+          sysRole.isSystemDefault || sysRole.code === SUPER_ADMIN_ROLE_CODE,
+        userCount: (sysRole._count?.users || 0) + (corpRole?._count?.staff || 0),
+        staffCount: corpRole?._count?.staff || 0,
         permissions: sortModules(
           (sysRole.permissions || [])
             .filter((p) => !DEPRECATED_MODULES.includes(p.module) && MODULE_ORDER.has(p.module))
             .map(enrichPermission)
         ),
-      });
-    }
-
-    return result;
+      };
+    });
   },
 
   async createRole(data: { name: string; code?: string; description?: string }) {
     const trimmedName = data.name.trim();
-    const cleanCode = data.code ? data.code.trim().toUpperCase().replace(/\s+/g, "_") : generateCode(trimmedName);
+    const requestedCode = data.code
+      ? data.code.trim().toUpperCase().replace(/\s+/g, "_")
+      : generateCode(trimmedName);
+    // The legacy spelling is accepted from older admin screens but always
+    // stored canonically so exactly one super-admin code exists.
+    const cleanCode =
+      requestedCode === "SUPERADMIN" ? SUPER_ADMIN_ROLE_CODE : requestedCode;
 
     // Create or find in Role collection
     let corporateRole = await prisma.role.findFirst({
@@ -328,7 +290,7 @@ export const rbacService = {
     });
 
     if (!sysRole) {
-      const isSuper = cleanCode === "SUPERADMIN";
+      const isSuper = cleanCode === SUPER_ADMIN_ROLE_CODE;
       sysRole = await prisma.systemRole.create({
         data: {
           name: trimmedName,
@@ -782,14 +744,12 @@ export const rbacService = {
       if (!targetRole) {
         throw new AppError(`Specified role '${data.roleCode}' does not exist.`, 404);
       }
-      const isUserSuperAdmin = user.role.code === "SUPER_ADMIN" || user.role.code === "SUPERADMIN";
-      const isTargetSuperAdmin = targetRole.code === "SUPER_ADMIN" || targetRole.code === "SUPERADMIN";
+      const isUserSuperAdmin = isSuperAdminCode(user.role.code);
+      const isTargetSuperAdmin = isSuperAdminCode(targetRole.code);
       if (isUserSuperAdmin && !isTargetSuperAdmin) {
         const superAdminCount = await prisma.systemUser.count({
           where: {
-            role: {
-              OR: [{ code: "SUPER_ADMIN" }, { code: "SUPERADMIN" }],
-            },
+            role: { code: SUPER_ADMIN_ROLE_CODE },
             status: "Active",
           },
         });
@@ -841,105 +801,64 @@ export const rbacService = {
     if (!user) {
       throw new AppError("User not found", 404);
     }
-    const isUserSuperAdmin = user.role.code === "SUPER_ADMIN" || user.role.code === "SUPERADMIN";
-    if (isUserSuperAdmin) {
+    if (isSuperAdminCode(user.role.code)) {
       const superAdminCount = await prisma.systemUser.count({
         where: {
-          role: {
-            OR: [{ code: "SUPER_ADMIN" }, { code: "SUPERADMIN" }],
-          },
+          role: { code: SUPER_ADMIN_ROLE_CODE },
+          status: "Active",
         },
       });
       if (superAdminCount <= 1) {
-        throw new AppError("Cannot delete the sole Super Administrator account.", 400);
+        throw new AppError("Cannot delete the sole active Super Administrator account.", 400);
       }
     }
+
+    // Sessions are credentials: remove them with the account.
+    await prisma.session.deleteMany({ where: { userId: id } });
     await prisma.systemUser.delete({ where: { id } });
     return { message: "Operator deleted successfully" };
   },
 
   async toggleUserStatus(id: string) {
-    const user = await prisma.systemUser.findUnique({ where: { id } });
+    const user = await prisma.systemUser.findUnique({
+      where: { id },
+      include: { role: true },
+    });
     if (!user) {
       throw new AppError("User not found", 404);
     }
 
     const nextStatus = user.status === "Active" ? "Restricted" : "Active";
+
+    if (
+      isSuperAdminCode(user.role?.code) &&
+      user.status === "Active" &&
+      nextStatus === "Restricted"
+    ) {
+      const superAdminCount = await prisma.systemUser.count({
+        where: {
+          role: { code: SUPER_ADMIN_ROLE_CODE },
+          status: "Active",
+        },
+      });
+      if (superAdminCount <= 1) {
+        throw new AppError("Cannot restrict the sole active Super Administrator.", 400);
+      }
+    }
+
     const updated = await prisma.systemUser.update({
       where: { id },
       data: { status: nextStatus },
     });
 
+    // Restricting an account also ends every live session immediately.
+    if (nextStatus === "Restricted") {
+      await prisma.session.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+
     return { status: updated.status };
-  },
-
-  async loginOperator(email: string, password: string) {
-    const cleanEmail = email.trim().toLowerCase();
-
-    const user = await prisma.systemUser.findFirst({
-      where: {
-        OR: [
-          { email: cleanEmail },
-          { email: `${cleanEmail}.com` },
-        ],
-      },
-      include: {
-        territoryRef: true,
-        role: {
-          include: { permissions: true },
-        },
-      },
-    });
-
-    if (!user) {
-      throw new AppError("Invalid credentials. Contact IT for access.", 401);
-    }
-
-    if (user.status === "Restricted") {
-      throw new AppError("This operator account is currently restricted. Contact management.", 403);
-    }
-
-    const isMatch = await bcrypt.compare(password, user.passwordHash);
-    if (!isMatch) {
-      throw new AppError("Invalid credentials. Contact IT for access.", 401);
-    }
-
-    const nowStr = new Date()
-      .toLocaleString("en-GB", {
-        timeZone: "Asia/Dhaka",
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: true,
-      })
-      .replace(/am|pm/i, (m) => m.toUpperCase());
-    await prisma.systemUser.update({
-      where: { id: user.id },
-      data: { lastLogin: nowStr },
-    });
-
-    const token = generateAccessToken({
-      userId: user.id,
-      email: user.email,
-      role: user.role.code,
-    });
-
-    return {
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar ?? "",
-        roleCode: user.role.code,
-        roleName: user.role.name,
-        territoryId: user.territoryId,
-      territoryRef: user.territoryRef,
-      territory: user.territoryRef?.name ?? user.territory,
-        permissions: (user.role.permissions || []).map(enrichPermission),
-      },
-    };
   },
 };

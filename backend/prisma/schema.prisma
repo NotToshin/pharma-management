@@ -619,6 +619,9 @@ model SystemUser {
   email        String     @unique
   avatar       String? // Cloudinary secure URL for the operator's profile picture
   passwordHash     String
+  /// @deprecated Retired single-session hash. Sessions live in `Session`; this
+  /// field is kept in the schema (additive-only release) and is ignored by the
+  /// API. A later cleanup release unsets it after the new sessions are proven.
   refreshTokenHash String?
   territory        String
   territoryId String? @db.ObjectId
@@ -631,7 +634,49 @@ model SystemUser {
   updatedAt    DateTime   @updatedAt
 
   auditLogs    AuditLog[]
+  sessions     Session[]
   @@index([territoryId])
+}
+
+/// One refresh-token session per device/browser. The access token is stateless
+/// and short-lived; the session row is what makes logout, rotation, revocation,
+/// and the absolute 30-day limit enforceable server-side.
+model Session {
+  id                       String      @id @default(auto()) @map("_id") @db.ObjectId
+  userId                   String      @db.ObjectId
+  user                     SystemUser  @relation(fields: [userId], references: [id])
+  refreshTokenHash         String
+  /// The refresh token issued immediately before the current one. Accepted for
+  /// a short grace window so parallel requests and tabs cannot race each other
+  /// into a logout.
+  previousRefreshTokenHash String?
+  previousValidUntil       DateTime?
+  /// Absolute end of the session: login time + SESSION_ABSOLUTE_DAYS. Refresh
+  /// never extends past this instant.
+  expiresAt                DateTime
+  userAgent                String?
+  ipAddress                String?
+  createdAt                DateTime    @default(now())
+  lastUsedAt               DateTime    @default(now())
+  revokedAt                DateTime?
+
+  @@index([userId])
+  @@index([refreshTokenHash])
+}
+
+/// Shared, database-backed login throttle. One row per (IP, email) pair with a
+/// TTL-friendly `expiresAt`; increments use an atomic compare-and-set so several
+/// API instances share the same counters.
+model LoginAttempt {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  key             String    @unique
+  failures        Int       @default(0)
+  windowStartedAt DateTime
+  lockedUntil     DateTime?
+  expiresAt       DateTime
+  updatedAt       DateTime  @updatedAt
+
+  @@index([expiresAt])
 }
 
 // ─────────────────────────────────────────────

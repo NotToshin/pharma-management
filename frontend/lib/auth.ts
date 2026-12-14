@@ -3,8 +3,12 @@
  *
  * The API owns the session: `accessToken` and `refreshToken` live only in
  * HttpOnly cookies, so this module never reads, writes, or decodes a JWT.
- * It keeps the non-sensitive Next.js session flags and the cached user profile
- * that the client shell renders.
+ * The browser keeps only the non-sensitive profile returned by
+ * `GET /api/auth/me` (name, email, avatar, role code, permission matrix) so the
+ * shell can render without a round-trip on every navigation.
+ *
+ * Privilege is never decided here: `isSuperAdmin` and every permission flag come
+ * from the API response and are only used to hide UI that the API would reject.
  */
 import { getApiUrl } from "./api"
 
@@ -14,6 +18,7 @@ export interface AuthUser {
   email: string
   role: string
   roleName?: string
+  isSuperAdmin?: boolean
   territoryId?: string | null
   territoryRef?: { id: string; name: string; division?: string | null; status: string } | null
   territory?: string
@@ -26,76 +31,44 @@ export interface AuthSessionData {
   user?: AuthUser
 }
 
-const COOKIE_SESSION = "ak_session"
-const COOKIE_ROLE = "ak_role"
-const COOKIE_RBAC = "ak_rbac"
-
 const STORAGE_USER = "user"
 const STORAGE_AK_USER = "ak_user"
 
-// Session flags follow the refresh-token window. The real token expiry lives in
-// the HttpOnly cookies, so this is only a client-side hint for the Next.js
-// middleware and the boot screen.
-const DEFAULT_SESSION_MAX_AGE = 30 * 24 * 60 * 60 // 30 days
-
 /**
- * Names used by the retired client-side token session. They are deleted, never
- * read or written, so a browser that signed in before the HttpOnly migration
- * cannot keep an exposed JWT in `document.cookie` or local storage.
+ * Names left behind by the retired client-managed session. They are deleted,
+ * never read or written. `accessToken` / `refreshToken` are HttpOnly and belong
+ * to the API; these writes cannot touch them.
  */
-const LEGACY_TOKEN_COOKIES = ["accessToken", "refreshToken", "token", "ak_token"]
-const LEGACY_TOKEN_STORAGE_KEYS = ["token", "ak_token", "refreshToken", "ak_refreshToken"]
+const LEGACY_CLIENT_COOKIES = [
+  "ak_session",
+  "ak_role",
+  "ak_rbac",
+  "accessToken",
+  "refreshToken",
+  "token",
+  "ak_token",
+]
+const LEGACY_TOKEN_STORAGE_KEYS = [
+  "token",
+  "ak_token",
+  "refreshToken",
+  "ak_refreshToken",
+  "csrfToken",
+]
 
-/**
- * Sets a non-sensitive browser cookie (session flag, role text).
- */
-export function setCookie(
-  name: string,
-  value: string,
-  maxAgeSeconds: number = DEFAULT_SESSION_MAX_AGE
-) {
-  if (typeof document === "undefined") return
-
-  const isSecure =
-    typeof window !== "undefined" && window.location.protocol === "https:"
-  const secureFlag = isSecure ? "; Secure" : ""
-  document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax${secureFlag}`
-}
-
-/**
- * Gets a non-sensitive cookie value by name from document.cookie
- */
-export function getCookie(name: string): string | null {
-  if (typeof document === "undefined") return null
-
-  const cookies = document.cookie ? document.cookie.split("; ") : []
-  for (const cookie of cookies) {
-    const [cookieName, ...cookieValParts] = cookie.split("=")
-    if (cookieName.trim() === name) {
-      return decodeURIComponent(cookieValParts.join("="))
-    }
-  }
-  return null
-}
-
-/**
- * Deletes a non-sensitive cookie by name. HttpOnly session cookies cannot be
- * touched here, which is exactly the protection we want.
- */
 function deleteCookie(name: string) {
   if (typeof document === "undefined") return
   document.cookie = `${name}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax`
 }
 
 /**
- * One-way cleanup of the previous JS-managed token session. It only expires and
- * removes; it never reads a token value. HttpOnly session cookies ignore these
- * writes, so the current session is unaffected.
+ * One-way cleanup of the previous session flags and JS-managed tokens.
+ * It only expires and removes; it never reads a token value.
  */
 export function purgeLegacyClientTokens() {
   if (typeof window === "undefined") return
 
-  for (const name of LEGACY_TOKEN_COOKIES) {
+  for (const name of LEGACY_CLIENT_COOKIES) {
     deleteCookie(name)
   }
   for (const key of LEGACY_TOKEN_STORAGE_KEYS) {
@@ -108,30 +81,15 @@ export function purgeLegacyClientTokens() {
 }
 
 /**
- * Stores the session user profile and the non-sensitive flags the Next.js
- * middleware reads. Tokens are intentionally not part of this payload.
+ * Stores the server-provided profile. No cookies, no flags: the API session
+ * cookies are HttpOnly and the Next middleware is no longer a gate.
  */
 export function setAuthSession({ user }: AuthSessionData) {
   if (typeof window === "undefined") return
 
-  // Drop any JWT left behind by an older build before the new session starts.
   purgeLegacyClientTokens()
 
-  // Non-sensitive session flag for Next.js edge middleware awareness
-  setCookie(COOKIE_SESSION, "true", DEFAULT_SESSION_MAX_AGE)
-
   if (user) {
-    const userRole = user.role || user.roleName || (user as any).roleCode || ""
-    setCookie(COOKIE_ROLE, userRole, DEFAULT_SESSION_MAX_AGE)
-    const hasRbac = Boolean(
-      isUserSuperAdmin(user) ||
-      user.permissions?.some(
-        (p: any) =>
-          (p.module || "").toLowerCase().includes("role permission") ||
-          (p.module || "").toLowerCase().includes("rbac")
-      )
-    )
-    setCookie(COOKIE_RBAC, hasRbac ? "true" : "false", DEFAULT_SESSION_MAX_AGE)
     const userJson = JSON.stringify(user)
     localStorage.setItem(STORAGE_USER, userJson)
     localStorage.setItem(STORAGE_AK_USER, userJson)
@@ -140,25 +98,12 @@ export function setAuthSession({ user }: AuthSessionData) {
 }
 
 /**
- * Checks if a user has Super Administrator privileges
+ * True only when the API said this operator is a super administrator.
+ * There is deliberately no email, name, or role-text fallback.
  */
 export function isUserSuperAdmin(user?: AuthUser | null): boolean {
   if (!user) return false
-  if (
-    user.email &&
-    (user.email.toLowerCase().includes("superadmin") ||
-      user.email.toLowerCase() === "toshin@akpharma.com")
-  ) {
-    return true
-  }
-  const role = `${user.role || ""} ${user.roleName || ""} ${(user as any).roleCode || ""}`
-    .trim()
-    .replace(/[\s_]+/g, "")
-    .toUpperCase()
-  return (
-    role.includes("SUPERADMIN") ||
-    role.includes("SUPERADMINISTRATOR")
-  )
+  return user.isSuperAdmin === true || user.role === "SUPER_ADMIN"
 }
 
 /**
@@ -168,18 +113,13 @@ export function isUserSuperAdmin(user?: AuthUser | null): boolean {
  */
 export function isMioUser(user?: AuthUser | null): boolean {
   if (!user) return false
-  const role = `${user.role || ""} ${user.roleName || ""} ${(user as any).roleCode || ""}`
+  const role = `${user.role || ""} ${user.roleName || ""}`
     .replace(/[^a-z0-9]+/gi, "")
     .toUpperCase()
-  return (
-    role.includes("MIO") ||
-    role.includes("MEDICALINFORMATION")
-  )
+  return role.includes("MIO") || role.includes("MEDICALINFORMATION")
 }
 
-/**
- * Retrieves the currently stored user profile
- */
+/** Retrieves the currently stored user profile. */
 export function getStoredUser(): AuthUser | null {
   if (typeof window === "undefined") return null
 
@@ -195,20 +135,16 @@ export function getStoredUser(): AuthUser | null {
 }
 
 /**
- * Checks whether the browser still holds a session flag or a cached user. The
- * API remains the authority: a stale flag is corrected by the first 401.
+ * Optimistic hint only. The API remains the authority; a stale cached profile is
+ * corrected by the next `/api/auth/me` or by any 401.
  */
 export function isAuthenticated(): boolean {
-  if (typeof document !== "undefined" && getCookie(COOKIE_SESSION) === "true") {
-    return true
-  }
   return Boolean(getStoredUser())
 }
 
 /**
  * Merges a server-returned profile change into the stored session user without
- * touching tokens, then notifies mounted shells/sidebars so the updated name or
- * avatar renders immediately across the application.
+ * touching tokens, then notifies mounted shells/sidebars.
  */
 export function updateStoredUser(patch: Partial<AuthUser>): AuthUser | null {
   if (typeof window === "undefined") return null
@@ -225,42 +161,31 @@ export function updateStoredUser(patch: Partial<AuthUser>): AuthUser | null {
 }
 
 /**
- * Clears the client-side session flags and cached profile. The HttpOnly session
- * cookies are cleared by the API (logout) or simply expire; JavaScript cannot
- * and does not touch them.
+ * Clears the cached profile. The HttpOnly session cookies are revoked by the
+ * API on logout; JavaScript cannot and does not touch them.
  */
 export function clearAuthSession() {
-  deleteCookie(COOKIE_SESSION)
-  deleteCookie(COOKIE_ROLE)
-  deleteCookie(COOKIE_RBAC)
+  purgeLegacyClientTokens()
 
   if (typeof window !== "undefined") {
     localStorage.removeItem(STORAGE_USER)
     localStorage.removeItem(STORAGE_AK_USER)
-    purgeLegacyClientTokens()
+    window.dispatchEvent(new Event("ak-permissions-updated"))
   }
 }
 
 /**
- * Fully logs out user, notifies backend if available, and redirects to /login
+ * Fully logs out: revokes the server session, clears the cache, redirects.
  */
 export async function logout(apiUrl?: string) {
   try {
     const baseApi = apiUrl ? apiUrl.replace(/\/$/, "") : getApiUrl()
 
-    const user = getStoredUser()
-    const headers: Record<string, string> = { "Content-Type": "application/json" }
-    if (user?.email) headers["x-user-email"] = user.email
-    if (user?.name) headers["x-user-name"] = user.name
-    const userRole = user?.role || (user as any)?.roleCode || (user as any)?.roleName
-    if (userRole) headers["x-user-role"] = userRole
-
-    // Call backend to invalidate the refresh token and record the audit trail.
-    // The browser attaches the HttpOnly cookies; no token header is needed.
+    // The browser attaches both HttpOnly cookies; no token header is needed.
     await fetch(`${baseApi}/auth/logout`, {
       method: "POST",
       credentials: "include",
-      headers,
+      headers: { "Content-Type": "application/json" },
     }).catch(() => null)
   } catch {
     // Non-blocking

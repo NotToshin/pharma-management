@@ -1,0 +1,5329 @@
+{
+  "/api/auth/me": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 268.3784,
+        "bytes": 11299,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 3,
+        "prismaMs": 257.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 2,
+            "ms": 100.9074
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 156.9318
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 250.5665,
+        "bytes": 11299,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 3,
+        "prismaMs": 246.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 2,
+            "ms": 99.1237
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 147.4004
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 261.2506,
+        "bytes": 11299,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 3,
+        "prismaMs": 257.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 2,
+            "ms": 100.0189
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 157.6194
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 266.8821,
+        "bytes": 11299,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 3,
+        "prismaMs": 259,
+        "byModel": {
+          "session.findUnique": {
+            "count": 2,
+            "ms": 102.9949
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 156.0075
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 250.9916,
+        "bytes": 11299,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 3,
+        "prismaMs": 247.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 2,
+            "ms": 98.6052
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 148.7959
+          }
+        }
+      }
+    ],
+    "medianMs": 261.2506,
+    "p95Ms": 268.3784,
+    "firstMs": 268.3784,
+    "bytes": 11299,
+    "items": null,
+    "prismaCalls": 3,
+    "prismaMs": 257.8,
+    "status": 200
+  },
+  "/api/dashboard/telemetry": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 382.6284,
+        "bytes": 7530,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 11,
+        "prismaMs": 693.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 49.1346
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 150.4018
+          },
+          "staff.count": {
+            "count": 1,
+            "ms": 47.834
+          },
+          "financialAccount.findMany": {
+            "count": 1,
+            "ms": 50.7861
+          },
+          "doctor.findMany": {
+            "count": 1,
+            "ms": 51.0527
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 54.0079
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 55.8615
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 59.1818
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 63.7376
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 55.1142
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 56.8322
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 389.0391,
+        "bytes": 7530,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 11,
+        "prismaMs": 708.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.0825
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.1699
+          },
+          "financialAccount.findMany": {
+            "count": 1,
+            "ms": 51.047
+          },
+          "doctor.findMany": {
+            "count": 1,
+            "ms": 55.0412
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 55.5462
+          },
+          "staff.count": {
+            "count": 1,
+            "ms": 55.2517
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 55.4086
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 55.931
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 59.5285
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 47.6655
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 50.1195
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 364.9236,
+        "bytes": 7530,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 11,
+        "prismaMs": 674,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 48.1461
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 137.794
+          },
+          "staff.count": {
+            "count": 1,
+            "ms": 49.5311
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 50.2498
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 51.6119
+          },
+          "financialAccount.findMany": {
+            "count": 1,
+            "ms": 55.7085
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 55.8764
+          },
+          "doctor.findMany": {
+            "count": 1,
+            "ms": 56.2518
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 57.5528
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 56.7876
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 54.5021
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 406.7871,
+        "bytes": 7530,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 11,
+        "prismaMs": 714.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.6877
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.0751
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 50.377
+          },
+          "doctor.findMany": {
+            "count": 1,
+            "ms": 51.0544
+          },
+          "staff.count": {
+            "count": 1,
+            "ms": 51.6087
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 53.8923
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 55.2635
+          },
+          "financialAccount.findMany": {
+            "count": 1,
+            "ms": 56.0008
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 60.5672
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 56.374
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 57.5495
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 407.6571,
+        "bytes": 7530,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 11,
+        "prismaMs": 722,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.6764
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.5902
+          },
+          "staff.count": {
+            "count": 1,
+            "ms": 52.1579
+          },
+          "doctor.findMany": {
+            "count": 1,
+            "ms": 52.613
+          },
+          "financialAccount.findMany": {
+            "count": 1,
+            "ms": 53.6721
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 54.8599
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 54.7227
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 57.0315
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 59.4587
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 54.3658
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 57.8548
+          }
+        }
+      }
+    ],
+    "medianMs": 389.0391,
+    "p95Ms": 407.6571,
+    "firstMs": 382.6284,
+    "bytes": 7530,
+    "items": null,
+    "prismaCalls": 11,
+    "prismaMs": 693.9,
+    "status": 200
+  },
+  "/api/orders?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 284.4518,
+        "bytes": 6391,
+        "contentEncoding": null,
+        "items": 9,
+        "prismaCalls": 8,
+        "prismaMs": 529.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.3075
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 163.9179
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 49.2734
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 49.7547
+          },
+          "order.count": {
+            "count": 1,
+            "ms": 50.2305
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 51.3793
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 54.475
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 54.5271
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 272.2125,
+        "bytes": 6391,
+        "contentEncoding": null,
+        "items": 9,
+        "prismaCalls": 8,
+        "prismaMs": 509.7,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.5648
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 160.8139
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 43.7903
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 48.0928
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 48.2982
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 50.4003
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 52.5058
+          },
+          "order.count": {
+            "count": 1,
+            "ms": 53.1902
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 279.3712,
+        "bytes": 6391,
+        "contentEncoding": null,
+        "items": 9,
+        "prismaCalls": 8,
+        "prismaMs": 533.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.8944
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 165.4373
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 49.9242
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 50.8939
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 50.8717
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 52.7609
+          },
+          "order.count": {
+            "count": 1,
+            "ms": 54.0667
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 55.2252
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 286.9889,
+        "bytes": 6391,
+        "contentEncoding": null,
+        "items": 9,
+        "prismaCalls": 8,
+        "prismaMs": 543.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.6348
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 166.7066
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 48.1063
+          },
+          "order.count": {
+            "count": 1,
+            "ms": 54.8065
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 52.9123
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 53.9207
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 54.8288
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 59.4379
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 288.55,
+        "bytes": 6391,
+        "contentEncoding": null,
+        "items": 9,
+        "prismaCalls": 8,
+        "prismaMs": 548,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.9925
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.8267
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 48.6478
+          },
+          "order.count": {
+            "count": 1,
+            "ms": 55.1799
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 53.7145
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 54.7809
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 54.6733
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 59.1499
+          }
+        }
+      }
+    ],
+    "medianMs": 284.4518,
+    "p95Ms": 288.55,
+    "firstMs": 284.4518,
+    "bytes": 6391,
+    "items": 9,
+    "prismaCalls": 8,
+    "prismaMs": 529.9,
+    "status": 200
+  },
+  "/api/orders/stats": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 286.3055,
+        "bytes": 229,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 6,
+        "prismaMs": 428.7,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.5342
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.5352
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 46.6872
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 50.9567
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 52.1489
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 53.864
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 285.7754,
+        "bytes": 229,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 6,
+        "prismaMs": 430.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.0837
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 171.1491
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 49.984
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 49.3004
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 52.4484
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 53.6047
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 274.4101,
+        "bytes": 229,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 6,
+        "prismaMs": 409,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 57.625
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 159.0172
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 43.6991
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 47.3397
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 49.4372
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 51.8537
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 289.1165,
+        "bytes": 229,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 6,
+        "prismaMs": 431.7,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.5267
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 171.35
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 49.9152
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 50.2127
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 51.75
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 53.9494
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 296.7126,
+        "bytes": 229,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 6,
+        "prismaMs": 437.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 66.6466
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 167.5726
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 47.6499
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 49.5979
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 51.9622
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 53.8808
+          }
+        }
+      }
+    ],
+    "medianMs": 286.3055,
+    "p95Ms": 296.7126,
+    "firstMs": 286.3055,
+    "bytes": 229,
+    "items": null,
+    "prismaCalls": 6,
+    "prismaMs": 428.7,
+    "status": 200
+  },
+  "/api/clients?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 289.1342,
+        "bytes": 703,
+        "contentEncoding": null,
+        "items": 1,
+        "prismaCalls": 4,
+        "prismaMs": 335.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.287
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 170.7492
+          },
+          "client.count": {
+            "count": 1,
+            "ms": 53.8193
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 54.2861
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 282.5654,
+        "bytes": 703,
+        "contentEncoding": null,
+        "items": 1,
+        "prismaCalls": 4,
+        "prismaMs": 332.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.8382
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 169.4689
+          },
+          "client.count": {
+            "count": 1,
+            "ms": 54.8575
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 55.302
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 296.2076,
+        "bytes": 703,
+        "contentEncoding": null,
+        "items": 1,
+        "prismaCalls": 4,
+        "prismaMs": 343.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.6206
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 169.9264
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 58.4571
+          },
+          "client.count": {
+            "count": 1,
+            "ms": 58.2525
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 285.019,
+        "bytes": 703,
+        "contentEncoding": null,
+        "items": 1,
+        "prismaCalls": 4,
+        "prismaMs": 333.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.6521
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 167.8381
+          },
+          "client.count": {
+            "count": 1,
+            "ms": 55.4258
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 56.4075
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 286.728,
+        "bytes": 703,
+        "contentEncoding": null,
+        "items": 1,
+        "prismaCalls": 4,
+        "prismaMs": 334.2,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.0567
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 167.5421
+          },
+          "client.count": {
+            "count": 1,
+            "ms": 55.0551
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 55.566
+          }
+        }
+      }
+    ],
+    "medianMs": 286.728,
+    "p95Ms": 296.2076,
+    "firstMs": 289.1342,
+    "bytes": 703,
+    "items": 1,
+    "prismaCalls": 4,
+    "prismaMs": 335.1,
+    "status": 200
+  },
+  "/api/clients/options": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 283.6863,
+        "bytes": 270,
+        "contentEncoding": null,
+        "items": 1,
+        "prismaCalls": 3,
+        "prismaMs": 276.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.2229
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 166.7845
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 54.2843
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 283.2995,
+        "bytes": 270,
+        "contentEncoding": null,
+        "items": 1,
+        "prismaCalls": 3,
+        "prismaMs": 276.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.0228
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 164.6196
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 56.1574
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 291.8217,
+        "bytes": 270,
+        "contentEncoding": null,
+        "items": 1,
+        "prismaCalls": 3,
+        "prismaMs": 285.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.4239
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 174.1148
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 54.9427
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 282.8515,
+        "bytes": 270,
+        "contentEncoding": null,
+        "items": 1,
+        "prismaCalls": 3,
+        "prismaMs": 278.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.0999
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 169.6109
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 56.4162
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 271.4986,
+        "bytes": 270,
+        "contentEncoding": null,
+        "items": 1,
+        "prismaCalls": 3,
+        "prismaMs": 267.2,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.9719
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 159.8395
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 52.4209
+          }
+        }
+      }
+    ],
+    "medianMs": 283.2995,
+    "p95Ms": 291.8217,
+    "firstMs": 283.6863,
+    "bytes": 270,
+    "items": 1,
+    "prismaCalls": 3,
+    "prismaMs": 276.3,
+    "status": 200
+  },
+  "/api/doctors?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 280.0692,
+        "bytes": 1336,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 4,
+        "prismaMs": 330.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.1625
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.3844
+          },
+          "doctor.findMany": {
+            "count": 1,
+            "ms": 54.7865
+          },
+          "doctor.count": {
+            "count": 1,
+            "ms": 54.7678
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 268.8602,
+        "bytes": 1336,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 4,
+        "prismaMs": 316.2,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.5038
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 160.2438
+          },
+          "doctor.findMany": {
+            "count": 1,
+            "ms": 50.5975
+          },
+          "doctor.count": {
+            "count": 1,
+            "ms": 51.8633
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 269.6441,
+        "bytes": 1336,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 4,
+        "prismaMs": 317.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.2775
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 160.0581
+          },
+          "doctor.count": {
+            "count": 1,
+            "ms": 52.3033
+          },
+          "doctor.findMany": {
+            "count": 1,
+            "ms": 52.6698
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 288.124,
+        "bytes": 1336,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 4,
+        "prismaMs": 336.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.7202
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 167.5189
+          },
+          "doctor.count": {
+            "count": 1,
+            "ms": 56.3882
+          },
+          "doctor.findMany": {
+            "count": 1,
+            "ms": 57.006
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 290.3698,
+        "bytes": 1336,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 4,
+        "prismaMs": 337.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.6844
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 173.0966
+          },
+          "doctor.findMany": {
+            "count": 1,
+            "ms": 53.219
+          },
+          "doctor.count": {
+            "count": 1,
+            "ms": 54.0716
+          }
+        }
+      }
+    ],
+    "medianMs": 280.0692,
+    "p95Ms": 290.3698,
+    "firstMs": 280.0692,
+    "bytes": 1336,
+    "items": 2,
+    "prismaCalls": 4,
+    "prismaMs": 330.1,
+    "status": 200
+  },
+  "/api/visit-logs?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 281.1176,
+        "bytes": 189,
+        "contentEncoding": null,
+        "items": 0,
+        "prismaCalls": 4,
+        "prismaMs": 330.7,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.8141
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 167.975
+          },
+          "doctorVisitLog.count": {
+            "count": 1,
+            "ms": 54.6432
+          },
+          "doctorVisitLog.findMany": {
+            "count": 1,
+            "ms": 55.2373
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 274.6797,
+        "bytes": 189,
+        "contentEncoding": null,
+        "items": 0,
+        "prismaCalls": 4,
+        "prismaMs": 319.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.4391
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 161.9671
+          },
+          "doctorVisitLog.findMany": {
+            "count": 1,
+            "ms": 49.5772
+          },
+          "doctorVisitLog.count": {
+            "count": 1,
+            "ms": 51.4499
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 280.6447,
+        "bytes": 189,
+        "contentEncoding": null,
+        "items": 0,
+        "prismaCalls": 4,
+        "prismaMs": 332,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.1828
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.3424
+          },
+          "doctorVisitLog.findMany": {
+            "count": 1,
+            "ms": 55.8766
+          },
+          "doctorVisitLog.count": {
+            "count": 1,
+            "ms": 55.622
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 283.608,
+        "bytes": 189,
+        "contentEncoding": null,
+        "items": 0,
+        "prismaCalls": 4,
+        "prismaMs": 331.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.4497
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 165.2589
+          },
+          "doctorVisitLog.count": {
+            "count": 1,
+            "ms": 54.6277
+          },
+          "doctorVisitLog.findMany": {
+            "count": 1,
+            "ms": 55.1894
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 285.5291,
+        "bytes": 189,
+        "contentEncoding": null,
+        "items": 0,
+        "prismaCalls": 4,
+        "prismaMs": 336,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.8021
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 169.6664
+          },
+          "doctorVisitLog.count": {
+            "count": 1,
+            "ms": 55.4843
+          },
+          "doctorVisitLog.findMany": {
+            "count": 1,
+            "ms": 56.0533
+          }
+        }
+      }
+    ],
+    "medianMs": 281.1176,
+    "p95Ms": 285.5291,
+    "firstMs": 281.1176,
+    "bytes": 189,
+    "items": 0,
+    "prismaCalls": 4,
+    "prismaMs": 330.7,
+    "status": 200
+  },
+  "/api/inventory?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 387.35,
+        "bytes": 1801,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 5,
+        "prismaMs": 377.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.7944
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 165.1629
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 51.6926
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 51.4395
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 55.7646
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 373.9902,
+        "bytes": 1801,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 5,
+        "prismaMs": 366.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 51.4065
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 151.8868
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 52.9945
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 54.8113
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 55.7294
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 369.8032,
+        "bytes": 1801,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 5,
+        "prismaMs": 361.7,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.6672
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 154.0415
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 50.5806
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 49.7719
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 53.6009
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 389.2207,
+        "bytes": 1801,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 5,
+        "prismaMs": 383.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.3937
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 163.6144
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 54.8714
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 54.164
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 55.0931
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 386.0989,
+        "bytes": 1801,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 5,
+        "prismaMs": 380.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 51.0415
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 162.3657
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 54.7968
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 54.0404
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 58.5778
+          }
+        }
+      }
+    ],
+    "medianMs": 386.0989,
+    "p95Ms": 389.2207,
+    "firstMs": 387.35,
+    "bytes": 1801,
+    "items": 3,
+    "prismaCalls": 5,
+    "prismaMs": 377.9,
+    "status": 200
+  },
+  "/api/inventory/stats": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 376.0025,
+        "bytes": 404,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 5,
+        "prismaMs": 368.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.2197
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 155.2085
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 50.4618
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 52.7351
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 56.4937
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 371.3653,
+        "bytes": 404,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 5,
+        "prismaMs": 364.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.2968
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 158.1084
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 50.5912
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 50.4896
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 53.1421
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 385.3131,
+        "bytes": 404,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 5,
+        "prismaMs": 379.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 51.4991
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 162.7785
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 54.7673
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 54.06
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 56.719
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 384.3565,
+        "bytes": 404,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 5,
+        "prismaMs": 379.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.7715
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 164.943
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 54.6971
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 52.1519
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 54.7419
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 378.4289,
+        "bytes": 404,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 5,
+        "prismaMs": 371.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.0733
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 155.1317
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 50.2795
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 54.7291
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 59.1445
+          }
+        }
+      }
+    ],
+    "medianMs": 378.4289,
+    "p95Ms": 385.3131,
+    "firstMs": 376.0025,
+    "bytes": 404,
+    "items": null,
+    "prismaCalls": 5,
+    "prismaMs": 368.1,
+    "status": 200
+  },
+  "/api/inventory/options": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 278.5357,
+        "bytes": 875,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 3,
+        "prismaMs": 272.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.5315
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 166.0808
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 54.1707
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 279.6984,
+        "bytes": 875,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 3,
+        "prismaMs": 273.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.6022
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 164.8835
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 53.8804
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 271.6325,
+        "bytes": 875,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 3,
+        "prismaMs": 264.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.3865
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 157.6685
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 52.8126
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 277.7546,
+        "bytes": 875,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 3,
+        "prismaMs": 270.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.0919
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 160.9912
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 55.0388
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 269.0276,
+        "bytes": 875,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 3,
+        "prismaMs": 262.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.6701
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 155.2202
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 54.4629
+          }
+        }
+      }
+    ],
+    "medianMs": 277.7546,
+    "p95Ms": 279.6984,
+    "firstMs": 278.5357,
+    "bytes": 875,
+    "items": 3,
+    "prismaCalls": 3,
+    "prismaMs": 272.8,
+    "status": 200
+  },
+  "/api/stock-adjustments?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 276.9262,
+        "bytes": 2091,
+        "contentEncoding": null,
+        "items": 4,
+        "prismaCalls": 4,
+        "prismaMs": 322.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 50.57
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 161.5215
+          },
+          "stockAdjustment.count": {
+            "count": 1,
+            "ms": 53.0477
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 57.3577
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 269.1529,
+        "bytes": 2091,
+        "contentEncoding": null,
+        "items": 4,
+        "prismaCalls": 4,
+        "prismaMs": 314.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.4775
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 159.8268
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 50.2492
+          },
+          "stockAdjustment.count": {
+            "count": 1,
+            "ms": 51.3589
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 263.7348,
+        "bytes": 2091,
+        "contentEncoding": null,
+        "items": 4,
+        "prismaCalls": 4,
+        "prismaMs": 311.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.2911
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 158.0655
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 49.9771
+          },
+          "stockAdjustment.count": {
+            "count": 1,
+            "ms": 51.0924
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 282.9584,
+        "bytes": 2091,
+        "contentEncoding": null,
+        "items": 4,
+        "prismaCalls": 4,
+        "prismaMs": 332.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.5019
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.5704
+          },
+          "stockAdjustment.count": {
+            "count": 1,
+            "ms": 55.2288
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 56.2145
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 329.2939,
+        "bytes": 2091,
+        "contentEncoding": null,
+        "items": 4,
+        "prismaCalls": 4,
+        "prismaMs": 375.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.8527
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 215.1565
+          },
+          "stockAdjustment.count": {
+            "count": 1,
+            "ms": 52.3594
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 52.3924
+          }
+        }
+      }
+    ],
+    "medianMs": 276.9262,
+    "p95Ms": 329.2939,
+    "firstMs": 276.9262,
+    "bytes": 2091,
+    "items": 4,
+    "prismaCalls": 4,
+    "prismaMs": 322.5,
+    "status": 200
+  },
+  "/api/targets?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 339.8198,
+        "bytes": 1185,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 9,
+        "prismaMs": 692.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.5051
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 171.4726
+          },
+          "territoryTarget.findMany": {
+            "count": 2,
+            "ms": 143.2105
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 50.8201
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 52.0379
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 53.651
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 59.5066
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 106.5914
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 324.6494,
+        "bytes": 1185,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 9,
+        "prismaMs": 680.2,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 50.8886
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 161.9829
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 47.1263
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 50.709
+          },
+          "territoryTarget.findMany": {
+            "count": 2,
+            "ms": 158.0764
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 58.4087
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 59.9211
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 93.1264
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 348.2224,
+        "bytes": 1185,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 9,
+        "prismaMs": 694.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 83.3307
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 153.2697
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 45.8569
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 48.0912
+          },
+          "territoryTarget.findMany": {
+            "count": 2,
+            "ms": 154.1307
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 55.7263
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 56.142
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 97.9742
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 331.932,
+        "bytes": 1185,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 9,
+        "prismaMs": 715.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.2946
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 163.382
+          },
+          "territoryTarget.findMany": {
+            "count": 2,
+            "ms": 162.98090000000002
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 55.1801
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 55.4708
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 61.1111
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 63.4724
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 101.4424
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 310.4434,
+        "bytes": 1185,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 9,
+        "prismaMs": 701.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 49.2183
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 148.9019
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 56.2831
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 59.6827
+          },
+          "territoryTarget.findMany": {
+            "count": 2,
+            "ms": 166.3777
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 60.0028
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 60.8156
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 99.9722
+          }
+        }
+      }
+    ],
+    "medianMs": 331.932,
+    "p95Ms": 348.2224,
+    "firstMs": 339.8198,
+    "bytes": 1185,
+    "items": null,
+    "prismaCalls": 9,
+    "prismaMs": 692.8,
+    "status": 200
+  },
+  "/api/territory-analytics?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 308.3808,
+        "bytes": 10339,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 592.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 51.1651
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 149.7728
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 43.7457
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 47.463
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 49.7172
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 51.8431
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 95.4602
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 103.695
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 300.8081,
+        "bytes": 10339,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 544.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 51.6237
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 156.7077
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 45.0016
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 46.8761
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 51.3509
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 52.0823
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 52.0066
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 88.6777
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 268.0771,
+        "bytes": 10339,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 510.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 43.761
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 131.1535
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 43.4892
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 48.5657
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 49.3393
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 51.8787
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 51.8917
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 90.2456
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 272.0273,
+        "bytes": 10339,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 515,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 45.0113
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 134.4715
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 44.4399
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 49.4299
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 50.1381
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 51.1748
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 51.0759
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 89.2815
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 296.0391,
+        "bytes": 10339,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 553.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 43.2145
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 142.1227
+          },
+          "territoryTarget.findMany": {
+            "count": 1,
+            "ms": 44.9045
+          },
+          "mioZoneAllocation.findMany": {
+            "count": 1,
+            "ms": 49.6086
+          },
+          "client.findMany": {
+            "count": 1,
+            "ms": 53.4285
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 57.1454
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 57.4533
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 105.6079
+          }
+        }
+      }
+    ],
+    "medianMs": 296.0391,
+    "p95Ms": 308.3808,
+    "firstMs": 308.3808,
+    "bytes": 10339,
+    "items": null,
+    "prismaCalls": 8,
+    "prismaMs": 592.9,
+    "status": 200
+  },
+  "/api/territories?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 331.0518,
+        "bytes": 4634,
+        "contentEncoding": null,
+        "items": 25,
+        "prismaCalls": 4,
+        "prismaMs": 326.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.3538
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 163.9878
+          },
+          "territory.count": {
+            "count": 1,
+            "ms": 53.5384
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 55.6379
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 331.2754,
+        "bytes": 4634,
+        "contentEncoding": null,
+        "items": 25,
+        "prismaCalls": 4,
+        "prismaMs": 326.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.1986
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 162.1963
+          },
+          "territory.count": {
+            "count": 1,
+            "ms": 54.3927
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 57.3031
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 332.4701,
+        "bytes": 4634,
+        "contentEncoding": null,
+        "items": 25,
+        "prismaCalls": 4,
+        "prismaMs": 325.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.0407
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 159.7836
+          },
+          "territory.count": {
+            "count": 1,
+            "ms": 52.8038
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 58.147
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 353.1088,
+        "bytes": 4634,
+        "contentEncoding": null,
+        "items": 25,
+        "prismaCalls": 4,
+        "prismaMs": 343.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.5045
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 177.6423
+          },
+          "territory.count": {
+            "count": 1,
+            "ms": 52.9472
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 58.5461
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 336.2356,
+        "bytes": 4634,
+        "contentEncoding": null,
+        "items": 25,
+        "prismaCalls": 4,
+        "prismaMs": 333.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.7067
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 173.6983
+          },
+          "territory.count": {
+            "count": 1,
+            "ms": 53.9754
+          },
+          "territory.findMany": {
+            "count": 1,
+            "ms": 52.7455
+          }
+        }
+      }
+    ],
+    "medianMs": 332.4701,
+    "p95Ms": 353.1088,
+    "firstMs": 331.0518,
+    "bytes": 4634,
+    "items": 25,
+    "prismaCalls": 4,
+    "prismaMs": 326.5,
+    "status": 200
+  },
+  "/api/audit-logs?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 667.9716,
+        "bytes": 75308,
+        "contentEncoding": null,
+        "items": 25,
+        "prismaCalls": 5,
+        "prismaMs": 706.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.2892
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 158.5789
+          },
+          "auditLog.count": {
+            "count": 1,
+            "ms": 52.174
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 387.9399
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 55.5402
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 549.9818,
+        "bytes": 75308,
+        "contentEncoding": null,
+        "items": 25,
+        "prismaCalls": 5,
+        "prismaMs": 582.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 59.9868
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 153.7348
+          },
+          "auditLog.count": {
+            "count": 1,
+            "ms": 51.2469
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 261.3341
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 56.5273
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 572.4109,
+        "bytes": 75308,
+        "contentEncoding": null,
+        "items": 25,
+        "prismaCalls": 5,
+        "prismaMs": 619.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.5332
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 158.9535
+          },
+          "auditLog.count": {
+            "count": 1,
+            "ms": 53.0099
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 299.3519
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 53.5837
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 515.3556,
+        "bytes": 75308,
+        "contentEncoding": null,
+        "items": 25,
+        "prismaCalls": 5,
+        "prismaMs": 560.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 49.6399
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 152.1392
+          },
+          "auditLog.count": {
+            "count": 1,
+            "ms": 49.8498
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 255.1013
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 53.7862
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 520.1646,
+        "bytes": 75308,
+        "contentEncoding": null,
+        "items": 25,
+        "prismaCalls": 5,
+        "prismaMs": 568.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.3923
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 158.1571
+          },
+          "auditLog.count": {
+            "count": 1,
+            "ms": 52.737
+          },
+          "auditLog.findMany": {
+            "count": 1,
+            "ms": 245.1792
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 60.3237
+          }
+        }
+      }
+    ],
+    "medianMs": 549.9818,
+    "p95Ms": 667.9716,
+    "firstMs": 667.9716,
+    "bytes": 75308,
+    "items": 25,
+    "prismaCalls": 5,
+    "prismaMs": 706.5,
+    "status": 200
+  },
+  "/api/salary?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 375.4539,
+        "bytes": 4327,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 4,
+        "prismaMs": 420.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 50.6692
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 152.5632
+          },
+          "salary.count": {
+            "count": 1,
+            "ms": 50.1554
+          },
+          "salary.findMany": {
+            "count": 1,
+            "ms": 167.2493
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 392.6735,
+        "bytes": 4327,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 4,
+        "prismaMs": 440.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.0882
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 172.0304
+          },
+          "salary.count": {
+            "count": 1,
+            "ms": 54.5763
+          },
+          "salary.findMany": {
+            "count": 1,
+            "ms": 160.0892
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 380.2831,
+        "bytes": 4327,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 4,
+        "prismaMs": 428.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.0579
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 160.4756
+          },
+          "salary.count": {
+            "count": 1,
+            "ms": 54.0561
+          },
+          "salary.findMany": {
+            "count": 1,
+            "ms": 161.2078
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 365.8855,
+        "bytes": 4327,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 4,
+        "prismaMs": 414.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.3408
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 156.6697
+          },
+          "salary.count": {
+            "count": 1,
+            "ms": 51.071
+          },
+          "salary.findMany": {
+            "count": 1,
+            "ms": 154.0643
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 385.265,
+        "bytes": 4327,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 4,
+        "prismaMs": 435.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.4148
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 164.3984
+          },
+          "salary.count": {
+            "count": 1,
+            "ms": 54.871
+          },
+          "salary.findMany": {
+            "count": 1,
+            "ms": 163.8399
+          }
+        }
+      }
+    ],
+    "medianMs": 380.2831,
+    "p95Ms": 392.6735,
+    "firstMs": 375.4539,
+    "bytes": 4327,
+    "items": 3,
+    "prismaCalls": 4,
+    "prismaMs": 420.6,
+    "status": 200
+  },
+  "/api/staff?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 379.0288,
+        "bytes": 2953,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 5,
+        "prismaMs": 428.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.9657
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 169.4727
+          },
+          "staff.count": {
+            "count": 1,
+            "ms": 54.1539
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 102.6991
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 49.4636
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 386.9609,
+        "bytes": 2953,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 5,
+        "prismaMs": 437,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 50.5233
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 161.6626
+          },
+          "staff.count": {
+            "count": 1,
+            "ms": 55.2239
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 115.3776
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 54.1679
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 407.2307,
+        "bytes": 2953,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 5,
+        "prismaMs": 455.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 64.767
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 169.683
+          },
+          "staff.count": {
+            "count": 1,
+            "ms": 55.7648
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 110.9557
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 54.4335
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 384.9478,
+        "bytes": 2953,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 5,
+        "prismaMs": 434.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 57.0814
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 165.3588
+          },
+          "staff.count": {
+            "count": 1,
+            "ms": 54.9248
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 105.5952
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 51.6113
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 387.985,
+        "bytes": 2953,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 5,
+        "prismaMs": 440,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.1122
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 165.7159
+          },
+          "staff.count": {
+            "count": 1,
+            "ms": 56.7965
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 110.5178
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 54.8788
+          }
+        }
+      }
+    ],
+    "medianMs": 386.9609,
+    "p95Ms": 407.2307,
+    "firstMs": 379.0288,
+    "bytes": 2953,
+    "items": 3,
+    "prismaCalls": 5,
+    "prismaMs": 428.8,
+    "status": 200
+  },
+  "/api/staff/options": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 336.6252,
+        "bytes": 628,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 3,
+        "prismaMs": 331.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.1977
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 167.0038
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 109.2309
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 330.6139,
+        "bytes": 628,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 3,
+        "prismaMs": 328.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 51.9638
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 167.7571
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 108.5669
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 330.6059,
+        "bytes": 628,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 3,
+        "prismaMs": 326.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.3636
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 164.5884
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 109.1148
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 331.7495,
+        "bytes": 628,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 3,
+        "prismaMs": 327.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.1427
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 164.8472
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 106.5789
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 330.1792,
+        "bytes": 628,
+        "contentEncoding": null,
+        "items": 3,
+        "prismaCalls": 3,
+        "prismaMs": 328.2,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.1479
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.2855
+          },
+          "staff.findMany": {
+            "count": 1,
+            "ms": 107.8103
+          }
+        }
+      }
+    ],
+    "medianMs": 330.6139,
+    "p95Ms": 336.6252,
+    "firstMs": 336.6252,
+    "bytes": 628,
+    "items": 3,
+    "prismaCalls": 3,
+    "prismaMs": 331.4,
+    "status": 200
+  },
+  "/api/rbac/roles": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 4984.313,
+        "bytes": 30684,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 39,
+        "prismaMs": 4975.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.7072
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 167.7957
+          },
+          "rolePermission.findMany": {
+            "count": 12,
+            "ms": 714.3327999999999
+          },
+          "rolePermission.updateMany": {
+            "count": 21,
+            "ms": 3656.9572
+          },
+          "rolePermission.deleteMany": {
+            "count": 1,
+            "ms": 105.8438
+          },
+          "systemRole.findMany": {
+            "count": 2,
+            "ms": 225.22789999999998
+          },
+          "role.findMany": {
+            "count": 1,
+            "ms": 53.0129
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 5067.8863,
+        "bytes": 30684,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 39,
+        "prismaMs": 5058.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 51.7914
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 161.5613
+          },
+          "rolePermission.findMany": {
+            "count": 12,
+            "ms": 700.394
+          },
+          "rolePermission.updateMany": {
+            "count": 21,
+            "ms": 3690.9972000000002
+          },
+          "rolePermission.deleteMany": {
+            "count": 1,
+            "ms": 109.3039
+          },
+          "systemRole.findMany": {
+            "count": 2,
+            "ms": 290.994
+          },
+          "role.findMany": {
+            "count": 1,
+            "ms": 53.7848
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 5158.9368,
+        "bytes": 30684,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 39,
+        "prismaMs": 5149.7,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.1181
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 181.0729
+          },
+          "rolePermission.findMany": {
+            "count": 12,
+            "ms": 736.0829999999999
+          },
+          "rolePermission.updateMany": {
+            "count": 21,
+            "ms": 3691.3443999999995
+          },
+          "rolePermission.deleteMany": {
+            "count": 1,
+            "ms": 105.5191
+          },
+          "systemRole.findMany": {
+            "count": 2,
+            "ms": 301.9764
+          },
+          "role.findMany": {
+            "count": 1,
+            "ms": 79.5497
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 5035.5171,
+        "bytes": 30684,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 39,
+        "prismaMs": 5025.7,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.4503
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 158.5416
+          },
+          "rolePermission.findMany": {
+            "count": 12,
+            "ms": 698.6735
+          },
+          "rolePermission.updateMany": {
+            "count": 21,
+            "ms": 3660.8839000000007
+          },
+          "rolePermission.deleteMany": {
+            "count": 1,
+            "ms": 108.2261
+          },
+          "systemRole.findMany": {
+            "count": 2,
+            "ms": 287.0356
+          },
+          "role.findMany": {
+            "count": 1,
+            "ms": 59.9356
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 5197.7033,
+        "bytes": 30684,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 39,
+        "prismaMs": 5184.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.0732
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 166.1151
+          },
+          "rolePermission.findMany": {
+            "count": 12,
+            "ms": 742.7933999999999
+          },
+          "rolePermission.updateMany": {
+            "count": 21,
+            "ms": 3740.1459999999997
+          },
+          "rolePermission.deleteMany": {
+            "count": 1,
+            "ms": 113.3977
+          },
+          "systemRole.findMany": {
+            "count": 2,
+            "ms": 311.4056
+          },
+          "role.findMany": {
+            "count": 1,
+            "ms": 55.4784
+          }
+        }
+      }
+    ],
+    "medianMs": 5067.8863,
+    "p95Ms": 5197.7033,
+    "firstMs": 4984.313,
+    "bytes": 30684,
+    "items": 2,
+    "prismaCalls": 39,
+    "prismaMs": 4975.9,
+    "status": 200
+  },
+  "/api/rbac/users?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 386.1876,
+        "bytes": 3064,
+        "contentEncoding": null,
+        "items": 6,
+        "prismaCalls": 6,
+        "prismaMs": 555.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.0785
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 164.4032
+          },
+          "systemUser.count": {
+            "count": 3,
+            "ms": 172.7875
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 165.1365
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 389.6956,
+        "bytes": 3064,
+        "contentEncoding": null,
+        "items": 6,
+        "prismaCalls": 6,
+        "prismaMs": 549.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 48.9494
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 166.6474
+          },
+          "systemUser.count": {
+            "count": 3,
+            "ms": 164.2981
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 169.4752
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 376.0133,
+        "bytes": 3064,
+        "contentEncoding": null,
+        "items": 6,
+        "prismaCalls": 6,
+        "prismaMs": 533.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.335
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 162.1669
+          },
+          "systemUser.count": {
+            "count": 3,
+            "ms": 164.0539
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 151.9706
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 369.0355,
+        "bytes": 3064,
+        "contentEncoding": null,
+        "items": 6,
+        "prismaCalls": 6,
+        "prismaMs": 536,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 48.5073
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 151.8474
+          },
+          "systemUser.count": {
+            "count": 3,
+            "ms": 171.0414
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 164.5942
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 395.2149,
+        "bytes": 3064,
+        "contentEncoding": null,
+        "items": 6,
+        "prismaCalls": 6,
+        "prismaMs": 567.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.658
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.3027
+          },
+          "systemUser.count": {
+            "count": 3,
+            "ms": 178.796
+          },
+          "systemUser.findMany": {
+            "count": 1,
+            "ms": 167.3227
+          }
+        }
+      }
+    ],
+    "medianMs": 386.1876,
+    "p95Ms": 395.2149,
+    "firstMs": 386.1876,
+    "bytes": 3064,
+    "items": 6,
+    "prismaCalls": 6,
+    "prismaMs": 555.4,
+    "status": 200
+  },
+  "/api/finance-overview/metrics": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 399.7959,
+        "bytes": 7409,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 7,
+        "prismaMs": 626.8,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.708
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 155.3569
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 58.4984
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 58.7692
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 59.0516
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 59.4141
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 179.014
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 390.3921,
+        "bytes": 7409,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 7,
+        "prismaMs": 615.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.7654
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 164.2971
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 54.6872
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 54.9251
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 60.0669
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 60.7812
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 165.8251
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 417.0711,
+        "bytes": 7409,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 7,
+        "prismaMs": 728.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.3185
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 172.5948
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 76.7581
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 79.802
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 80.5041
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 81.3226
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 184.0304
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 389.4957,
+        "bytes": 7409,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 7,
+        "prismaMs": 626.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 48.7232
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.3601
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 57.505
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 57.6459
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 63.0045
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 63
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 168.6765
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 422.2063,
+        "bytes": 7409,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 7,
+        "prismaMs": 628.2,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.9725
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 177.5276
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 54.0272
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 54.8276
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 55.3851
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 56.1464
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 173.3273
+          }
+        }
+      }
+    ],
+    "medianMs": 399.7959,
+    "p95Ms": 422.2063,
+    "firstMs": 399.7959,
+    "bytes": 7409,
+    "items": null,
+    "prismaCalls": 7,
+    "prismaMs": 626.8,
+    "status": 200
+  },
+  "/api/profit-loss": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 347.4204,
+        "bytes": 4581,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 581.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.0559
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 180.8635
+          },
+          "salary.findMany": {
+            "count": 1,
+            "ms": 46.4456
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 47.9933
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 51.7481
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 52.1568
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 52.0925
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 97.7743
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 315.1164,
+        "bytes": 4581,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 604.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 46.2731
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 147.5547
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 54.5329
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 54.8214
+          },
+          "salary.findMany": {
+            "count": 1,
+            "ms": 57.2975
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 64.2609
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 66.1855
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 113.1304
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 346.497,
+        "bytes": 4581,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 591.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 59.4736
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 154.5558
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 51.6229
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 51.8825
+          },
+          "salary.findMany": {
+            "count": 1,
+            "ms": 51.9621
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 55.9131
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 56.6486
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 109.4095
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 345.9737,
+        "bytes": 4581,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 629.2,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.8828
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 172.0496
+          },
+          "salary.findMany": {
+            "count": 1,
+            "ms": 57.9777
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 58.7433
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 58.3676
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 58.827
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 58.7459
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 108.5993
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 330.5685,
+        "bytes": 4581,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 586.7,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.5872
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 160.4648
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 47.7432
+          },
+          "salary.findMany": {
+            "count": 1,
+            "ms": 50.1291
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 51.0411
+          },
+          "stockAdjustment.findMany": {
+            "count": 1,
+            "ms": 56.2429
+          },
+          "inventoryBatch.findMany": {
+            "count": 1,
+            "ms": 56.9305
+          },
+          "productBatch.findMany": {
+            "count": 1,
+            "ms": 110.5979
+          }
+        }
+      }
+    ],
+    "medianMs": 345.9737,
+    "p95Ms": 347.4204,
+    "firstMs": 347.4204,
+    "bytes": 4581,
+    "items": null,
+    "prismaCalls": 8,
+    "prismaMs": 581.1,
+    "status": 200
+  },
+  "/api/account-ledger/accounts": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 282.5519,
+        "bytes": 2636,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 9,
+        "prismaMs": 621.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 50.4265
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 160.3395
+          },
+          "financialAccount.findMany": {
+            "count": 1,
+            "ms": 60.6419
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 50.4229
+          },
+          "deliveryCollection.groupBy": {
+            "count": 1,
+            "ms": 59.766
+          },
+          "partySettlement.groupBy": {
+            "count": 1,
+            "ms": 53.4905
+          },
+          "journalTransaction.groupBy": {
+            "count": 2,
+            "ms": 126.8296
+          },
+          "expenseVoucher.groupBy": {
+            "count": 1,
+            "ms": 59.1378
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 260.411,
+        "bytes": 2636,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 9,
+        "prismaMs": 542,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.7446
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 149.9573
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 43.5344
+          },
+          "partySettlement.groupBy": {
+            "count": 1,
+            "ms": 45.6844
+          },
+          "journalTransaction.groupBy": {
+            "count": 2,
+            "ms": 98.7021
+          },
+          "deliveryCollection.groupBy": {
+            "count": 1,
+            "ms": 49.6541
+          },
+          "financialAccount.findMany": {
+            "count": 1,
+            "ms": 49.9314
+          },
+          "expenseVoucher.groupBy": {
+            "count": 1,
+            "ms": 49.7502
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 293.352,
+        "bytes": 2636,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 9,
+        "prismaMs": 592.7,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.8845
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 182.2306
+          },
+          "partySettlement.groupBy": {
+            "count": 1,
+            "ms": 47.3635
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 47.8816
+          },
+          "expenseVoucher.groupBy": {
+            "count": 1,
+            "ms": 49.3259
+          },
+          "journalTransaction.groupBy": {
+            "count": 2,
+            "ms": 104.6223
+          },
+          "deliveryCollection.groupBy": {
+            "count": 1,
+            "ms": 52.912
+          },
+          "financialAccount.findMany": {
+            "count": 1,
+            "ms": 55.4883
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 288.9135,
+        "bytes": 2636,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 9,
+        "prismaMs": 620.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.5351
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 172.2543
+          },
+          "deliveryCollection.groupBy": {
+            "count": 1,
+            "ms": 55.3152
+          },
+          "partySettlement.groupBy": {
+            "count": 1,
+            "ms": 55.4873
+          },
+          "expenseVoucher.groupBy": {
+            "count": 1,
+            "ms": 55.7138
+          },
+          "journalTransaction.groupBy": {
+            "count": 2,
+            "ms": 113.32730000000001
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 56.1275
+          },
+          "financialAccount.findMany": {
+            "count": 1,
+            "ms": 59.7081
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 293.3291,
+        "bytes": 2636,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 9,
+        "prismaMs": 629.7,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.9314
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 170.1834
+          },
+          "partySettlement.groupBy": {
+            "count": 1,
+            "ms": 55.8502
+          },
+          "deliveryCollection.groupBy": {
+            "count": 1,
+            "ms": 57.0063
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 56.7815
+          },
+          "expenseVoucher.groupBy": {
+            "count": 1,
+            "ms": 57.1767
+          },
+          "journalTransaction.groupBy": {
+            "count": 2,
+            "ms": 117.048
+          },
+          "financialAccount.findMany": {
+            "count": 1,
+            "ms": 58.7294
+          }
+        }
+      }
+    ],
+    "medianMs": 288.9135,
+    "p95Ms": 293.352,
+    "firstMs": 282.5519,
+    "bytes": 2636,
+    "items": 5,
+    "prismaCalls": 9,
+    "prismaMs": 621.1,
+    "status": 200
+  },
+  "/api/account-ledger/transactions?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 382.1806,
+        "bytes": 19285,
+        "contentEncoding": null,
+        "items": 23,
+        "prismaCalls": 4,
+        "prismaMs": 423.2,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 51.4894
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 150.3687
+          },
+          "journalTransaction.count": {
+            "count": 1,
+            "ms": 50.1006
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 171.2551
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 405.3229,
+        "bytes": 19285,
+        "contentEncoding": null,
+        "items": 23,
+        "prismaCalls": 4,
+        "prismaMs": 451.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.6761
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 170.9146
+          },
+          "journalTransaction.count": {
+            "count": 1,
+            "ms": 55.3441
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 171.4307
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 384.1648,
+        "bytes": 19285,
+        "contentEncoding": null,
+        "items": 23,
+        "prismaCalls": 4,
+        "prismaMs": 427.7,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.6319
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 167.5562
+          },
+          "journalTransaction.count": {
+            "count": 1,
+            "ms": 52.3502
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 154.1563
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 376.2225,
+        "bytes": 19285,
+        "contentEncoding": null,
+        "items": 23,
+        "prismaCalls": 4,
+        "prismaMs": 417,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 49.5933
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 146.3116
+          },
+          "journalTransaction.count": {
+            "count": 1,
+            "ms": 49.5853
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 171.5038
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 400.0312,
+        "bytes": 19285,
+        "contentEncoding": null,
+        "items": 23,
+        "prismaCalls": 4,
+        "prismaMs": 444.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.1851
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 169.9404
+          },
+          "journalTransaction.count": {
+            "count": 1,
+            "ms": 53.6065
+          },
+          "journalTransaction.findMany": {
+            "count": 1,
+            "ms": 165.8574
+          }
+        }
+      }
+    ],
+    "medianMs": 384.1648,
+    "p95Ms": 405.3229,
+    "firstMs": 382.1806,
+    "bytes": 19285,
+    "items": 23,
+    "prismaCalls": 4,
+    "prismaMs": 423.2,
+    "status": 200
+  },
+  "/api/collections?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 337.5755,
+        "bytes": 6962,
+        "contentEncoding": null,
+        "items": 9,
+        "prismaCalls": 5,
+        "prismaMs": 385.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.2108
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 167.297
+          },
+          "deliveryCollection.count": {
+            "count": 1,
+            "ms": 55.1281
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 54.9707
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 53.2491
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 347.6687,
+        "bytes": 6962,
+        "contentEncoding": null,
+        "items": 9,
+        "prismaCalls": 5,
+        "prismaMs": 398.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.2483
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 170.7702
+          },
+          "deliveryCollection.count": {
+            "count": 1,
+            "ms": 56.2188
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 58.1398
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 58.7022
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 353.1496,
+        "bytes": 6962,
+        "contentEncoding": null,
+        "items": 9,
+        "prismaCalls": 5,
+        "prismaMs": 399.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.2259
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 169.8943
+          },
+          "deliveryCollection.count": {
+            "count": 1,
+            "ms": 58.3585
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 62.9268
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 52.0677
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 335.1905,
+        "bytes": 6962,
+        "contentEncoding": null,
+        "items": 9,
+        "prismaCalls": 5,
+        "prismaMs": 381.2,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 51.8572
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 151.5669
+          },
+          "deliveryCollection.count": {
+            "count": 1,
+            "ms": 56.6434
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 64.86
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 56.2378
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 338.6145,
+        "bytes": 6962,
+        "contentEncoding": null,
+        "items": 9,
+        "prismaCalls": 5,
+        "prismaMs": 381.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 57.2941
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 163.986
+          },
+          "deliveryCollection.count": {
+            "count": 1,
+            "ms": 51.7988
+          },
+          "deliveryCollection.findMany": {
+            "count": 1,
+            "ms": 52.6168
+          },
+          "order.findMany": {
+            "count": 1,
+            "ms": 55.5985
+          }
+        }
+      }
+    ],
+    "medianMs": 338.6145,
+    "p95Ms": 353.1496,
+    "firstMs": 337.5755,
+    "bytes": 6962,
+    "items": 9,
+    "prismaCalls": 5,
+    "prismaMs": 385.9,
+    "status": 200
+  },
+  "/api/collections/metrics": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 298.624,
+        "bytes": 530,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 557.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.5858
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 171.5275
+          },
+          "deliveryCollection.groupBy": {
+            "count": 1,
+            "ms": 50.2864
+          },
+          "order.count": {
+            "count": 1,
+            "ms": 51.5263
+          },
+          "deliveryCollection.aggregate": {
+            "count": 3,
+            "ms": 170.6784
+          },
+          "order.aggregate": {
+            "count": 1,
+            "ms": 56.4872
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 292.1531,
+        "bytes": 530,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 576.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.6445
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.7277
+          },
+          "order.count": {
+            "count": 1,
+            "ms": 55.4218
+          },
+          "deliveryCollection.aggregate": {
+            "count": 3,
+            "ms": 180.0142
+          },
+          "order.aggregate": {
+            "count": 1,
+            "ms": 58.666
+          },
+          "deliveryCollection.groupBy": {
+            "count": 1,
+            "ms": 59.7809
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 288.3358,
+        "bytes": 530,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 544.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.7767
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 171.4721
+          },
+          "order.count": {
+            "count": 1,
+            "ms": 50.2964
+          },
+          "deliveryCollection.aggregate": {
+            "count": 3,
+            "ms": 158.7414
+          },
+          "deliveryCollection.groupBy": {
+            "count": 1,
+            "ms": 53.6711
+          },
+          "order.aggregate": {
+            "count": 1,
+            "ms": 54.688
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 278.1196,
+        "bytes": 530,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 518.2,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 60.2434
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 161.278
+          },
+          "deliveryCollection.groupBy": {
+            "count": 1,
+            "ms": 45.2864
+          },
+          "deliveryCollection.aggregate": {
+            "count": 3,
+            "ms": 148.23329999999999
+          },
+          "order.count": {
+            "count": 1,
+            "ms": 50.011
+          },
+          "order.aggregate": {
+            "count": 1,
+            "ms": 53.1337
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 281.9654,
+        "bytes": 530,
+        "contentEncoding": null,
+        "items": null,
+        "prismaCalls": 8,
+        "prismaMs": 515.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 55.2549
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 169.6971
+          },
+          "deliveryCollection.aggregate": {
+            "count": 3,
+            "ms": 144.4271
+          },
+          "order.count": {
+            "count": 1,
+            "ms": 45.2633
+          },
+          "deliveryCollection.groupBy": {
+            "count": 1,
+            "ms": 49.2896
+          },
+          "order.aggregate": {
+            "count": 1,
+            "ms": 51.9752
+          }
+        }
+      }
+    ],
+    "medianMs": 288.3358,
+    "p95Ms": 298.624,
+    "firstMs": 298.624,
+    "bytes": 530,
+    "items": null,
+    "prismaCalls": 8,
+    "prismaMs": 557.1,
+    "status": 200
+  },
+  "/api/payments?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 293.5834,
+        "bytes": 163,
+        "contentEncoding": null,
+        "items": 0,
+        "prismaCalls": 4,
+        "prismaMs": 350.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.9811
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 171.7037
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 61.9951
+          },
+          "expenseVoucher.count": {
+            "count": 1,
+            "ms": 62.9598
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 281.8348,
+        "bytes": 163,
+        "contentEncoding": null,
+        "items": 0,
+        "prismaCalls": 4,
+        "prismaMs": 328.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 56.974
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 160.7724
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 55.1903
+          },
+          "expenseVoucher.count": {
+            "count": 1,
+            "ms": 55.6193
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 286.9469,
+        "bytes": 163,
+        "contentEncoding": null,
+        "items": 0,
+        "prismaCalls": 4,
+        "prismaMs": 342.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.1084
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 167.6722
+          },
+          "expenseVoucher.count": {
+            "count": 1,
+            "ms": 60.4247
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 59.9295
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 267.8287,
+        "bytes": 163,
+        "contentEncoding": null,
+        "items": 0,
+        "prismaCalls": 4,
+        "prismaMs": 317.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.4698
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 158.7702
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 51.722
+          },
+          "expenseVoucher.count": {
+            "count": 1,
+            "ms": 54.1805
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 294.0497,
+        "bytes": 163,
+        "contentEncoding": null,
+        "items": 0,
+        "prismaCalls": 4,
+        "prismaMs": 350.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.1756
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 169.7558
+          },
+          "expenseVoucher.count": {
+            "count": 1,
+            "ms": 63.323
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 63.1945
+          }
+        }
+      }
+    ],
+    "medianMs": 286.9469,
+    "p95Ms": 294.0497,
+    "firstMs": 293.5834,
+    "bytes": 163,
+    "items": 0,
+    "prismaCalls": 4,
+    "prismaMs": 350.6,
+    "status": 200
+  },
+  "/api/procurement/orders?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 300.2656,
+        "bytes": 7037,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 5,
+        "prismaMs": 397.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.8344
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 172.0298
+          },
+          "purchaseOrder.count": {
+            "count": 1,
+            "ms": 54.1018
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 54.7676
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 62.1886
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 268.2646,
+        "bytes": 7037,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 5,
+        "prismaMs": 365.6,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.7744
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 156.2436
+          },
+          "purchaseOrder.count": {
+            "count": 1,
+            "ms": 49.9314
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 52.5444
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 53.0654
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 300.2931,
+        "bytes": 7037,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 5,
+        "prismaMs": 405.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 66.0674
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 167.5972
+          },
+          "purchaseOrder.count": {
+            "count": 1,
+            "ms": 54.7212
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 56.3723
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 60.5412
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 282.5167,
+        "bytes": 7037,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 5,
+        "prismaMs": 386.4,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 51.0898
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 162.5068
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 52.6381
+          },
+          "purchaseOrder.count": {
+            "count": 1,
+            "ms": 57.6168
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 62.5013
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 362.5428,
+        "bytes": 7037,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 5,
+        "prismaMs": 467.1,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 54.931
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 170.8469
+          },
+          "purchaseOrder.count": {
+            "count": 1,
+            "ms": 53.9351
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 54.6887
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 132.6746
+          }
+        }
+      }
+    ],
+    "medianMs": 300.2656,
+    "p95Ms": 362.5428,
+    "firstMs": 300.2656,
+    "bytes": 7037,
+    "items": 5,
+    "prismaCalls": 5,
+    "prismaMs": 397.9,
+    "status": 200
+  },
+  "/api/wholesalers": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 267.4065,
+        "bytes": 1259,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 3,
+        "prismaMs": 262.7,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 48.9336
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 159.3933
+          },
+          "wholesaler.findMany": {
+            "count": 1,
+            "ms": 54.3973
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 272.4951,
+        "bytes": 1259,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 3,
+        "prismaMs": 265.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.0443
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 157.3684
+          },
+          "wholesaler.findMany": {
+            "count": 1,
+            "ms": 55.8915
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 275.1867,
+        "bytes": 1259,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 3,
+        "prismaMs": 268.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 53.0391
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 162.1957
+          },
+          "wholesaler.findMany": {
+            "count": 1,
+            "ms": 53.0174
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 260.5702,
+        "bytes": 1259,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 3,
+        "prismaMs": 256.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.7243
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 153.5422
+          },
+          "wholesaler.findMany": {
+            "count": 1,
+            "ms": 49.9876
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 276.4564,
+        "bytes": 1259,
+        "contentEncoding": null,
+        "items": 2,
+        "prismaCalls": 3,
+        "prismaMs": 274,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 51.0924
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 168.8709
+          },
+          "wholesaler.findMany": {
+            "count": 1,
+            "ms": 54.0267
+          }
+        }
+      }
+    ],
+    "medianMs": 272.4951,
+    "p95Ms": 276.4564,
+    "firstMs": 267.4065,
+    "bytes": 1259,
+    "items": 2,
+    "prismaCalls": 3,
+    "prismaMs": 262.7,
+    "status": 200
+  },
+  "/api/purchase-orders?limit=25": {
+    "runs": [
+      {
+        "status": 200,
+        "timeMs": 265.8208,
+        "bytes": 7037,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 5,
+        "prismaMs": 370,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 49.6745
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 155.6459
+          },
+          "purchaseOrder.count": {
+            "count": 1,
+            "ms": 51.7324
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 55.1429
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 57.8449
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 277.5457,
+        "bytes": 7037,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 5,
+        "prismaMs": 382.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 50.8401
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 159.6923
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 54.3326
+          },
+          "purchaseOrder.count": {
+            "count": 1,
+            "ms": 55.1914
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 62.2308
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 277.5121,
+        "bytes": 7037,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 5,
+        "prismaMs": 377.3,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 51.656
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 154.965
+          },
+          "purchaseOrder.count": {
+            "count": 1,
+            "ms": 53.2363
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 56.592
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 60.8686
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 283.6357,
+        "bytes": 7037,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 5,
+        "prismaMs": 385.9,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.6157
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 163.7271
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 53.8853
+          },
+          "purchaseOrder.count": {
+            "count": 1,
+            "ms": 55.1065
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 60.5766
+          }
+        }
+      },
+      {
+        "status": 200,
+        "timeMs": 265.5353,
+        "bytes": 7037,
+        "contentEncoding": null,
+        "items": 5,
+        "prismaCalls": 5,
+        "prismaMs": 360.5,
+        "byModel": {
+          "session.findUnique": {
+            "count": 1,
+            "ms": 52.8211
+          },
+          "systemUser.findUnique": {
+            "count": 1,
+            "ms": 152.1995
+          },
+          "expenseVoucher.findMany": {
+            "count": 1,
+            "ms": 49.7634
+          },
+          "purchaseOrder.count": {
+            "count": 1,
+            "ms": 51.9461
+          },
+          "purchaseOrder.findMany": {
+            "count": 1,
+            "ms": 53.7321
+          }
+        }
+      }
+    ],
+    "medianMs": 277.5121,
+    "p95Ms": 283.6357,
+    "firstMs": 265.8208,
+    "bytes": 7037,
+    "items": 5,
+    "prismaCalls": 5,
+    "prismaMs": 370,
+    "status": 200
+  },
+  "__preflight": {
+    "status": 204,
+    "timeMs": 2.9626,
+    "bytes": 0,
+    "contentEncoding": null,
+    "items": null,
+    "prismaCalls": 0,
+    "prismaMs": 0,
+    "byModel": {}
+  }
+}

@@ -27,6 +27,13 @@ export const getAllDoctors = catchAsync(async (req: Request, res: Response) => {
   );
 });
 
+export const getDoctorOptions = catchAsync(async (req: Request, res: Response) => {
+  const search = typeof req.query.search === "string" ? req.query.search : undefined;
+  const options = await doctorService.getDoctorOptions(search, resolveDataScope(req.user));
+  res.setHeader("Cache-Control", "no-store");
+  sendResponse(res, 200, "Doctor options retrieved successfully", options);
+});
+
 export const getDoctorById = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
   const doctor = await doctorService.getDoctorById(id, resolveDataScope(req.user));

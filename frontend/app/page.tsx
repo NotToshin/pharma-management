@@ -2,14 +2,14 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { getStoredUser, isAuthenticated, clearAuthSession } from "@/lib/auth"
-import { refreshSession } from "@/lib/api"
+import { clearAuthSession } from "@/lib/auth"
+import { ensureSession } from "@/lib/api"
 import { firstAccessibleRoute } from "@/lib/permissions"
 
 /**
- * Session landing resolver. `ak_session` only proves a session flag exists; the
- * cached profile carries the permission matrix, so the first permitted module
- * is chosen here instead of hardcoding `/dashboard`.
+ * Session landing resolver. The API (`GET /api/auth/me`) is the authority; a
+ * cached profile is only a fast path. The first permitted module is chosen here
+ * instead of hardcoding `/dashboard`.
  */
 export default function RootPage() {
   const router = useRouter()
@@ -18,31 +18,16 @@ export default function RootPage() {
     let cancelled = false
 
     const resolve = async () => {
-      if (!isAuthenticated()) {
-        router.replace("/login")
-        return
-      }
-
-      const storedUser = getStoredUser()
-      if (storedUser) {
-        router.replace(firstAccessibleRoute(storedUser) ?? "/dashboard")
-        return
-      }
-
-      // The flag can outlive localStorage (another tab or a cleared store).
-      // Exchange the HttpOnly refresh cookie for the profile before routing.
-      const refreshed = await refreshSession().catch(() => false)
+      const user = await ensureSession().catch(() => null)
       if (cancelled) return
 
-      const restoredUser = getStoredUser()
-      if (refreshed && restoredUser) {
-        router.replace(firstAccessibleRoute(restoredUser) ?? "/dashboard")
-      } else {
-        // Clear the stale session flag first; otherwise /login sees it and
-        // bounces back here, creating a redirect loop.
+      if (!user) {
         clearAuthSession()
         router.replace("/login")
+        return
       }
+
+      router.replace(firstAccessibleRoute(user) ?? "/dashboard")
     }
 
     void resolve()

@@ -73,6 +73,59 @@ const LEGACY_SORT_MAP: Record<string, { field: string; dir: 1 | -1 }> = {
 };
 
 export const inventoryService = {
+  /**
+   * Minimal batch picker payload for order/adjustment forms. Deliberately
+   * excludes `unitPrice` (the purchase cost), valuation and margin fields.
+   */
+  async getBatchOptions(query: { search?: string; searchTerm?: string; limit?: string } = {}) {
+    const search = (query.search || query.searchTerm || "").trim();
+    const where = search
+      ? {
+          OR: [
+            { brandName: { contains: search, mode: "insensitive" as const } },
+            { genericName: { contains: search, mode: "insensitive" as const } },
+            { skuCode: { contains: search, mode: "insensitive" as const } },
+            { batchNumber: { contains: search, mode: "insensitive" as const } },
+          ],
+        }
+      : {};
+
+    const parsedLimit = Number(query.limit);
+    const take =
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(parsedLimit, 500)
+        : 500;
+
+    const rows = await prisma.inventoryBatch.findMany({
+      where,
+      select: {
+        id: true,
+        brandName: true,
+        genericName: true,
+        skuCode: true,
+        batchNumber: true,
+        availableUnits: true,
+        expiryDate: true,
+        warehouseBin: true,
+        storageCondition: true,
+      },
+      orderBy: { expiryDate: "asc" },
+      take,
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      brandName: row.brandName,
+      genericName: row.genericName,
+      skuCode: row.skuCode,
+      batchNumber: row.batchNumber,
+      availableUnits: row.availableUnits,
+      expiryDate: row.expiryDate,
+      warehouseBin: row.warehouseBin,
+      storageCondition: row.storageCondition,
+    }));
+  },
+
   async getAllBatches(query?: {
     search?: string;
     searchTerm?: string;
@@ -757,8 +810,8 @@ export const inventoryService = {
     return prisma.inventoryBatch.findMany({
       where: {
         OR: [
-          { brandName: { equals: medicineName, mode: "insensitive" } },
-          { brandName: { contains: medicineName, mode: "insensitive" } },
+          { brandName: { equals: medicineName, mode: "insensitive" as const } },
+          { brandName: { contains: medicineName, mode: "insensitive" as const } },
         ],
         availableUnits: { gt: 0 },
       },

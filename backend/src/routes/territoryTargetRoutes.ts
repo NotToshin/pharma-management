@@ -1,32 +1,51 @@
 import { Router } from "express";
 import {
+  createTarget,
+  deleteTarget,
   getAllTargets,
   getTargetOptions,
-  createTarget,
   updateTarget,
-  deleteTarget,
 } from "../controllers/territoryTargetController";
+import { authGuard, requirePermission } from "../middlewares/authGuard";
 import { validateBody, validateParams, validateQuery } from "../utils/validate";
 import {
   createTerritoryTargetSchema,
-  updateTerritoryTargetSchema,
-  territoryTargetIdParamSchema,
   queryTerritoryTargetSchema,
+  territoryTargetIdParamSchema,
+  updateTerritoryTargetSchema,
 } from "../validations/territoryTargetValidation";
-import { requireAuth } from "../middlewares/requireAuth";
 
 const router = Router();
 
-router.get("/", requireAuth(), validateQuery(queryTerritoryTargetSchema), getAllTargets);
-router.get("/options", requireAuth(), getTargetOptions);
-router.post("/", requireAuth(), validateBody(createTerritoryTargetSchema), createTarget);
+const MODULE = "Target Vs Achievement";
+
+router.use(authGuard);
+
+router.get(
+  "/",
+  requirePermission(MODULE, "read"),
+  validateQuery(queryTerritoryTargetSchema),
+  getAllTargets
+);
+router.get("/options", requirePermission(MODULE, "read"), getTargetOptions);
+router.post(
+  "/",
+  requirePermission(MODULE, "create"),
+  validateBody(createTerritoryTargetSchema),
+  createTarget
+);
 router.put(
   "/:id",
-  requireAuth(),
+  requirePermission(MODULE, "edit"),
   validateParams(territoryTargetIdParamSchema),
   validateBody(updateTerritoryTargetSchema),
   updateTarget
 );
-router.delete("/:id", requireAuth(), validateParams(territoryTargetIdParamSchema), deleteTarget);
+router.delete(
+  "/:id",
+  requirePermission(MODULE, "delete"),
+  validateParams(territoryTargetIdParamSchema),
+  deleteTarget
+);
 
 export default router;

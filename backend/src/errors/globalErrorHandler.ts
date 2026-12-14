@@ -74,11 +74,3 @@ export const globalErrorHandler: ErrorRequestHandler = (
 
   res.status(statusCode).json(responseBody);
 };
-
-/**
- * Express Middleware for handling unknown / 404 routes.
- */
-export const notFoundHandler = (req: Request, res: Response, next: NextFunction): void => {
-  const err = new AppError(`Cannot find ${req.originalUrl} on this server`, 404);
-  next(err);
-};

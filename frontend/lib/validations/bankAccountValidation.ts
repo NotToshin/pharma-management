@@ -1,4 +1,4 @@
-import { z } from "zod"
+import { z } from "../zod"
 
 export const bankAccountFormSchema = z.object({
   accountTitle: z.string().trim().min(1, "Account title is required"),

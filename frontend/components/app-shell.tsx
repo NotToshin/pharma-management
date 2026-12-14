@@ -11,6 +11,7 @@ import {
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { AppSidebar } from "@/components/app-sidebar"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { avatarImageUrl } from "@/lib/cloudinary-image"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -43,7 +44,7 @@ import {
   purgeLegacyClientTokens,
   updateStoredUser,
 } from "@/lib/auth"
-import { apiFetch, refreshSession, getEndpoint } from "@/lib/api"
+import { apiFetch, ensureSession, getEndpoint } from "@/lib/api"
 import { featureForPath, firstAccessibleRoute, userCan } from "@/lib/permissions"
 
 const routeTitleMap: Record<string, string> = {
@@ -93,12 +94,13 @@ export function AppShell({
   const [mounted, setMounted] = React.useState(false)
   const [authorized, setAuthorized] = React.useState(false)
 
-  // User Session State
+  // User Session State — filled from GET /api/auth/me, never from defaults.
   const [userData, setUserData] = React.useState({
-    name: "Toshin",
-    email: "toshin@akpharma.com",
-    role: "SUPERADMIN",
-    roleName: "Managing Director / Super Admin",
+    name: "",
+    email: "",
+    role: "",
+    roleName: "",
+    isSuperAdmin: false,
     territory: "",
     avatar: "",
     permissions: [] as any[],
@@ -107,10 +109,11 @@ export function AppShell({
   // Modal Dialog states
   const [isAccountOpen, setIsAccountOpen] = React.useState(false)
   const [isPrivilegesOpen, setIsPrivilegesOpen] = React.useState(false)
-  const [editName, setEditName] = React.useState("Toshin")
+  const [editName, setEditName] = React.useState("")
   const [editAvatar, setEditAvatar] = React.useState("")
   const [isSavingProfile, setIsSavingProfile] = React.useState(false)
   const [isUploadingImage, setIsUploadingImage] = React.useState(false)
+  const [isRevokingSessions, setIsRevokingSessions] = React.useState(false)
 
   const isLoginPage = pathname === "/login"
 
@@ -118,27 +121,26 @@ export function AppShell({
     let cancelled = false
     setMounted(true)
 
-    // Remove any JS-readable JWT an older build left in cookies or local
-    // storage. HttpOnly session cookies are unaffected by this cleanup.
+    // Remove the retired session flags and any JS-readable token left by an
+    // older build. HttpOnly session cookies are unaffected by this cleanup.
     purgeLegacyClientTokens()
 
     if (isLoginPage) return
 
     const finish = (storedUser: ReturnType<typeof getStoredUser>) => {
-      if (cancelled) return
-      if (storedUser) {
-        setUserData({
-          name: storedUser.name || "Toshin",
-          email: storedUser.email || "toshin@akpharma.com",
-          role: storedUser.role || storedUser.roleName || (storedUser as any).roleCode || "SUPERADMIN",
-          roleName: storedUser.roleName || storedUser.role || "Administrator",
-          territory: storedUser.territory || "Central HQ",
-          avatar: storedUser.avatar || "",
-          permissions: storedUser.permissions || [],
-        })
-        setEditName(storedUser.name || "Toshin")
-        setEditAvatar(storedUser.avatar || "")
-      }
+      if (cancelled || !storedUser) return
+      setUserData({
+        name: storedUser.name || "",
+        email: storedUser.email || "",
+        role: storedUser.role || "",
+        roleName: storedUser.roleName || storedUser.role || "",
+        isSuperAdmin: storedUser.isSuperAdmin === true || storedUser.role === "SUPER_ADMIN",
+        territory: storedUser.territory || "",
+        avatar: storedUser.avatar || "",
+        permissions: storedUser.permissions || [],
+      })
+      setEditName(storedUser.name || "")
+      setEditAvatar(storedUser.avatar || "")
       setAuthorized(true)
     }
 
@@ -153,19 +155,19 @@ export function AppShell({
       window.location.replace(`/login?${params.toString()}`)
     }
 
-    // The API owns the session cookies; the client only has the cached profile
-    // and non-sensitive flags. Without a cached profile, silently exchange the
-    // HttpOnly refresh cookie for a fresh session.
+    // Optimistically render the cached profile, then always revalidate against
+    // the API. The API owns the session; `/auth/me` renews an expired access
+    // cookie transparently when the refresh cookie is still valid.
     const storedUser = getStoredUser()
-    if (storedUser) {
-      finish(storedUser)
-      return
-    }
+    if (storedUser) finish(storedUser)
 
-    void refreshSession().then((restored) => {
-      const restoredUser = getStoredUser()
-      if (restored && restoredUser) finish(restoredUser)
-      else goToLogin()
+    void ensureSession().then((user) => {
+      if (cancelled) return
+      if (!user) {
+        goToLogin()
+        return
+      }
+      finish(user)
     })
 
     return () => {
@@ -203,6 +205,7 @@ export function AppShell({
       email: userData.email,
       role: userData.role,
       roleName: userData.roleName,
+      isSuperAdmin: userData.isSuperAdmin,
       permissions: userData.permissions,
     }),
     [
@@ -210,6 +213,7 @@ export function AppShell({
       userData.email,
       userData.role,
       userData.roleName,
+      userData.isSuperAdmin,
       userData.permissions,
     ]
   )
@@ -254,6 +258,33 @@ export function AppShell({
 
   const handleLogout = () => {
     logout()
+  }
+
+  const handleRevokeOtherSessions = async () => {
+    if (isRevokingSessions) return
+    setIsRevokingSessions(true)
+    const toastId = toast.loading("Revoking other sessions...")
+
+    try {
+      const res = await apiFetch(getEndpoint("/auth/sessions/revoke-all"), {
+        method: "POST",
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok) {
+        throw new Error(json?.message || "Unable to revoke sessions.")
+      }
+      toast.success(
+        `${json?.data?.revoked ?? 0} other session(s) signed out.`,
+        { id: toastId }
+      )
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Unable to revoke sessions.",
+        { id: toastId }
+      )
+    } finally {
+      setIsRevokingSessions(false)
+    }
   }
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -408,7 +439,7 @@ export function AppShell({
                           <Avatar className="h-8 w-8 shrink-0 rounded-lg border border-slate-200">
                             {userData.avatar ? (
                               <AvatarImage
-                                src={userData.avatar}
+                                src={avatarImageUrl(userData.avatar, 96)}
                                 alt={userData.name}
                               />
                             ) : null}
@@ -599,6 +630,26 @@ export function AppShell({
                       className="h-8 bg-slate-50 text-xs text-slate-500"
                     />
                   </div>
+                </div>
+
+                <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 p-2.5">
+                  <div>
+                    <span className="block text-[11px] font-semibold text-slate-700">
+                      Other devices
+                    </span>
+                    <span className="text-[10px] text-slate-500">
+                      Sign out every other browser using your account.
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleRevokeOtherSessions}
+                    disabled={isRevokingSessions}
+                    className="h-7 text-[11px]"
+                  >
+                    {isRevokingSessions ? "Revoking..." : "Sign out others"}
+                  </Button>
                 </div>
 
                 <DialogFooter className="pt-3">

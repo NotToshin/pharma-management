@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { AuthenticatedUser } from "../types/express";
 import { AppError } from "../errors";
+import { isSuperAdminCode } from "../constants/security";
 
 /**
  * Row-level data scope for the MIO-facing sales screens.
@@ -35,13 +36,12 @@ const roleKey = (value?: string | null): string =>
   (value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 const ADMIN_ROLE_KEYS = new Set([
-  "SUPERADMIN",
-  "SUPERADMINISTRATOR",
   "ADMIN",
   "ADMINISTRATOR",
 ]);
 
 const isAdministrator = (user: AuthenticatedUser): boolean => {
+  if (isSuperAdminCode(user.role?.code)) return true;
   const keys = [roleKey(user.role?.code), roleKey(user.role?.name)];
   return keys.some((key) => ADMIN_ROLE_KEYS.has(key));
 };

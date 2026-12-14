@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "../zod";
 
 export const doctorFormSchema = z.object({
   doctorName: z.string().min(1, "Doctor name is required"),

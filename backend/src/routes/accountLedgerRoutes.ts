@@ -1,53 +1,116 @@
 import { Router } from "express";
 import {
-  getAccounts,
-  getAccountDetails,
-  getLedgerMetrics,
   createAccount,
-  updateAccount,
-  deleteAccount,
-  getTransactions,
   createTransaction,
-  updateTransaction,
-  reconcileTransaction,
+  deleteAccount,
   deleteTransaction,
+  getAccountDetails,
+  getAccountOptions,
+  getAccounts,
+  getLedgerMetrics,
+  getTransactions,
+  reconcileTransaction,
+  updateAccount,
+  updateTransaction,
 } from "../controllers/accountLedgerController";
-import { requireAuth, requirePermission } from "../middlewares/requireAuth";
+import { authGuard, requirePermission } from "../middlewares/authGuard";
 import { validateBody, validateParams, validateQuery } from "../utils/validate";
 import {
-  createAccountSchema,
-  updateAccountSchema,
-  createTransactionSchema,
   accountIdParamSchema,
-  transactionIdParamSchema,
+  createAccountSchema,
+  createTransactionSchema,
   queryTransactionSchema,
-  updateTransactionSchema,
   reconcileTransactionSchema,
+  transactionIdParamSchema,
+  updateAccountSchema,
+  updateTransactionSchema,
 } from "../validations/accountLedgerValidation";
 
 const router = Router();
 
-// Metrics & Top KPI Summaries
-router.get("/metrics", getLedgerMetrics);
+const MODULE = "Bank Accounts Ledger";
 
-// Financial Accounts & Cash Drawers
-router.get("/accounts", getAccounts);
+router.use(authGuard);
+
+// Minimal account picker payload for collections/payments/salary forms.
+router.get(
+  "/accounts/options",
+  requirePermission(
+    [
+      "Bank Accounts Ledger",
+      "Delivery Cash Collections",
+      "Payments",
+      "Salary",
+      "Wholesale Purchase Orders",
+      "Supplier Payments",
+      "Treasury Overview",
+      "Profit & Loss",
+    ],
+    "read"
+  ),
+  getAccountOptions
+);
+// Full account records (balances, numbers) need the Bank Accounts Ledger grant.
+router.get("/accounts", requirePermission(MODULE, "read"), getAccounts);
+router.get("/metrics", requirePermission(MODULE, "read"), getLedgerMetrics);
 router.get(
   "/accounts/:id",
-  requireAuth(),
-  requirePermission("Bank Accounts Ledger", "read"),
+  requirePermission(MODULE, "read"),
   validateParams(accountIdParamSchema),
   getAccountDetails
 );
-router.post("/accounts", validateBody(createAccountSchema), createAccount);
-router.put("/accounts/:id", validateParams(updateAccountSchema), validateBody(updateAccountSchema), updateAccount);
-router.delete("/accounts/:id", validateParams(accountIdParamSchema), deleteAccount);
+router.post(
+  "/accounts",
+  requirePermission(MODULE, "create"),
+  validateBody(createAccountSchema),
+  createAccount
+);
+router.put(
+  "/accounts/:id",
+  requirePermission(MODULE, "edit"),
+  validateParams(updateAccountSchema),
+  validateBody(updateAccountSchema),
+  updateAccount
+);
+router.delete(
+  "/accounts/:id",
+  requirePermission(MODULE, "delete"),
+  validateParams(accountIdParamSchema),
+  deleteAccount
+);
 
 // Journal Transactions & Transfers
-router.get("/transactions", validateQuery(queryTransactionSchema), getTransactions);
-router.post("/transactions", validateBody(createTransactionSchema), createTransaction);
-router.put("/transactions/:id", validateParams(transactionIdParamSchema), validateBody(updateTransactionSchema), updateTransaction);
-router.patch("/transactions/:id/reconcile", validateParams(transactionIdParamSchema), validateBody(reconcileTransactionSchema), reconcileTransaction);
-router.delete("/transactions/:id", validateParams(transactionIdParamSchema), deleteTransaction);
+router.get(
+  "/transactions",
+  requirePermission(MODULE, "read"),
+  validateQuery(queryTransactionSchema),
+  getTransactions
+);
+router.post(
+  "/transactions",
+  requirePermission(MODULE, "create"),
+  validateBody(createTransactionSchema),
+  createTransaction
+);
+router.put(
+  "/transactions/:id",
+  requirePermission(MODULE, "edit"),
+  validateParams(transactionIdParamSchema),
+  validateBody(updateTransactionSchema),
+  updateTransaction
+);
+router.patch(
+  "/transactions/:id/reconcile",
+  requirePermission(MODULE, "edit"),
+  validateParams(transactionIdParamSchema),
+  validateBody(reconcileTransactionSchema),
+  reconcileTransaction
+);
+router.delete(
+  "/transactions/:id",
+  requirePermission(MODULE, "delete"),
+  validateParams(transactionIdParamSchema),
+  deleteTransaction
+);
 
 export default router;

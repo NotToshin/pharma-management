@@ -4,7 +4,6 @@ import * as React from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { toast } from "sonner"
-import * as XLSX from "xlsx"
 import PermissionGate from "@/components/permission-gate"
 import { apiFetch } from "@/lib/api"
 import {
@@ -296,6 +295,8 @@ export default function BankAccountDetailsPage() {
   }
 
   const handleExport = async () => {
+
+    const XLSX = await import("xlsx")
     if (!accountId || !details) return
     setExporting(true)
     const toastId = toast.loading("Preparing the account statement export...")

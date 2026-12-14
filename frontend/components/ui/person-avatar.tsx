@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { avatarImageUrl } from "@/lib/cloudinary-image"
 import { cn } from "cn"
 
 export function avatarInitials(name?: string | null) {
@@ -34,7 +35,7 @@ export function PersonAvatar({
     <Avatar {...props}>
       {src ? (
         <AvatarImage
-          src={src}
+          src={avatarImageUrl(src, 96)}
           alt={name ? `${name} profile picture` : "Profile picture"}
           className={imageClassName}
         />

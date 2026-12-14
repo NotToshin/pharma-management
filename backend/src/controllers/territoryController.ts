@@ -9,6 +9,12 @@ export const getAllTerritories = catchAsync(async (req: Request, res: Response) 
   sendResponse(res, 200, "Territories retrieved successfully", result.data, result.meta);
 });
 
+export const getTerritoryOptions = catchAsync(async (_req: Request, res: Response) => {
+  const options = await territoryService.getTerritoryOptions();
+  res.setHeader("Cache-Control", "no-store");
+  sendResponse(res, 200, "Territory options retrieved successfully", options);
+});
+
 export const updateTerritory = catchAsync(async (req: Request, res: Response) => {
   const territory = await territoryService.updateTerritory(req.params.id, req.body);
   sendResponse(res, 200, "Territory updated successfully", territory);

@@ -3,6 +3,7 @@
 import PermissionGate from "@/components/permission-gate"
 
 import * as React from "react"
+import dynamic from "next/dynamic"
 import {
   Card,
   CardContent,
@@ -35,18 +36,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-  PieChart,
-  Pie,
-  Cell,
-} from "recharts"
 import {
   Pagination,
   PaginationContent,
@@ -810,6 +799,15 @@ function TerritoryManager({
   )
 }
 
+const ZoneBarChart = dynamic(() => import("@/components/charts/zone-bar-chart"), {
+  ssr: false,
+  loading: () => <div className="h-[280px] w-full animate-pulse rounded-xl bg-slate-100" />,
+})
+const SharePieChart = dynamic(() => import("@/components/charts/share-pie-chart"), {
+  ssr: false,
+  loading: () => <div className="h-[180px] w-full animate-pulse rounded-xl bg-slate-100" />,
+})
+
 export default function TerritorySalesBreakdownPage() {
   const [data, setData] = React.useState<AnalyticsPayload | null>(null)
   const [isLoading, setIsLoading] = React.useState(true)
@@ -1217,56 +1215,7 @@ export default function TerritorySalesBreakdownPage() {
                   <Skeleton className="h-full w-full" />
                 </div>
               ) : data?.zoneBarData && data.zoneBarData.length > 0 ? (
-                <ResponsiveContainer width="100%" height={260}>
-                  <BarChart
-                    key={`barchart-${data.zoneBarData.length}-${selectedDivision}`}
-                    data={data.zoneBarData}
-                    margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      vertical={false}
-                      stroke="#f1f5f9"
-                    />
-                    <XAxis
-                      dataKey="zone"
-                      tickLine={false}
-                      axisLine={false}
-                      tick={{ fontSize: 11, fill: "#64748b" }}
-                    />
-                    <YAxis
-                      tickLine={false}
-                      axisLine={false}
-                      tick={{ fontSize: 11, fill: "#64748b" }}
-                    />
-                    <Tooltip
-                      cursor={{ fill: "rgba(241, 245, 249, 0.6)" }}
-                      contentStyle={{
-                        borderRadius: "8px",
-                        border: "1px solid #e2e8f0",
-                        fontSize: "12px",
-                        boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.05)",
-                      }}
-                      formatter={(value: any, name: any, item: any) => [
-                        `৳${value} Lakh (৳${(item.payload.salesRaw || 0).toLocaleString("en-IN")})`,
-                        "Sales Volume",
-                      ]}
-                      labelFormatter={(label, payload) => {
-                        const full = payload?.[0]?.payload?.fullZone || label
-                        return `Territory Hub: ${full}`
-                      }}
-                    />
-                    <Bar
-                      dataKey="sales"
-                      fill="#0090FF"
-                      radius={[6, 6, 0, 0]}
-                      barSize={28}
-                      isAnimationActive={true}
-                      animationDuration={1200}
-                      animationEasing="ease-out"
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
+                <ZoneBarChart data={data.zoneBarData} chartKey={`barchart-${data.zoneBarData.length}-${selectedDivision}`} />
               ) : (
                 <div className="flex h-full flex-col items-center justify-center text-slate-400 text-xs">
                   <Building2 className="h-8 w-8 text-slate-300 mb-2" />
@@ -1297,37 +1246,7 @@ export default function TerritorySalesBreakdownPage() {
               {isLoading ? (
                 <Skeleton className="h-36 w-36 rounded-full" />
               ) : data?.divisionShareData && data.divisionShareData.length > 0 ? (
-                <ResponsiveContainer width="100%" height={180}>
-                  <PieChart key={`piechart-${data.divisionShareData.length}-${selectedDivision}`}>
-                    <Pie
-                      data={data.divisionShareData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={50}
-                      outerRadius={75}
-                      paddingAngle={3}
-                      dataKey="value"
-                      isAnimationActive={true}
-                      animationDuration={1200}
-                      animationEasing="ease-out"
-                    >
-                      {data.divisionShareData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} stroke="#ffffff" strokeWidth={2} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={{
-                        borderRadius: "8px",
-                        border: "1px solid #e2e8f0",
-                        fontSize: "11px",
-                      }}
-                      formatter={(val: any, name: any, item: any) => [
-                        `${val}% (${item.payload.revenueFormatted || ""})`,
-                        "Market Share",
-                      ]}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
+                <SharePieChart data={data.divisionShareData} chartKey={`piechart-${data.divisionShareData.length}-${selectedDivision}`} />
               ) : (
                 <div className="flex h-full items-center justify-center text-xs text-slate-400">
                   No share data available

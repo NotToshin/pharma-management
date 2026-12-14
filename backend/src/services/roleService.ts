@@ -3,17 +3,31 @@ import { AppError } from "../errors";
 import { overviewGrantMap, packOverviewGrants } from "../constants/moduleCatalog";
 import { ALL_SYSTEM_MODULES, generateCode } from "./rbacService";
 import { auditLogService } from "./auditLogService";
+import { RESERVED_ROLE_CODES, SUPER_ADMIN_ROLE_CODE } from "../constants/security";
+
+/**
+ * HR job titles (`Role`) never grant login privileges by themselves. Since the
+ * RBAC screens mirror a corporate role into a `SystemRole`, the HR path must
+ * refuse reserved codes: a job title called "Super Administrator" must not be
+ * able to mint a privileged security role.
+ */
+const assertNotReserved = (code: string, name: string) => {
+  if (RESERVED_ROLE_CODES.includes(code)) {
+    throw new AppError(
+      `"${name}" maps to the reserved security role code ${SUPER_ADMIN_ROLE_CODE}. Super Administrator accounts are managed only in Role Permissions (RBAC).`,
+      400
+    );
+  }
+};
 
 export const roleService = {
   async getAllRoles() {
-    let roles = await prisma.role.findMany({
+    return prisma.role.findMany({
       include: {
         _count: { select: { staff: true } },
       },
       orderBy: { createdAt: "asc" },
     });
-
-    return roles;
   },
 
   async createRole(data: { name: string; permissions?: string[] }) {
@@ -22,6 +36,8 @@ export const roleService = {
     }
 
     const trimmedName = data.name.trim();
+    const code = generateCode(trimmedName);
+    assertNotReserved(code, trimmedName);
 
     let existing = await prisma.role.findFirst({
       where: {
@@ -38,25 +54,19 @@ export const roleService = {
       });
     }
 
-    // Ensure corresponding SystemRole and 29 module permissions exist for RBAC
-    const cleanCode = generateCode(trimmedName);
+    // Mirror the job title into a non-privileged SystemRole so the RBAC matrix
+    // can describe it. Dashboard-only visibility; no module access is implied.
     let sysRole = await prisma.systemRole.findFirst({
-      where: {
-        OR: [
-          { name: { equals: trimmedName, mode: "insensitive" } },
-          { code: cleanCode },
-        ],
-      },
+      where: { code },
     });
 
     if (!sysRole) {
-      const isSuper = cleanCode === "SUPERADMIN" || cleanCode === "SUPER_ADMIN";
       sysRole = await prisma.systemRole.create({
         data: {
           name: trimmedName,
-          code: cleanCode,
+          code,
           description: `Corporate operational role for ${trimmedName}`,
-          isSystemDefault: isSuper,
+          isSystemDefault: false,
         },
       });
 
@@ -66,12 +76,14 @@ export const roleService = {
             roleId: sysRole.id,
             module: mod.module,
             category: mod.category,
-            read: isSuper || mod.module === "Dashboard",
-            create: isSuper && mod.actions.includes("create"),
-            edit: isSuper && mod.actions.includes("edit"),
-            delete: isSuper && mod.actions.includes("delete"),
-            specialAction: packOverviewGrants(overviewGrantMap(mod, isSuper || mod.module === "Dashboard")),
-            specialGranted: isSuper && Boolean(mod.specialAction),
+            read: mod.module === "Dashboard",
+            create: false,
+            edit: false,
+            delete: false,
+            specialAction: packOverviewGrants(
+              overviewGrantMap(mod, mod.module === "Dashboard")
+            ),
+            specialGranted: false,
           },
         });
       }
@@ -97,6 +109,8 @@ export const roleService = {
     if (!existing) {
       throw new AppError("Role not found", 404);
     }
+
+    assertNotReserved(generateCode(existing.name), existing.name);
 
     // Delete associated SystemRole permissions and SystemRole if exists and not default
     const sysRole = await prisma.systemRole.findFirst({

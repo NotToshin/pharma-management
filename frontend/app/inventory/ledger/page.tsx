@@ -4,7 +4,6 @@ import PermissionGate from "@/components/permission-gate"
 
 import * as React from "react"
 import { API_URL, apiFetch } from "@/lib/api"
-import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
 import {
@@ -701,6 +700,7 @@ export default function ActiveInventoryLedgerPage() {
   // Excel Export Handler (fetches the full filtered dataset from the server)
   // ─────────────────────────────────────────────
   const handleExportExcel = async () => {
+    const XLSX = await import("xlsx")
     if (totalBatches === 0 && ledger.length === 0) {
       toast.error("No inventory batches to export.")
       return

@@ -199,6 +199,14 @@ export const territoryService = {
     return prisma.territory.findMany({ orderBy: { name: "asc" } });
   },
 
+  /** Minimal picker payload used by assignment dropdowns across modules. */
+  async getTerritoryOptions() {
+    return prisma.territory.findMany({
+      select: { id: true, name: true, division: true, status: true },
+      orderBy: { name: "asc" },
+    });
+  },
+
   async listTerritories(query: TerritoryQuery = {}) {
     const search = query.search || query.searchTerm;
     const division = query.division?.trim();

@@ -172,6 +172,7 @@ test('validation rejects empty items, invalid quantities, negative prices, exces
     { itemsDetail: [] }, { itemsDetail: [{ description: 'Product A', quantity: 0, unitCost: 1 }] },
     { itemsDetail: [{ description: 'Product A', quantity: 1.5, unitCost: 1 }] },
     { itemsDetail: [{ description: 'Product A', quantity: 1, unitCost: -1 }] },
+    { itemsDetail: [{ description: 'Product A', quantity: 1, unitCost: 0 }] },
     { discountPercent: 101 }, { invoiceNumber: 'REPLACED' }, { status: 'Cancelled' }, { orderValue: 1 },
   ]) assert.equal(updateOrderSchema.safeParse({ params: { id }, body: input(overrides) }).success, false);
   assert.equal(updateOrderSchema.safeParse({ params: { id }, body: input() }).success, true);
@@ -182,13 +183,19 @@ test('validation rejects empty items, invalid quantities, negative prices, exces
 
 test('the edit route requires authentication and Sales Orders edit permission before validation or writes', async () => {
   const router = require('../dist/routes/orderRoutes').default;
+  const authLayer = router.stack.find(layer => !layer.route && typeof layer.handle === 'function');
   const route = router.stack.find(layer => layer.route?.path === '/:id' && layer.route.methods.patch).route;
   const run = (middleware, req) => new Promise(resolve => middleware(req, {}, resolve));
-  const missingAuth = await run(route.stack[0].handle, { headers: {}, cookies: {} });
+
+  // Authentication is router-level (`router.use(authGuard)`), so it is not part
+  // of the per-route stack any more.
+  const missingAuth = await run(authLayer.handle, { headers: {}, cookies: {} });
   assert.equal(missingAuth.statusCode, 401);
-  const forbidden = await run(route.stack[1].handle, { user: { role: { code: 'VIEWER', permissions: [{ module: 'Sales Orders', read: true, edit: false }] } } });
+
+  const permissionLayer = route.stack[0].handle;
+  const forbidden = await run(permissionLayer, { user: { role: { code: 'VIEWER', permissions: [{ module: 'Sales Orders', read: true, edit: false }] } } });
   assert.equal(forbidden.statusCode, 403);
-  const allowed = await run(route.stack[1].handle, { user: { role: { code: 'EDITOR', permissions: [{ module: 'Sales Orders', edit: true }] } } });
+  const allowed = await run(permissionLayer, { user: { role: { code: 'EDITOR', permissions: [{ module: 'Sales Orders', edit: true }] } } });
   assert.equal(allowed, undefined);
 });
 

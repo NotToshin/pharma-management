@@ -7,7 +7,6 @@ import { MasterTerritorySelect } from "@/components/master-territory-select"
 import { DivisionTerritoryFields } from "@/components/division-territory-fields"
 import { groupTerritories, useTerritories } from "@/hooks/use-territories"
 import { getEndpoint, apiFetch } from "@/lib/api"
-import * as XLSX from "xlsx"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -247,18 +246,11 @@ interface StaffMember {
   territory?: string
 }
 
-interface TerritoryItem {
-  id: string
-  name: string
-  division?: string
-}
-
 export default function DoctorMasterDatabasePage() {
   const { user: sessionUser } = usePermission()
   const isMioSession = isMioUser(sessionUser)
   const [doctors, setDoctors] = React.useState<DoctorRecord[]>([])
   const [staffList, setStaffList] = React.useState<StaffMember[]>([])
-  const [territoryList, setTerritoryList] = React.useState<TerritoryItem[]>([])
   const [loading, setLoading] = React.useState(true)
 
   // Server-side Pagination, Sort & Filter State (shared global pattern)
@@ -407,17 +399,13 @@ export default function DoctorMasterDatabasePage() {
     }
   }
 
-  // Fetch doctors and staff directory from backend with pagination, sort, and search
+  // Fetch doctors with pagination, sort, and search.
   const fetchData = React.useCallback(async () => {
     try {
       setLoading(true)
       const queryString = listQuery.queryKey
 
-      const [docRes, staffRes, territoryRes] = await Promise.all([
-        apiFetch(getEndpoint(`/doctors?${queryString}`)).catch(() => null),
-        staffList.length === 0 ? apiFetch(getEndpoint("/staff")).catch(() => null) : null,
-        territoryList.length === 0 ? apiFetch(getEndpoint("/territories")).catch(() => null) : null,
-      ])
+      const docRes = await apiFetch(getEndpoint(`/doctors?${queryString}`)).catch(() => null)
 
       if (docRes && docRes.ok) {
         const docResult = await docRes.json()
@@ -436,44 +424,40 @@ export default function DoctorMasterDatabasePage() {
         const formattedDoctors = rawData.map(formatRawDoctor)
         setDoctors(formattedDoctors)
       }
-
-      if (staffRes && staffRes.ok) {
-        const staffData = await staffRes.json()
-        const rawStaff = Array.isArray(staffData) ? staffData : staffData.data || []
-        setStaffList(
-          rawStaff.map((s: any) => ({
-            id: s.id,
-            name: s.fullName || s.name,
-            territory: s.territory,
-          }))
-        )
-      }
-
-      if (territoryRes && territoryRes.ok) {
-        const tResult = await territoryRes.json()
-        const rawTerritories = Array.isArray(tResult) ? tResult : tResult.data || []
-        setTerritoryList(
-          rawTerritories.map((t: any) => ({
-            id: t.id || t.name,
-            name: t.name,
-            division: t.division || "",
-          }))
-        )
-      }
     } catch (err) {
       console.error("Failed to fetch data from backend server:", err)
     } finally {
       setLoading(false)
     }
-  }, [
-    listQuery.queryKey,
-    staffList.length,
-    territoryList.length,
-  ])
+  }, [listQuery.queryKey])
 
   React.useEffect(() => {
     fetchData()
   }, [fetchData])
+
+  // Staff options are reference data; loading them separately avoids refetching
+  // the doctor table every time the staff list state changes.
+  const fetchStaffOptions = React.useCallback(async () => {
+    try {
+      const res = await apiFetch(getEndpoint("/staff/options")).catch(() => null)
+      if (!res || !res.ok) return
+      const staffData = await res.json()
+      const rawStaff = Array.isArray(staffData) ? staffData : staffData.data || []
+      setStaffList(
+        rawStaff.map((s: any) => ({
+          id: s.id,
+          name: s.fullName || s.name,
+          territory: s.territory,
+        }))
+      )
+    } catch (err) {
+      console.error("Failed to load staff options:", err)
+    }
+  }, [])
+
+  React.useEffect(() => {
+    fetchStaffOptions()
+  }, [fetchStaffOptions])
 
   const handleOpenPortfolio = (doc: DoctorRecord) => {
     setSelectedDoctor(doc)
@@ -481,6 +465,8 @@ export default function DoctorMasterDatabasePage() {
   }
 
   const handleExportExcel = async () => {
+
+    const XLSX = await import("xlsx")
     const toastId = toast.loading("Preparing full doctor database export...")
     try {
       let exportDocs = doctors
@@ -541,7 +527,9 @@ export default function DoctorMasterDatabasePage() {
     setIsImportOpen(true)
   }
 
-  const handleDownloadTemplate = () => {
+  const handleDownloadTemplate = async () => {
+
+    const XLSX = await import("xlsx")
     const activeTerritories = masterTerritories.filter((t) => t.status === "Active")
     const sample1 = activeTerritories[0]
     const sample2 = activeTerritories[1] || activeTerritories[0]
@@ -586,7 +574,9 @@ export default function DoctorMasterDatabasePage() {
     toast.success("Excel template downloaded successfully!")
   }
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+
+    const XLSX = await import("xlsx")
     const file = e.target.files?.[0]
     if (!file) return
 

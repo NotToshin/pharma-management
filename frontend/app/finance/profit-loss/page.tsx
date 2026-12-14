@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import * as XLSX from "xlsx"
+import dynamic from "next/dynamic"
 import { toast } from "sonner"
 import {
   ArrowDownRight,
@@ -17,20 +17,6 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react"
-import {
-  Bar,
-  CartesianGrid,
-  Cell,
-  ComposedChart,
-  Legend,
-  Line,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts"
 
 import { apiFetch } from "@/lib/api"
 import { Badge } from "@/components/ui/badge"
@@ -225,6 +211,15 @@ function KpiCard({
   )
 }
 
+const ProfitTrendChart = dynamic(() => import("@/components/charts/profit-trend-chart"), {
+  ssr: false,
+  loading: () => <div className="h-[300px] w-full animate-pulse rounded-xl bg-slate-100" />,
+})
+const ExpenseMixChart = dynamic(() => import("@/components/charts/expense-mix-chart"), {
+  ssr: false,
+  loading: () => <div className="h-[190px] w-full animate-pulse rounded-xl bg-slate-100" />,
+})
+
 export default function ProfitLossPage() {
   const today = React.useMemo(() => new Date(), [])
   const [preset, setPreset] = React.useState("this-year")
@@ -292,7 +287,9 @@ export default function ProfitLossPage() {
     }
   }
 
-  const handleExport = () => {
+  const handleExport = async () => {
+
+    const XLSX = await import("xlsx")
     if (!data) return
     const summaryRows = [
       ["Profit & Loss Statement"],
@@ -571,35 +568,7 @@ export default function ProfitLossPage() {
             </Badge>
           </div>
           <div className="mt-4 h-[300px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={data.trend} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={compactCurrency} tick={{ fontSize: 10, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
-                <Tooltip
-                  formatter={(value, name) => [formatSignedCurrency(Number(value || 0)), String(name || "")]}
-                  contentStyle={{ borderRadius: 10, border: "1px solid #e2e8f0", fontSize: 11 }}
-                />
-                <Legend
-                  content={() => (
-                    <div className="flex flex-wrap items-center justify-center gap-4 pt-2 text-[10px] text-slate-500">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-sm bg-[#0090FF]" /> Revenue
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-sm bg-amber-500" /> Operating expenses
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className="h-0.5 w-4 rounded-full bg-emerald-500" /> Net profit
-                      </span>
-                    </div>
-                  )}
-                />
-                <Bar dataKey="revenue" name="Revenue" fill="#0090FF" radius={[3, 3, 0, 0]} maxBarSize={18} />
-                <Bar dataKey="operatingExpenses" name="Operating expenses" fill="#f59e0b" radius={[3, 3, 0, 0]} maxBarSize={18} />
-                <Line type="monotone" dataKey="netProfit" name="Net profit" stroke="#10b981" strokeWidth={2} dot={{ r: 2 }} />
-              </ComposedChart>
-            </ResponsiveContainer>
+            <ProfitTrendChart data={data.trend} compactCurrency={compactCurrency} formatSignedCurrency={formatSignedCurrency} />
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 text-[10px] sm:grid-cols-4">
             <div>
@@ -695,23 +664,7 @@ export default function ProfitLossPage() {
           {data.expenseBreakdown.length > 0 ? (
             <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row">
               <div className="relative h-[190px] w-full sm:w-[190px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={data.expenseBreakdown}
-                      dataKey="amount"
-                      nameKey="category"
-                      innerRadius={50}
-                      outerRadius={78}
-                      paddingAngle={2}
-                    >
-                      {data.expenseBreakdown.map((entry, index) => (
-                        <Cell key={entry.category} fill={PIE_COLORS[index % PIE_COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip formatter={(value) => formatCurrency(Number(value || 0))} contentStyle={{ borderRadius: 10, border: "1px solid #e2e8f0", fontSize: 11 }} />
-                  </PieChart>
-                </ResponsiveContainer>
+                <ExpenseMixChart data={data.expenseBreakdown} colors={PIE_COLORS} formatCurrency={formatCurrency} />
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                   <p className="text-[8px] font-semibold tracking-[0.12em] text-slate-400 uppercase">Costs</p>
                   <p className="mt-0.5 font-mono text-[13px] font-bold text-slate-900">

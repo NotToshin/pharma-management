@@ -19,7 +19,6 @@ import {
   ServerListToolbar,
   useServerListQuery,
 } from "@/components/server-list-controls"
-import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
 import { Card } from "@/components/ui/card"
@@ -276,9 +275,11 @@ export default function AccountLedgerPage() {
         }))
         setAccounts(formatted)
 
-        if (formatted.length > 0 && !sourceAccountId) {
-          setSourceAccountId(formatted[0].id)
-          setDestinationAccountId(formatted[1]?.id || formatted[0].id)
+        if (formatted.length > 0) {
+          setSourceAccountId((current) => current || formatted[0].id)
+          setDestinationAccountId(
+            (current) => current || formatted[1]?.id || formatted[0].id
+          )
         }
       }
 
@@ -307,7 +308,7 @@ export default function AccountLedgerPage() {
     } finally {
       setLoading(false)
     }
-  }, [sourceAccountId, listQuery.queryKey])
+  }, [listQuery.queryKey])
 
   React.useEffect(() => {
     fetchBackendData()
@@ -521,7 +522,8 @@ export default function AccountLedgerPage() {
   }
 
   // Excel Export
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
+    const XLSX = await import("xlsx")
     const exportRows = ledger.map((item) => ({
       "Entry Date": item.entryDate,
       "Ref Code": item.refCode,

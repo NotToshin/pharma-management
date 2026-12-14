@@ -11,7 +11,7 @@ Detail lives in [FRONTEND_GUIDELINES.md](./FRONTEND_GUIDELINES.md), [BACKEND_ARC
 | Frontend | Next.js 16.3 App Router, React 19, TypeScript, Tailwind CSS v4, shadcn (`radix-nova`), Sonner, Recharts |
 | Backend | Express 4, TypeScript, `tsx` in development |
 | Data | Prisma 5, **MongoDB** (`backend/prisma/schema.prisma`) |
-| Auth | JWT access and refresh tokens in HttpOnly cookies, bcrypt. See [AUTHENTICATION.md](./AUTHENTICATION.md) |
+| Auth | 5-minute JWT access token + 30-day server-side session in HttpOnly cookies, transparent renewal, bcrypt. See [AUTHENTICATION.md](./AUTHENTICATION.md) |
 | Validation | Zod 4 |
 | Spreadsheets | `xlsx` in the browser |
 
@@ -19,11 +19,11 @@ The root README says PostgreSQL. The Prisma datasource is MongoDB. `@supabase/su
 
 UI `http://localhost:3000`. API `http://localhost:5000/api`. Pages call Express through `frontend/lib/api.ts`. There are no Next.js Route Handlers for the API.
 
-`getApiUrl()` reads `NEXT_PUBLIC_API_URL`, falls back to `http://localhost:5000/api`, and always ends with `/api`. `apiFetch` sends `credentials: "include"` and the `x-user-*` audit headers, and refreshes on `401`. Tokens travel only in HttpOnly cookies; no client code reads or attaches one. Login uses plain `fetch` to `POST /api/auth/login`.
+`getApiUrl()` reads `NEXT_PUBLIC_API_URL`, falls back to `http://localhost:5000/api`, and always ends with `/api`. `apiFetch` sends `credentials: "include"` and the `x-csrf-token` header on writes; it performs no token handling and no client-side refresh. Tokens travel only in HttpOnly cookies; no client code reads or attaches one. The app shell boots from `GET /api/auth/me`, and the API renews an expired access cookie inside the same request. Login uses plain `fetch` to `POST /api/auth/login`.
 
 Business JSON from `sendResponse`: `{ success, statusCode, message, data, meta }`. `GET /health` and `GET /api/health` return `{ status, service, uptimeSeconds, timestamp }` instead.
 
-`GET /api` returns a successful JSON status response with a link to `/api/health`; it does not check database connectivity. Unknown API paths return `404`.
+`GET /api` returns a successful JSON status response with a link to `/api/health`; it does not check database connectivity. Any other path or method reaches the final catch-all and returns `404` in the standard JSON envelope, for example `{"success":false,"statusCode":404,"status":"fail","message":"Route not found: GET /api/v1"}`. Guarded routers still return `401`/`403` for their own paths before the catch-all runs.
 
 ## Data
 
@@ -38,15 +38,17 @@ IDs are MongoDB ObjectIds. Embedded types, not collections: `OrderItem`, `Purcha
 | Warehouse | `Product`, `ProductBatch`, `InventoryBatch`, `StockAdjustment` |
 | Treasury | `FinancialAccount`, `JournalTransaction`, `TreasuryDeposit`, `DeliveryCollection`, `ExpenseVoucher`, `PartySettlement` |
 | HR | `Staff`, `Role`, `Salary` |
-| Security | `SystemUser`, `SystemRole`, `RolePermission`, `AuditLog` |
+| Security | `SystemUser`, `SystemRole`, `RolePermission`, `Session`, `LoginAttempt`, `AuditLog` |
 
-`SystemRole` is login security. HR `Role` is a job title on `Staff`. They are not the same, and a staff row is not a login.
+`SystemRole` is login security. HR `Role` is a job title on `Staff`. They are not the same, and a staff row is not a login. Super admin is exactly `SystemRole.code === "SUPER_ADMIN"`; the legacy `SUPERADMIN` spelling is renamed by `npm run auth:migrate`. An HR job title may never mint a reserved security code.
+
+`Session` stores one row per login/device: the current and previous refresh-token hashes, the absolute 30-day expiry, device metadata, and `revokedAt`. New rows store `revokedAt: null` explicitly because Prisma/Mongo does not match a missing field with `revokedAt: null` in CAS updates. Logout and revocation are server-side. `SystemUser.refreshTokenHash` remains only as a deprecated, unused field for an additive-only release; a later cleanup removes it. `LoginAttempt` holds shared login-throttle counters; the unique key index is required and the throttle fails closed in production if the model is unavailable.
 
 `Territory` is the assignment master. Users, doctors, visits, staff, clients, orders, collections, wholesalers, zones, and targets link through `territoryId` / `territoryRef`; canonical name strings remain for display and exports. All assignment writes resolve against a master record. Geographic defaults and hardcoded options are removed. See [BACKEND_ARCHITECTURE.md](./BACKEND_ARCHITECTURE.md#territory-assignments) for API contracts and the existing-data backfill, and [FRONTEND_GUIDELINES.md](./FRONTEND_GUIDELINES.md#division-and-territory-selection) for linked dropdowns.
 
 `Client` and `Order` have no foreign key. Orders store `pharmacyName` and their own `contactNo` for invoice contact information. New order creation and editing require a contact number; older orders without it fall back to the client's phone on invoices. Collections store `orderId` and `invoiceNo` as strings. `Product` has many batches. `FinancialAccount` has debit and credit journal rows. `AuditLog` optionally points at `SystemUser`.
 
-`SystemUser.avatar` stores the operator's Cloudinary profile picture URL. The browser requests a backend signature and uploads the image directly; the secure URL is persisted through `PATCH /api/auth/profile`. The profile display name is saved through the same endpoint. Login, refresh, and profile responses return `avatar`.
+`SystemUser.avatar` stores the operator's Cloudinary profile picture URL. The browser requests a backend signature and uploads the image directly; the secure URL is persisted through `PATCH /api/auth/profile`. The profile display name is saved through the same endpoint. Login, `/api/auth/me`, and profile responses return `avatar`.
 
 ## Modules
 
@@ -63,7 +65,7 @@ Names come from `backend/src/constants/moduleCatalog.ts`. The sidebar is `fronte
 
 `/doctors/timeline` and `/field-force/approvals` exist and are not in the sidebar or `ROUTE_FEATURES`, so any signed-in user can open them.
 
-`RolePermission` stores `read`, `create`, `edit`, `delete`, optional `specialAction` / `specialGranted`, and `overviewGrants` for summary cards. Overview grants only choose cards inside a page the role can read; they never grant the page itself. Seed creates `SystemRole` code `SUPERADMIN`. Who passes checks, and which routes call `requireAuth`, is in [AUTHENTICATION.md](./AUTHENTICATION.md). RBAC user and role routes and territory master creation require a token. Doctor, client, order list/stats, and target routes authenticate and apply the MIO row scope; most other business routes still do not.
+`RolePermission` stores `read`, `create`, `edit`, `delete`, optional `specialAction` / `specialGranted`, and `overviewGrants` for summary cards. Overview grants only choose cards inside a page the role can read; they never grant the page itself. Seed creates `SystemRole` code `SUPER_ADMIN`. Every router authenticates with `authGuard`; sensitive reads and mutations add `requirePermission`. The only public endpoints are login, logout, health, and the API status route. Current inventory is 216 mounted endpoints, 214 authenticated, 210 permissioned, 0 unguarded (`npm run test:routes`). Full list/detail reads require their module grant; minimal `/options` pickers require an any-of grant from the modules that use them, so an empty-matrix role gets 403. RBAC provisioning email is only on `/api/staff/provisioning-options`; procurement purchase cost is only on `/api/purchase-orders/inventory-prices`. See [AUTHENTICATION.md](./AUTHENTICATION.md) for the endpoint list and session semantics.
 
 ## Workflows
 
@@ -93,11 +95,13 @@ Names only. Do not copy values.
 | Variable | Required | Role |
 |---|---|---|
 | `DATABASE_URL` | Yes | MongoDB |
-| `JWT_SECRET` | Yes | Loaded at startup. Signing uses the two secrets below |
 | `JWT_ACCESS_SECRET` | Yes | Access token |
 | `JWT_REFRESH_SECRET` | Yes | Refresh token |
 | `JWT_ACCESS_EXPIRES_IN` | No | Default `5m` |
-| `JWT_REFRESH_EXPIRES_IN` | No | Default `30d`. Session cookies follow the signed token expiry |
+| `JWT_REFRESH_EXPIRES_IN` | No | Default `30d`. Cookie lifetime follows the signed token expiry |
+| `SESSION_ABSOLUTE_DAYS` | No | Default `30`. Hard end of a session, measured from login; refresh never extends it |
+| `REFRESH_GRACE_SECONDS` | No | Default `45`. Window in which the previous refresh token is still accepted |
+| `TRUST_PROXY` | No | Express `trust proxy`; default `1` (one platform proxy hop). Set `false` to ignore forwarded headers |
 | `SALT_ROUNDS` | No | bcrypt cost, default `12` |
 | `PORT` | No | Default `5000` |
 | `NODE_ENV` | No | `production` hides error stack traces. Do not set `development` on a deployed API |
@@ -111,11 +115,15 @@ Missing required backend variables throw before listen. Cloudinary variables are
 
 ## Run and deploy
 
-Node.js 20+ and MongoDB. From `backend`: `npm install`, `npx prisma generate`, `npx prisma db push`, `npm run seed`, `npm run dev`. From `frontend`: `npm install`, `npm run dev`. Schema sync is `db push`, not SQL migrations. Seed credentials stay in `backend/prisma/seed.ts` and the root README.
+Node.js 20+ and MongoDB. From `backend`: `npm install`, `npx prisma generate`, `npx prisma db push`, `npm run seed`, `npm run dev`. From `frontend`: `npm install`, `npm run dev`. Schema sync is `db push`, not SQL migrations. Seed requires `SUPERADMIN_EMAIL` (default `superadmin@pharma.com`) and `SUPERADMIN_PASSWORD` (minimum 12 characters); it refuses to run with a missing or short password and never prints it. Retired sessions do not survive the auth deploy, so operators sign in once.
+
+Auth schema: production already has empty `Session`/`LoginAttempt` collections but none of their indexes, and a full `prisma db push` is blocked on duplicate `DeliveryCollection.receiptNo` values. Use `npm run auth:indexes` (dry-run by default) and apply only with `-- --apply --i-understand-production` after backup/approval; it creates exactly the four auth indexes. Auth migration: `npm run auth:migrate` is a read-only dry run. This release runs `npm run auth:migrate -- --rename-role --apply --i-understand-production` inside the deploy window. The later cleanup release runs `npm run auth:migrate -- --cleanup-legacy-field --apply --i-understand-production` after the new sessions are proven. The scripts refuse production-like names unless the flag is passed. Restart running API processes before `prisma generate` (on Windows they can lock the query engine).
 
 Maintenance scripts in `backend`: `npm run permissions:mio-scope` opens the MIO screens (read on Doctors List, Pharmacy Clients, Sales Orders, Target Vs Achievement; create on the two sales modules; edit stays as configured), and `npm run doctors:backfill-mio` fills `Doctor.assignedMio` from legacy territory/MIO labels.
 
-`npm run typecheck` is the real TypeScript check. `frontend/next.config.ts` sets `typescript.ignoreBuildErrors: true`. Backend production is `tsc` then `node dist/server.js`. The API on Vercel enters through `backend/api/index.ts` and `backend/vercel.json`. CORS uses an explicit origin allow-list with credentials enabled, so `CORS_ORIGINS` must be set when the frontend is deployed. No frontend hosting project or CI workflow is defined in this repo.
+`npm run typecheck` is the real TypeScript check; `next.config.ts` no longer ignores build errors. Backend production is `tsc` then `node dist/server.js`. The API on Vercel enters through `backend/api/index.ts` and `backend/vercel.json`. CORS uses an explicit origin allow-list with credentials enabled, so `CORS_ORIGINS` must be set when the frontend is deployed; same-site hosting is preferred so cookies stay first-party. No frontend hosting project or CI workflow is defined in this repo.
+
+Security regression commands (backend): `npm run test:auth` exercises sessions, renewal, rotation, revocation, permissions, CSRF, login throttling, and production fail-closed throttle behavior; `npm run test:options` covers the permission-gated minimal pickers, the staff salary regression, RBAC provisioning email, and MIO client scope; `npm run test:migration` covers the idempotent role merge and the migration/seed guards; `npm run test:not-found` covers the JSON 404 catch-all for every method while proving real routes and guards still answer 200/401; `npm run test:routes` prints the endpoint inventory and fails if a non-public route lacks `authGuard`. Existing module suites (`test:staff`, `test:orders`, `test:collections`, `test:profit-loss`, `test:territories`) still run against stubs. Real-Mongo verification was performed against the temporary `pharma_management_backup_verify` database (never production) and covered rotation, grace/reuse, second-device revoke, absolute expiry, and shared throttle CAS.
 
 ## Change these together
 

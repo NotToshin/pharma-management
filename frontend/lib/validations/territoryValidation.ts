@@ -1,4 +1,4 @@
-import { z } from "zod"
+import { z } from "../zod"
 
 export const territoryFormSchema = z.object({
   name: z.string().trim().min(1, "Territory name is required").max(200),

@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
-import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import PermissionGate from "@/components/permission-gate"
 import {
@@ -350,9 +349,9 @@ function DeliveryCollectionsContent() {
     try {
       const [metricsResponse, accountsResponse, clientsResponse, staffResponse] = await Promise.all([
         apiFetch("/collections/metrics"),
-        apiFetch("/account-ledger/accounts"),
-        apiFetch("/clients?limit=0"),
-        apiFetch("/staff"),
+        apiFetch("/account-ledger/accounts/options"),
+        apiFetch("/clients/options?limit=500"),
+        apiFetch("/staff/options"),
       ])
 
       if (metricsResponse.ok) {
@@ -387,7 +386,7 @@ function DeliveryCollectionsContent() {
             id: staff.id,
             fullName: staff.fullName,
             department: staff.department || "",
-            designation: staff.designation || staff.role?.name || "",
+            designation: staff.roleName || staff.designation || staff.role?.name || "",
           }))
         )
       }
@@ -652,6 +651,8 @@ function DeliveryCollectionsContent() {
   }
 
   const handleExportExcel = async () => {
+
+    const XLSX = await import("xlsx")
     const toastId = toast.loading("Preparing invoice register for export...")
     try {
       const params = new URLSearchParams({ limit: "all" })

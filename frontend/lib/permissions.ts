@@ -80,9 +80,9 @@ function permissionMatches(moduleName: string, feature: string): boolean {
 
 /**
  * Role matrix check.
- * Super administrators always pass.
- * A session with no stored matrix stays usable.
- * Once a matrix exists, View / Create / Edit / Delete / Special follow that role.
+ * Super administrators (server-provided flag) always pass.
+ * An empty matrix denies every catalogued module: the API fails closed, so the
+ * UI must too. A role that may see a page must have a permission row for it.
  */
 export function userCan(
   user: AuthUser | null | undefined,
@@ -93,7 +93,7 @@ export function userCan(
   if (isUserSuperAdmin(user)) return true
 
   const permissions = Array.isArray(user.permissions) ? user.permissions : []
-  if (permissions.length === 0) return true
+  if (permissions.length === 0) return false
 
   const row = permissions.find((permission) =>
     permissionMatches(permission?.module || "", feature)

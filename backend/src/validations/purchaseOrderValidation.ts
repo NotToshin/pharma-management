@@ -9,7 +9,7 @@ export const purchaseOrderItemSchema = z.object({
   packSize: z.string().optional().nullable(),
   quantityOrdered: z.coerce.number().min(1, "Ordered quantity must be at least 1"),
   quantityReceived: z.coerce.number().min(0).optional().default(0),
-  unitCostBDT: z.coerce.number().min(0, "Unit cost must be non-negative"),
+  unitCostBDT: z.coerce.number().positive("Unit cost must be greater than zero"),
   totalCostBDT: z.coerce.number().optional(),
   storageRequirement: z.string().optional().default("Controlled Ambient (<25°C)"),
 });

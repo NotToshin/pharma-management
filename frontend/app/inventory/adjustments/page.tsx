@@ -3,7 +3,6 @@
 import PermissionGate from "@/components/permission-gate"
 
 import * as React from "react"
-import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import { API_URL, apiFetch } from "@/lib/api"
 import { Card } from "@/components/ui/card"
@@ -161,7 +160,7 @@ export default function StockAdjustmentsPage() {
       const [adjRes, metricRes, batchRes] = await Promise.all([
         apiFetch(`${API_URL}/stock-adjustments?${listQuery.queryKey}`),
         apiFetch(`${API_URL}/stock-adjustments/metrics`).catch(() => null),
-        apiFetch(`${API_URL}/inventory`).catch(() => null),
+        apiFetch(`${API_URL}/inventory/options`).catch(() => null),
       ])
 
       if (adjRes.ok) {
@@ -342,6 +341,7 @@ export default function StockAdjustmentsPage() {
 
   // Export to Excel (fetches the full filtered dataset from the server)
   const handleExportExcel = async () => {
+    const XLSX = await import("xlsx")
     if (totalRecords === 0 && adjustments.length === 0) {
       toast.error("No adjustments data available to export")
       return

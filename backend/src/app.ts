@@ -1,6 +1,8 @@
 import express, { Application, Request, Response } from "express";
+import compression from "compression";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
 import config from "./config";
 import authRoutes from "./routes/authRoutes";
 import uploadRoutes from "./routes/uploadRoutes";
@@ -23,8 +25,24 @@ import { globalErrorHandler, notFoundHandler } from "./errors";
 import { sendResponse } from "./utils/response";
 
 import { actorContextMiddleware } from "./middlewares/actorContextMiddleware";
+import { csrfProtection } from "./middlewares/csrfProtection";
+
+import doctorVisitLogRoutes from "./routes/doctorVisitLogRoutes";
+import roleRoutes from "./routes/roleRoutes";
+import zoneAllocationRoutes from "./routes/zoneAllocationRoutes";
+import stockAdjustmentRoutes from "./routes/stockAdjustmentRoutes";
+import auditLogRoutes from "./routes/auditLogRoutes";
+import territoryTargetRoutes from "./routes/territoryTargetRoutes";
+import territoryAnalyticsRoutes from "./routes/territoryAnalyticsRoutes";
+import territoryRoutes from "./routes/territoryRoutes";
+import purchaseOrderRoutes from "./routes/purchaseOrderRoutes";
+import wholesalerRoutes from "./routes/wholesalerRoutes";
 
 const app: Application = express();
+
+// Behind Vercel (or any single reverse proxy) this makes req.ip and req.protocol
+// trustworthy. Configure with TRUST_PROXY; never read X-Forwarded-For directly.
+app.set("trust proxy", config.trust_proxy);
 
 // Credentialed CORS needs an explicit origin: `*` is invalid with cookies.
 // Requests without an Origin header (server-to-server, curl, same-origin) are
@@ -41,19 +59,20 @@ const corsOptions: cors.CorsOptions = {
   allowedHeaders: [
     "Content-Type",
     "X-Requested-With",
-    "x-user-email",
-    "x-user-name",
-    "x-user-role",
+    "x-csrf-token",
+    "x-audit-reason",
+    "x-reason-for-change",
   ],
   credentials: true,
 };
 
 // --- Core Middlewares ---
+app.use(helmet());
+app.use(compression());
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
 app.use(express.json());
 app.use(cookieParser());
-app.use(actorContextMiddleware);
 
 // --- Vercel Serverless URL Normalizer ---
 app.use((req, res, next) => {
@@ -82,31 +101,23 @@ app.use((req, res, next) => {
   next();
 });
 
+// Double-submit CSRF for cross-site deployments (same-site uses SameSite=Lax).
+// Runs after the URL normalizer so `req.path` is the real API path.
+app.use(csrfProtection);
+
+// Attribution only. Identity is attached later by authGuard from the session.
+app.use(actorContextMiddleware);
+
 // --- Register API Modules ---
-// Authentication & Token Lifecycle
+// Authentication & Token Lifecycle. Mounted once: the retired `/auth` alias is
+// gone so there is a single, testable surface.
 app.use("/api/auth", authRoutes);
-app.use("/auth", authRoutes);
 
 // Signed Cloudinary upload signatures (authenticated)
 app.use("/api/uploads", uploadRoutes);
 
-// RBAC Permissions & Roles Matrix
+// RBAC Permissions & Roles Matrix (super admin only)
 app.use("/api/rbac", rbacRoutes);
-
-import doctorVisitLogRoutes from "./routes/doctorVisitLogRoutes";
-
-import roleRoutes from "./routes/roleRoutes";
-
-import zoneAllocationRoutes from "./routes/zoneAllocationRoutes";
-
-import stockAdjustmentRoutes from "./routes/stockAdjustmentRoutes";
-
-import auditLogRoutes from "./routes/auditLogRoutes";
-import territoryTargetRoutes from "./routes/territoryTargetRoutes";
-import territoryAnalyticsRoutes from "./routes/territoryAnalyticsRoutes";
-import territoryRoutes from "./routes/territoryRoutes";
-import purchaseOrderRoutes from "./routes/purchaseOrderRoutes";
-import wholesalerRoutes from "./routes/wholesalerRoutes";
 
 // Core Modules
 app.use("/api/audit-logs", auditLogRoutes);
@@ -142,7 +153,7 @@ app.use("/api/collections", collectionRoutes);
 app.use("/api/delivery-collections", collectionRoutes);
 app.use("/api/finance/collections", collectionRoutes);
 
-// Dedicated Health Check Endpoint (Both with and without /api prefix)
+// Dedicated Health Check Endpoint (public; both with and without /api prefix)
 app.get(["/api/health", "/health"], (req: Request, res: Response) => {
   res.status(200).json({
     status: "online",
@@ -162,10 +173,13 @@ app.get("/", (req: Request, res: Response) => {
   res.send("AK Pharma Backend Server is running!");
 });
 
-// Handle 404 (Not Found) routes
+// Final catch-all for every HTTP method and every path that no route matched.
+// It must stay after all mounts and the status routes, and immediately before
+// the global error handler, so unknown requests get a JSON 404 instead of an
+// HTML page. Protected routers still run authGuard first (401/403).
 app.use(notFoundHandler);
 
-// Global Error Handler (intercepts all errors)
+// Global Error Handler (intercepts all errors, including the 404 above)
 app.use(globalErrorHandler);
 
 export default app;

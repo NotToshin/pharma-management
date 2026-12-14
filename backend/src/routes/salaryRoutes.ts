@@ -1,26 +1,57 @@
 import { Router } from "express";
 import {
-  getSalariesByMonth,
-  upsertSalary,
-  updateSalary,
   deleteSalary,
   generatePayrollForMonth,
+  getSalariesByMonth,
+  updateSalary,
+  upsertSalary,
 } from "../controllers/salaryController";
+import { authGuard, requirePermission } from "../middlewares/authGuard";
 import { validateBody, validateParams, validateQuery } from "../utils/validate";
 import {
-  upsertSalarySchema,
-  updateSalarySchema,
-  salaryIdParamSchema,
-  getSalariesQuerySchema,
   generatePayrollSchema,
+  getSalariesQuerySchema,
+  salaryIdParamSchema,
+  updateSalarySchema,
+  upsertSalarySchema,
 } from "../validations/salaryValidation";
 
 const router = Router();
 
-router.get("/", validateQuery(getSalariesQuerySchema), getSalariesByMonth);
-router.post("/", validateBody(upsertSalarySchema), upsertSalary);
-router.post("/generate", validateBody(generatePayrollSchema), generatePayrollForMonth);
-router.put("/:id", validateParams(updateSalarySchema), validateBody(updateSalarySchema), updateSalary);
-router.delete("/:id", validateParams(salaryIdParamSchema), deleteSalary);
+const MODULE = "Salary";
+
+router.use(authGuard);
+
+router.get(
+  "/",
+  requirePermission(MODULE, "read"),
+  validateQuery(getSalariesQuerySchema),
+  getSalariesByMonth
+);
+router.post(
+  "/",
+  requirePermission(MODULE, "create"),
+  validateBody(upsertSalarySchema),
+  upsertSalary
+);
+router.post(
+  "/generate",
+  requirePermission(MODULE, "create"),
+  validateBody(generatePayrollSchema),
+  generatePayrollForMonth
+);
+router.put(
+  "/:id",
+  requirePermission(MODULE, "edit"),
+  validateParams(updateSalarySchema),
+  validateBody(updateSalarySchema),
+  updateSalary
+);
+router.delete(
+  "/:id",
+  requirePermission(MODULE, "delete"),
+  validateParams(salaryIdParamSchema),
+  deleteSalary
+);
 
 export default router;

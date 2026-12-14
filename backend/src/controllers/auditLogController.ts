@@ -2,7 +2,21 @@ import { Request, Response } from "express";
 import { auditLogService } from "../services/auditLogService";
 import { sendResponse } from "../utils/response";
 import { catchAsync } from "../utils/catchAsync";
-import { QueryAuditLogInput } from "../validations/auditLogValidation";
+import type { QueryAuditLogInput } from "../validations/auditLogValidation";
+
+/**
+ * Audit actor identity is always the authenticated operator attached by
+ * authGuard. Client headers, request bodies and fabricated defaults are never
+ * used as identity.
+ */
+const actorFromRequest = (req: Request) => ({
+  userId: req.user!.id,
+  name: req.user!.name,
+  email: req.user!.email.toLowerCase(),
+  role: req.user!.role?.name || req.user!.role?.code || "Operator",
+  ipAddress: req.ip || "127.0.0.1",
+  userAgent: (req.headers["user-agent"] as string) || "unknown",
+});
 
 export const getAllAuditLogs = catchAsync(async (req: Request, res: Response) => {
   const query = req.query as QueryAuditLogInput;
@@ -44,24 +58,11 @@ export const getAuditLogById = catchAsync(async (req: Request, res: Response) =>
   sendResponse(res, 200, "Audit log record details retrieved successfully", log);
 });
 
-import { getActorContext } from "../utils/requestContext";
-
 export const createAuditLog = catchAsync(async (req: Request, res: Response) => {
-  const context = getActorContext();
-  const actorContext = {
-    userId: (req as any).user?.id || context?.userId,
-    name: (req as any).user?.name || context?.name || "Super Administrator",
-    email: (req as any).user?.email || context?.email || "superadmin@pharma.com",
-    role: (req as any).user?.role?.name || (req as any).user?.role?.code || context?.role || "Super Administrator",
-    ipAddress:
-      (req.headers["x-forwarded-for"] as string) ||
-      req.socket.remoteAddress ||
-      context?.ipAddress ||
-      "127.0.0.1",
-    userAgent: req.headers["user-agent"] || context?.userAgent || "Mozilla/5.0",
-  };
-
-  const newLog = await auditLogService.createLogEntry(req.body, actorContext);
+  const newLog = await auditLogService.createLogEntry(
+    req.body,
+    actorFromRequest(req)
+  );
   sendResponse(
     res,
     201,
@@ -72,14 +73,13 @@ export const createAuditLog = catchAsync(async (req: Request, res: Response) => 
 
 export const signAuditLog = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
-  const context = getActorContext();
-  const signingUser = {
-    name: (req as any).user?.name || req.body.signerName || context?.name || "Super Administrator",
-    email: (req as any).user?.email || context?.email || "superadmin@pharma.com",
-    role: (req as any).user?.role?.name || (req as any).user?.role?.code || context?.role || "Super Administrator",
-  };
+  const actor = actorFromRequest(req);
 
-  const signedLog = await auditLogService.signLogEntry(id, req.body, signingUser);
+  const signedLog = await auditLogService.signLogEntry(id, req.body, {
+    name: actor.name,
+    email: actor.email,
+    role: actor.role,
+  });
   sendResponse(
     res,
     200,

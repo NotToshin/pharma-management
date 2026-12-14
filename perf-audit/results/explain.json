@@ -1,0 +1,272 @@
+[
+  {
+    "label": "Order sort createdAt",
+    "stages": [
+      {
+        "stage": "SORT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "COLLSCAN",
+        "index": null,
+        "direction": "forward"
+      }
+    ]
+  },
+  {
+    "label": "Order status + sort",
+    "stages": [
+      {
+        "stage": "SORT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "COLLSCAN",
+        "index": null,
+        "direction": "forward"
+      }
+    ]
+  },
+  {
+    "label": "Client regex name",
+    "stages": [
+      {
+        "stage": "LIMIT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "COLLSCAN",
+        "index": null,
+        "direction": "forward"
+      }
+    ]
+  },
+  {
+    "label": "Client sort createdAt",
+    "stages": [
+      {
+        "stage": "SORT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "COLLSCAN",
+        "index": null,
+        "direction": "forward"
+      }
+    ]
+  },
+  {
+    "label": "Doctor regex name",
+    "stages": [
+      {
+        "stage": "LIMIT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "COLLSCAN",
+        "index": null,
+        "direction": "forward"
+      }
+    ]
+  },
+  {
+    "label": "Staff sort createdAt",
+    "stages": [
+      {
+        "stage": "SORT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "COLLSCAN",
+        "index": null,
+        "direction": "forward"
+      }
+    ]
+  },
+  {
+    "label": "Territory sort name",
+    "stages": [
+      {
+        "stage": "SORT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "COLLSCAN",
+        "index": null,
+        "direction": "forward"
+      }
+    ]
+  },
+  {
+    "label": "AuditLog sort timestamp",
+    "stages": [
+      {
+        "stage": "LIMIT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "FETCH",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "IXSCAN",
+        "index": "AuditLog_timestamp_idx",
+        "direction": "backward"
+      }
+    ]
+  },
+  {
+    "label": "InventoryBatch sort expiry",
+    "stages": [
+      {
+        "stage": "LIMIT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "FETCH",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "IXSCAN",
+        "index": "InventoryBatch_expiryDate_idx",
+        "direction": "forward"
+      }
+    ]
+  },
+  {
+    "label": "Salary payPeriod",
+    "stages": [
+      {
+        "stage": "LIMIT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "COLLSCAN",
+        "index": null,
+        "direction": "forward"
+      }
+    ]
+  },
+  {
+    "label": "Salary sort effectiveDate",
+    "stages": [
+      {
+        "stage": "SORT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "COLLSCAN",
+        "index": null,
+        "direction": "forward"
+      }
+    ]
+  },
+  {
+    "label": "DeliveryCollection status+createdAt",
+    "stages": [
+      {
+        "stage": "LIMIT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "FETCH",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "IXSCAN",
+        "index": "DeliveryCollection_status_createdAt_idx",
+        "direction": "backward"
+      }
+    ]
+  },
+  {
+    "label": "PurchaseOrder status+createdAt",
+    "stages": [
+      {
+        "stage": "SORT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "FETCH",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "IXSCAN",
+        "index": "PurchaseOrder_status_idx",
+        "direction": "forward"
+      }
+    ]
+  },
+  {
+    "label": "ExpenseVoucher status+createdAt",
+    "stages": [
+      {
+        "stage": "SORT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "FETCH",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "IXSCAN",
+        "index": "ExpenseVoucher_status_idx",
+        "direction": "forward"
+      }
+    ]
+  },
+  {
+    "label": "AuditLog module+timestamp",
+    "stages": [
+      {
+        "stage": "LIMIT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "FETCH",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "IXSCAN",
+        "index": "AuditLog_timestamp_idx",
+        "direction": "backward"
+      }
+    ]
+  },
+  {
+    "label": "TerritoryTarget mioName",
+    "stages": [
+      {
+        "stage": "LIMIT",
+        "index": null,
+        "direction": null
+      },
+      {
+        "stage": "COLLSCAN",
+        "index": null,
+        "direction": "forward"
+      }
+    ]
+  }
+]

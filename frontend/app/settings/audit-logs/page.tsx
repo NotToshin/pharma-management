@@ -3,7 +3,6 @@
 import PermissionGate from "@/components/permission-gate"
 
 import * as React from "react"
-import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import { API_URL, apiFetch } from "@/lib/api"
 import { getStoredUser, isUserSuperAdmin } from "@/lib/auth"
@@ -595,7 +594,8 @@ export default function AuditLogsPage() {
   }
 
   // 8. Statutory Export
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
+    const XLSX = await import("xlsx")
     const data = logs.map((l) => ({
       "Audit Reference": l.auditRef,
       "Universal Timestamp (ISO)": l.isoTimestamp || l.timestamp,

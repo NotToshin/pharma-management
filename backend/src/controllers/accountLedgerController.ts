@@ -3,6 +3,12 @@ import { accountLedgerService } from "../services/accountLedgerService";
 import { sendResponse } from "../utils/response";
 import { catchAsync } from "../utils/catchAsync";
 
+export const getAccountOptions = catchAsync(async (_req: Request, res: Response) => {
+  const options = await accountLedgerService.getAccountOptions();
+  res.setHeader("Cache-Control", "no-store");
+  sendResponse(res, 200, "Account options retrieved successfully", options);
+});
+
 export const getAccounts = catchAsync(async (req: Request, res: Response) => {
   const accounts = await accountLedgerService.getAccounts();
   sendResponse(res, 200, "Financial accounts retrieved successfully", accounts);

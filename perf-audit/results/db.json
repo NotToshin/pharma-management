@@ -1,0 +1,751 @@
+{
+  "measuredAt": "2026-12-12T17:55:55.132Z",
+  "database": "database \"pharma_management\"",
+  "classification": "development-like (guard passed)",
+  "counts": {
+    "systemUser": 6,
+    "systemRole": 2,
+    "rolePermission": 42,
+    "session": 5,
+    "staff": 3,
+    "role": 2,
+    "client": 1,
+    "doctor": 2,
+    "doctorVisitLog": 0,
+    "order": 9,
+    "inventoryBatch": 3,
+    "productBatch": 3,
+    "purchaseOrder": 5,
+    "wholesaler": 2,
+    "financialAccount": 5,
+    "journalTransaction": 23,
+    "deliveryCollection": 13,
+    "expenseVoucher": 1,
+    "partySettlement": 6,
+    "salary": 8,
+    "auditLog": 230,
+    "territory": 45,
+    "territoryTarget": 1,
+    "mioZoneAllocation": 0,
+    "stockAdjustment": 4
+  },
+  "indexes": {
+    "SystemUser": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "SystemUser_email_key",
+        "key": {
+          "email": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "SystemUser_territoryId_idx",
+        "key": {
+          "territoryId": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "Session": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "Staff": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "Staff_empId_key",
+        "key": {
+          "empId": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "Staff_territoryId_idx",
+        "key": {
+          "territoryId": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "Client": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "Client_clientCode_key",
+        "key": {
+          "clientCode": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "Client_territoryId_idx",
+        "key": {
+          "territoryId": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "Doctor": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "Doctor_bmdcRegNumber_key",
+        "key": {
+          "bmdcRegNumber": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "Doctor_territoryId_idx",
+        "key": {
+          "territoryId": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "Order": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "Order_orderNumber_key",
+        "key": {
+          "orderNumber": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "Order_territoryId_idx",
+        "key": {
+          "territoryId": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "InventoryBatch": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "InventoryBatch_batchNumber_key",
+        "key": {
+          "batchNumber": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "InventoryBatch_productId_idx",
+        "key": {
+          "productId": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "InventoryBatch_brandName_idx",
+        "key": {
+          "brandName": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "InventoryBatch_expiryDate_idx",
+        "key": {
+          "expiryDate": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "ProductBatch": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "ProductBatch_expiryDate_idx",
+        "key": {
+          "expiryDate": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "ProductBatch_batchNumber_idx",
+        "key": {
+          "batchNumber": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "ProductBatch_inventoryBatchId_idx",
+        "key": {
+          "inventoryBatchId": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "ProductBatch_productId_batchNumber_key",
+        "key": {
+          "productId": 1,
+          "batchNumber": 1
+        },
+        "unique": true,
+        "ttl": null
+      }
+    ],
+    "PurchaseOrder": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "PurchaseOrder_poNumber_key",
+        "key": {
+          "poNumber": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "PurchaseOrder_status_idx",
+        "key": {
+          "status": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "PurchaseOrder_wholesalerName_idx",
+        "key": {
+          "wholesalerName": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "PurchaseOrder_priority_idx",
+        "key": {
+          "priority": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "Wholesaler": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "Wholesaler_wholesalerCode_key",
+        "key": {
+          "wholesalerCode": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "Wholesaler_name_key",
+        "key": {
+          "name": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "Wholesaler_territoryId_idx",
+        "key": {
+          "territoryId": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "FinancialAccount": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "FinancialAccount_accountTitle_key",
+        "key": {
+          "accountTitle": 1
+        },
+        "unique": true,
+        "ttl": null
+      }
+    ],
+    "JournalTransaction": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "JournalTransaction_refCode_key",
+        "key": {
+          "refCode": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "JournalTransaction_sourceAccountId_idx",
+        "key": {
+          "sourceAccountId": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "JournalTransaction_destinationAccountId_idx",
+        "key": {
+          "destinationAccountId": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "DeliveryCollection": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "DeliveryCollection_receiptNo_key",
+        "key": {
+          "receiptNo": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "DeliveryCollection_status_idx",
+        "key": {
+          "status": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "DeliveryCollection_territory_idx",
+        "key": {
+          "territory": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "DeliveryCollection_chemistName_idx",
+        "key": {
+          "chemistName": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "DeliveryCollection_invoiceNo_idx",
+        "key": {
+          "invoiceNo": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "DeliveryCollection_territoryId_idx",
+        "key": {
+          "territoryId": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "DeliveryCollection_createdAt_idx",
+        "key": {
+          "createdAt": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "DeliveryCollection_paymentMethod_idx",
+        "key": {
+          "paymentMethod": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "DeliveryCollection_salesRepName_idx",
+        "key": {
+          "salesRepName": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "DeliveryCollection_orderId_idx",
+        "key": {
+          "orderId": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "DeliveryCollection_collectionDate_idx",
+        "key": {
+          "collectionDate": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "DeliveryCollection_status_createdAt_idx",
+        "key": {
+          "status": 1,
+          "createdAt": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "DeliveryCollection_financialAccountId_idx",
+        "key": {
+          "financialAccountId": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "ExpenseVoucher": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "ExpenseVoucher_voucherNo_key",
+        "key": {
+          "voucherNo": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "ExpenseVoucher_status_idx",
+        "key": {
+          "status": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "ExpenseVoucher_category_idx",
+        "key": {
+          "category": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "ExpenseVoucher_payeeType_idx",
+        "key": {
+          "payeeType": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "ExpenseVoucher_payeeName_idx",
+        "key": {
+          "payeeName": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "ExpenseVoucher_financialAccountId_idx",
+        "key": {
+          "financialAccountId": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "PartySettlement": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "PartySettlement_paymentNumber_key",
+        "key": {
+          "paymentNumber": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "PartySettlement_direction_idx",
+        "key": {
+          "direction": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "PartySettlement_partyName_idx",
+        "key": {
+          "partyName": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "PartySettlement_status_idx",
+        "key": {
+          "status": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "PartySettlement_financialAccountId_idx",
+        "key": {
+          "financialAccountId": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "Salary": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "Salary_staffId_payPeriod_key",
+        "key": {
+          "staffId": 1,
+          "payPeriod": 1
+        },
+        "unique": true,
+        "ttl": null
+      }
+    ],
+    "AuditLog": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "AuditLog_auditRef_key",
+        "key": {
+          "auditRef": 1
+        },
+        "unique": true,
+        "ttl": null
+      },
+      {
+        "name": "AuditLog_timestamp_idx",
+        "key": {
+          "timestamp": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "AuditLog_module_idx",
+        "key": {
+          "module": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "AuditLog_severity_idx",
+        "key": {
+          "severity": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "AuditLog_actorEmail_idx",
+        "key": {
+          "actorEmail": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "Territory": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "TerritoryTarget": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "TerritoryTarget_territoryId_idx",
+        "key": {
+          "territoryId": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "MioZoneAllocation": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "MioZoneAllocation_territoryId_idx",
+        "key": {
+          "territoryId": 1
+        },
+        "unique": false,
+        "ttl": null
+      }
+    ],
+    "StockAdjustment": [
+      {
+        "name": "_id_",
+        "key": {
+          "_id": 1
+        },
+        "unique": false,
+        "ttl": null
+      },
+      {
+        "name": "StockAdjustment_adjustmentRef_key",
+        "key": {
+          "adjustmentRef": 1
+        },
+        "unique": true,
+        "ttl": null
+      }
+    ]
+  },
+  "mongoStats": {
+    "collections": 27,
+    "objects": 430,
+    "dataSize": 499992,
+    "storageSize": 1114112,
+    "indexes": 96,
+    "indexSize": 3457024
+  }
+}

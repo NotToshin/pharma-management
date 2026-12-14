@@ -8,7 +8,6 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { API_URL, apiFetch } from "@/lib/api"
 import { getStoredUser, isUserSuperAdmin, AuthUser } from "@/lib/auth"
-import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
 import { ServerListPagination } from "@/components/server-list-controls"
@@ -68,6 +67,7 @@ import {
   Edit2,
   ArrowLeft,
   KeyRound,
+  LogOut,
   Check,
   X,
   AlertTriangle,
@@ -126,6 +126,7 @@ interface StaffDirectoryItem {
   phone?: string | null
   department?: string | null
   territory?: string | null
+  roleName?: string | null
   role?: {
     id: string
     name: string
@@ -261,14 +262,8 @@ export default function RBACManagementPage() {
     if (!user) {
       setIsAuthorized(false)
     } else {
-      const isSuper = isUserSuperAdmin(user)
-      const rbacPerm = user.permissions?.find(
-        (p: any) =>
-          (p.module || "").toLowerCase().includes("role permission") ||
-          (p.module || "").toLowerCase().includes("rbac")
-      )
-      const hasPerm = Boolean(rbacPerm && (rbacPerm.read || rbacPerm.create || rbacPerm.edit))
-      setIsAuthorized(isSuper || hasPerm)
+      // The API only accepts the canonical SUPER_ADMIN role for this surface.
+      setIsAuthorized(isUserSuperAdmin(user))
     }
   }, [])
 
@@ -361,7 +356,7 @@ export default function RBACManagementPage() {
 
   const fetchTerritories = React.useCallback(async () => {
     try {
-      const res = await apiFetch(`${API_URL}/territories`)
+      const res = await apiFetch(`${API_URL}/territories/options`)
       if (!res.ok) throw new Error("Could not load territories")
       if (res.ok) {
         const json = await res.json()
@@ -379,7 +374,7 @@ export default function RBACManagementPage() {
   const fetchStaffList = React.useCallback(async () => {
     try {
       setIsStaffLoading(true)
-      const res = await apiFetch(`${API_URL}/staff`)
+      const res = await apiFetch(`${API_URL}/staff/provisioning-options`)
       if (res && res.ok) {
         const json = await res.json()
         const data: StaffDirectoryItem[] = Array.isArray(json) ? json : json?.data || []
@@ -625,7 +620,7 @@ export default function RBACManagementPage() {
       const empId = s.empId?.toLowerCase() || ""
       const email = s.email?.toLowerCase() || ""
       const dept = s.department?.toLowerCase() || ""
-      const roleName = s.role?.name?.toLowerCase() || ""
+      const roleName = (s.roleName || s.role?.name || "").toLowerCase()
       return (
         name.includes(term) ||
         empId.includes(term) ||
@@ -863,8 +858,8 @@ export default function RBACManagementPage() {
       return
     }
 
-    if (provPassword.length < 6) {
-      toast.error("Password must be at least 6 characters long.")
+    if (provPassword.length < 12) {
+      toast.error("Password must be at least 12 characters long.")
       return
     }
 
@@ -937,8 +932,8 @@ export default function RBACManagementPage() {
     e.preventDefault()
     if (!editingUserId) return
 
-    if (editPassword.trim() && editPassword.trim().length < 6) {
-      toast.error("Password must be at least 6 characters long.")
+    if (editPassword.trim() && editPassword.trim().length < 12) {
+      toast.error("Password must be at least 12 characters long.")
       return
     }
 
@@ -990,8 +985,22 @@ export default function RBACManagementPage() {
 
 
   // 7. Toggle Account Status
-  const handleToggleUserStatus = async (user: UserAssignment) => {
-    const isSuperAdminRole =
+  // Force every browser/device for this operator to sign in again.
+  const handleRevokeUserSessions = async (user: UserAssignment) => {
+    const toastId = toast.loading(`Revoking sessions for "${user.name}"...`)
+    try {
+      const res = await apiFetch(`${API_URL}/rbac/users/${user.id}/revoke-sessions`, {
+        method: "POST",
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok) throw new Error(json?.message || "Unable to revoke sessions.")
+      toast.success(`${json?.data?.revoked ?? 0} session(s) revoked.`, { id: toastId })
+    } catch (error: any) {
+      toast.error(error.message || "Unable to revoke sessions.", { id: toastId })
+    }
+  }
+
+  const handleToggleUserStatus = async (user: UserAssignment) => {    const isSuperAdminRole =
       user.roleCode === "SUPER_ADMIN" || user.roleCode === "SUPERADMIN"
     if (isSuperAdminRole) {
       toast.error("Super Administrator account status cannot be altered.")
@@ -1068,6 +1077,7 @@ export default function RBACManagementPage() {
 
   // 9. Export Audit Ledger
   const handleExportAudit = async () => {
+    const XLSX = await import("xlsx")
     const toastId = toast.loading("Preparing security audit ledger export...")
     try {
       const params = new URLSearchParams()
@@ -1543,7 +1553,7 @@ export default function RBACManagementPage() {
             ) : (
               filteredUsers.map((user) => {
                 const isUserSuperAdminRole =
-                  user.roleCode === "SUPER_ADMIN" || user.roleCode === "SUPERADMIN"
+                  user.roleCode === "SUPER_ADMIN"
                 const isCurrentSuper = isUserSuperAdmin(currentUser)
                 const canEditOperator = !isUserSuperAdminRole || isCurrentSuper
                 return (
@@ -1659,6 +1669,17 @@ export default function RBACManagementPage() {
                           ) : (
                             <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
                           )}
+                        </Button>
+
+                        {/* Sign Out All Devices */}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleRevokeUserSessions(user)}
+                          className="h-7 w-7 p-0 text-slate-400 hover:bg-slate-100 hover:text-slate-900"
+                          title="Sign out all devices for this operator"
+                        >
+                          <LogOut className="h-3.5 w-3.5" />
                         </Button>
 
                         {/* Delete / Revoke Account */}

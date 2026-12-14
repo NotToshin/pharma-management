@@ -1,9 +1,10 @@
 /**
- * Centralized API URL Resolver and Endpoint Helper
- * 
- * Configures the backend API URL dynamically from environment variables.
- * Guarantees that `/api` is always present at the end of the base URL,
- * stripping trailing slashes and preventing missing or duplicate `/api` path segments.
+ * Centralized API URL resolver and the single fetch wrapper.
+ *
+ * The browser never sees a JWT. `accessToken` and `refreshToken` are HttpOnly
+ * cookies; `apiFetch` only sets `credentials: "include"`. When the access cookie
+ * has expired the API renews it inside the same request, so there is no client
+ * refresh call and no retry loop here.
  */
 
 /**
@@ -32,17 +33,11 @@ export const API_URL = getApiUrl();
 /**
  * Safely constructs a complete API endpoint URL.
  * Prevents missing or duplicate `/api` prefixes and extra slashes.
- * 
- * Usage examples:
- * - getEndpoint("/orders") -> "http://localhost:5000/api/orders"
- * - getEndpoint("orders") -> "http://localhost:5000/api/orders"
- * - getEndpoint("/api/orders") -> "http://localhost:5000/api/orders"
  */
 export function getEndpoint(path: string): string {
   const baseUrl = getApiUrl();
   let cleanPath = path ? path.trim() : "";
 
-  // Strip leading "/api/" or exact "/api" to prevent /api/api duplication
   if (cleanPath.startsWith("/api/")) {
     cleanPath = cleanPath.substring(5);
   } else if (cleanPath === "/api") {
@@ -53,148 +48,127 @@ export function getEndpoint(path: string): string {
     cleanPath = "";
   }
 
-  // Strip all leading slashes
   cleanPath = cleanPath.replace(/^\/+/, "");
 
   return cleanPath ? `${baseUrl}/${cleanPath}` : baseUrl;
 }
 
-import { clearAuthSession, getStoredUser, setAuthSession } from "./auth";
+import { clearAuthSession, getStoredUser, setAuthSession, type AuthUser } from "./auth";
 
-let refreshInFlight: Promise<boolean> | null = null;
-// Incremented after every successful rotation. A request that 401s because a
-// parallel refresh already happened can simply retry with the new cookies
-// instead of rotating the refresh token a second time.
-let sessionVersion = 0;
+/**
+ * Double-submit CSRF token for cross-site deployments. Same-site deployments can
+ * read it from the cookie; split deployments receive it in the login/`me` body.
+ */
+const CSRF_COOKIE = "ak_csrf";
+const CSRF_HEADER = "x-csrf-token";
+const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+let csrfToken: string | null = null;
+
+export function setCsrfToken(token?: string | null) {
+  csrfToken = token?.trim() || null;
+}
+
+export function getCsrfToken(): string | null {
+  if (csrfToken) return csrfToken;
+  if (typeof document === "undefined") return null;
+
+  const match = document.cookie
+    .split("; ")
+    .find((entry) => entry.startsWith(`${CSRF_COOKIE}=`));
+  return match ? decodeURIComponent(match.split("=").slice(1).join("=")) : null;
+}
 
 function redirectToLogin() {
   if (typeof window === "undefined") return;
   if (window.location.pathname === "/login") return;
 
-  // The API owns accessToken/refreshToken cookies; JavaScript only clears the
-  // cached flags and profile before the full navigation to the login page.
   clearAuthSession();
   const from = window.location.pathname + window.location.search;
-  const next = from.startsWith("/login") ? "/login?expired=1" : `/login?expired=1&from=${encodeURIComponent(from)}`;
+  const next = from.startsWith("/login")
+    ? "/login?expired=1"
+    : `/login?expired=1&from=${encodeURIComponent(from)}`;
   window.location.href = next;
 }
 
 /**
- * Exchanges the HttpOnly refresh cookie for a fresh session. The request body
- * is empty: the browser sends the cookie automatically and no script can read
- * or replace its value.
+ * Fetches the authoritative session from the API. Used by the app shell boot;
+ * an expired access cookie is renewed transparently by the backend inside this
+ * single request.
  */
-function postRefreshToken(): Promise<Response> {
-  return fetch(`${getApiUrl()}/auth/refresh-token`, {
-    method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-  });
-}
+export async function ensureSession(): Promise<AuthUser | null> {
+  if (typeof window === "undefined") return null;
 
-async function requestSessionRefresh(): Promise<boolean> {
-  let refreshRes = await postRefreshToken().catch(() => null);
-  if (!refreshRes) return false;
-
-  if (refreshRes.status === 401) {
-    // Refresh tokens are single-use. A parallel tab may have just rotated the
-    // cookie; give the browser a moment to hold the new value, then retry once.
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    refreshRes = await postRefreshToken().catch(() => null);
-    if (!refreshRes) return false;
-  }
-
-  if (!refreshRes.ok) {
-    if (refreshRes.status === 401 || refreshRes.status === 403) {
-      redirectToLogin();
-    }
-    return false;
-  }
-
-  const refreshJson = await refreshRes.json().catch(() => null);
-  const payload = refreshJson?.data || refreshJson;
-  const updatedUser = payload?.user;
-
-  setAuthSession({ user: updatedUser || getStoredUser() || undefined });
-  sessionVersion += 1;
-  return true;
-}
-
-/**
- * One shared refresh for every caller. Opening a page that fires several
- * requests at once must not rotate the refresh token more than once.
- */
-export function refreshSession(): Promise<boolean> {
-  if (typeof window === "undefined") {
-    return Promise.resolve(false);
-  }
-
-  if (!refreshInFlight) {
-    refreshInFlight = requestSessionRefresh().finally(() => {
-      refreshInFlight = null;
+  try {
+    const response = await fetch(`${getApiUrl()}/auth/me`, {
+      method: "GET",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
     });
-  }
 
-  return refreshInFlight;
+    if (!response.ok) {
+      if (response.status === 401 || response.status === 403) {
+        clearAuthSession();
+      }
+      return null;
+    }
+
+    const json = await response.json().catch(() => null);
+    const payload = json?.data ?? json;
+    const user = payload?.user as AuthUser | undefined;
+
+    if (payload?.csrfToken) setCsrfToken(payload.csrfToken);
+    if (user) {
+      setAuthSession({ user });
+      return user;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Universal fetch interceptor for the cookie session:
- * - `credentials: include` on every request so the HttpOnly cookies travel
- * - automatic silent refresh on 401 and one retry of the failed request
- * - single-flight rotation shared by concurrent 401s
- * - redirect to /login?expired=1 only when the session cannot be restored
+ * Universal fetch wrapper:
+ * - `credentials: "include"` so the HttpOnly session cookies travel
+ * - no `Authorization` header, no token handling, no client refresh call
+ * - `x-csrf-token` on state-changing requests (double-submit)
+ * - a genuine 401 clears the cached profile and sends the operator to /login
  */
 export async function apiFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
-  const targetUrl = typeof input === "string" && !input.startsWith("http") ? getEndpoint(input) : input;
+  const targetUrl =
+    typeof input === "string" && !input.startsWith("http") ? getEndpoint(input) : input;
   const urlString = typeof targetUrl === "string" ? targetUrl : targetUrl.toString();
-  const isAuthCall = urlString.includes("/auth/refresh-token") || urlString.includes("/auth/login");
+  const isAuthCall =
+    urlString.includes("/auth/login") ||
+    urlString.includes("/auth/logout") ||
+    urlString.includes("/auth/me");
 
-  const storedUser = typeof window !== "undefined" ? getStoredUser() : null;
+  const method = (init.method || "GET").toUpperCase();
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(init.headers as Record<string, string>),
   };
 
-  // Audit attribution only. Authorization comes exclusively from the HttpOnly
-  // cookie, so no token header is ever built here.
-  if (storedUser) {
-    if (storedUser.email && !headers["x-user-email"]) {
-      headers["x-user-email"] = storedUser.email;
-    }
-    if (storedUser.name && !headers["x-user-name"]) {
-      headers["x-user-name"] = storedUser.name;
-    }
-    const userRole = storedUser.role || (storedUser as any).roleCode || (storedUser as any).roleName;
-    if (userRole && !headers["x-user-role"]) {
-      headers["x-user-role"] = userRole;
+  if (UNSAFE_METHODS.has(method)) {
+    const token = getCsrfToken();
+    if (token && !headers[CSRF_HEADER]) {
+      headers[CSRF_HEADER] = token;
     }
   }
 
-  const requestInit: RequestInit = {
+  const response = await fetch(targetUrl, {
     ...init,
     credentials: "include",
     headers,
-  };
+  });
 
-  const versionBeforeRequest = sessionVersion;
-  const response = await fetch(targetUrl, requestInit);
-
-  if (response.status !== 401 || isAuthCall) {
-    return response;
+  if (response.status === 401 && !isAuthCall) {
+    redirectToLogin();
   }
 
-  // A parallel refresh may already have rotated the cookies while this request
-  // was in flight; in that case one retry is enough.
-  if (sessionVersion === versionBeforeRequest) {
-    const refreshed = await refreshSession();
-    if (!refreshed) {
-      return response;
-    }
-  }
-
-  return fetch(targetUrl, requestInit);
+  return response;
 }
 
 export default API_URL;

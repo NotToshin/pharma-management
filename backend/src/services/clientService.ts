@@ -161,6 +161,79 @@ export const clientService = {
     };
   },
 
+  /**
+   * Minimal client picker payload. Excludes credit limits, outstanding
+   * balances, licences and proprietor details; the MIO scope still applies.
+   */
+  /** Small aggregate for the KPI cards; avoids downloading every client row. */
+  async getClientStats(scope: DataScope = UNRESTRICTED_SCOPE) {
+    const owner = ownerWhere(scope, "assignedMio") as Prisma.ClientWhereInput;
+    const [total, sums, activeHealthyCount] = await Promise.all([
+      prisma.client.count({ where: owner }),
+      prisma.client.aggregate({
+        where: owner,
+        _sum: { creditLimitBDT: true, outstandingBalanceBDT: true },
+      }),
+      prisma.client.count({
+        where: { AND: [owner, { status: "Active / Healthy" }] },
+      }),
+    ]);
+    const totalCreditPool = Number(sums._sum.creditLimitBDT) || 0;
+    const totalOutstanding = Number(sums._sum.outstandingBalanceBDT) || 0;
+    return {
+      total,
+      totalCreditPool,
+      totalOutstanding,
+      activeHealthyCount,
+      healthyPercent: total > 0 ? Math.round((activeHealthyCount / total) * 100) : 100,
+    };
+  },
+
+  async getClientOptions(
+    filters: { search?: string; searchTerm?: string; limit?: string } = {},
+    scope: DataScope = UNRESTRICTED_SCOPE
+  ) {
+    const search = (filters.search || filters.searchTerm || "").trim();
+    const conditions: any[] = [ownerWhere(scope, "assignedMio")];
+    if (search) {
+      conditions.push({
+        OR: [
+          { pharmacyName: { contains: search, mode: "insensitive" } },
+          { phone: { contains: search, mode: "insensitive" } },
+        ],
+      });
+    }
+
+    const parsedLimit = Number(filters.limit);
+    const take =
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(parsedLimit, 500)
+        : 500;
+
+    const rows = await prisma.client.findMany({
+      where: { AND: conditions },
+      select: {
+        id: true,
+        pharmacyName: true,
+        phone: true,
+        territory: true,
+        assignedMio: true,
+        status: true,
+      },
+      orderBy: { pharmacyName: "asc" },
+      take,
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      pharmacyName: row.pharmacyName,
+      phone: row.phone ?? "",
+      territory: row.territory ?? "",
+      assignedMio: row.assignedMio ?? "",
+      status: row.status,
+    }));
+  },
+
   async getClientById(id: string, scope: DataScope = UNRESTRICTED_SCOPE) {
     const client = await prisma.client.findUnique({ where: { id } });
     if (!client) {

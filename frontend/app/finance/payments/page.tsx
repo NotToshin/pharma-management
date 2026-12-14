@@ -10,7 +10,6 @@ import {
   ServerListToolbar,
   useServerListQuery,
 } from "@/components/server-list-controls"
-import * as XLSX from "xlsx"
 import { toast } from "sonner"
 import { DeleteConfirmationModal } from "@/components/ui/delete-confirmation-modal"
 import { Card } from "@/components/ui/card"
@@ -373,7 +372,7 @@ export default function GeneralPaymentsPage() {
       const [vouchersRes, metricsRes, accountsRes] = await Promise.all([
         apiFetch(`/payments?${listQuery.queryKey}`),
         apiFetch("/payments/metrics"),
-        apiFetch("/account-ledger/accounts"),
+        apiFetch("/account-ledger/accounts/options"),
       ])
 
       if (vouchersRes.ok) {
@@ -859,7 +858,7 @@ export default function GeneralPaymentsPage() {
         ...prev,
         financialAccountId: acc.id,
         fundingSource: acc.category === "CASH" ? "Cash Safe" : "Bank Account",
-        sourceDetail: `${acc.institution} (${acc.branch})`,
+        sourceDetail: acc.accountTitle,
         paymentMethod: acc.category === "CASH" ? "Cash" : (prev.paymentMethod === "Cash" ? "BEFTN / RTGS" : prev.paymentMethod),
       }))
     }
@@ -1018,7 +1017,9 @@ export default function GeneralPaymentsPage() {
     }
   }
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
+
+    const XLSX = await import("xlsx")
     const data = vouchers.map((v) => ({
       "Expense #": v.voucherNo,
       Date: v.paymentDate,
@@ -1802,7 +1803,7 @@ export default function GeneralPaymentsPage() {
                         fundingSource: val,
                         financialAccountId: matchingAccount?.id || prev.financialAccountId,
                         sourceDetail: matchingAccount
-                          ? `${matchingAccount.institution} (${matchingAccount.branch})`
+                          ? matchingAccount.accountTitle
                           : val === "Cash Safe"
                           ? "Cash Safe"
                           : "Bank Account",
@@ -1879,7 +1880,7 @@ export default function GeneralPaymentsPage() {
                         )
                         .map((acc) => (
                           <SelectItem key={acc.id} value={acc.id}>
-                            {acc.accountTitle} • ৳{acc.balance.toLocaleString("en-IN")} available
+                            {acc.accountTitle}
                           </SelectItem>
                         ))
                     )}
@@ -2089,7 +2090,7 @@ export default function GeneralPaymentsPage() {
                       <SelectContent className="text-xs">
                         {accounts.map((acc) => (
                           <SelectItem key={acc.id} value={acc.id}>
-                            {acc.accountTitle} • ৳{acc.balance.toLocaleString("en-IN")} avail
+                            {acc.accountTitle}
                           </SelectItem>
                         ))}
                       </SelectContent>

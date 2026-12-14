@@ -1,18 +1,20 @@
 import { territoryIdField } from "./territoryValidation";
 import { z } from "zod";
+import { PASSWORD_MIN_LENGTH } from "../constants/security";
 
-export const loginOperatorSchema = z.object({
-  body: z.object({
-    email: z.string().email("Invalid email format"),
-    password: z.string().min(1, "Password is required"),
-  }),
-});
+const passwordSchema = z
+  .string()
+  .min(
+    PASSWORD_MIN_LENGTH,
+    `Password must be at least ${PASSWORD_MIN_LENGTH} characters`
+  )
+  .max(200, "Password is too long");
 
 export const provisionUserSchema = z.object({
   body: z.object({
     name: z.string().min(1, "Name is required"),
     email: z.string().email("Invalid email format"),
-    password: z.string().min(6, "Password must be at least 6 characters"),
+    password: passwordSchema,
     roleCode: z.string().min(1, "Role code is required"),
     territoryId: z.string().regex(/^[a-f\d]{24}$/i, "Select a territory"),
     territory: z.string().optional(),
@@ -62,7 +64,7 @@ export const updateUserSchema = z.object({
   body: z.object({
     name: z.string().min(1).optional(),
     email: z.string().email("Invalid email format").optional(),
-    password: z.string().min(6, "Password must be at least 6 characters").optional().or(z.literal("")),
+    password: passwordSchema.optional().or(z.literal("")),
     roleCode: z.string().min(1).optional(),
     territoryId: territoryIdField,
     territory: z.string().optional(),
@@ -72,7 +74,6 @@ export const updateUserSchema = z.object({
   }),
 });
 
-export type LoginOperatorInput = z.infer<typeof loginOperatorSchema>["body"];
 export type ProvisionUserInput = z.infer<typeof provisionUserSchema>["body"];
 export type CreateRoleInput = z.infer<typeof createRoleSchema>["body"];
 export type UpdateUserInput = z.infer<typeof updateUserSchema>["body"];

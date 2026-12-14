@@ -139,6 +139,28 @@ export const doctorVisitLogService = {
     };
   },
 
+  /**
+   * Lightweight KPI projection for the visit-log page. Fetches only the two
+   * fields needed instead of the complete paginated log payload.
+   */
+  async getVisitLogStats() {
+    const rows = await prisma.doctorVisitLog.findMany({
+      select: { feedback: true, samplesGiven: true },
+    });
+    let highPotentialCount = 0;
+    let samplesHandedOut = 0;
+    for (const row of rows) {
+      if (row.feedback === "High Potential") highPotentialCount += 1;
+      const given = row.samplesGiven ? String(row.samplesGiven) : "";
+      if (!given || given.toLowerCase() === "none") continue;
+      const numbers = given.match(/\d+/g);
+      samplesHandedOut += numbers
+        ? numbers.reduce((sum, value) => sum + parseInt(value, 10), 0)
+        : 1;
+    }
+    return { highPotentialCount, samplesHandedOut, total: rows.length };
+  },
+
   async getVisitLogById(id: string) {
     const log = await prisma.doctorVisitLog.findUnique({
       where: { id },

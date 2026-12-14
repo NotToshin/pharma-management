@@ -5,7 +5,10 @@ const orderItemSchema = z.object({
   no: z.coerce.number().int().optional().default(1),
   description: z.string().min(1, "Description is required"),
   quantity: z.coerce.number().int().positive("Quantity must be positive"),
-  unitCost: z.coerce.number().min(0).optional().default(0),
+  // No selling-price source exists in the schema yet (InventoryBatch.unitPrice
+  // is purchase cost and is never exposed to this form), so a zero/blank rate
+  // must be rejected instead of silently creating a zero-value order line.
+  unitCost: z.coerce.number().positive("Unit rate must be greater than zero"),
   total: z.coerce.number().min(0).optional().default(0),
 });
 

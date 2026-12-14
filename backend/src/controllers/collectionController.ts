@@ -27,10 +27,7 @@ export const getCollectionInvoice = catchAsync(async (req: Request, res: Respons
 });
 
 export const updateCollection = catchAsync(async (req: Request, res: Response) => {
-  const actorName =
-    (req as any).user?.name ||
-    (req.headers["x-user-name"] as string) ||
-    "Finance Controller";
+  const actorName = req.user!.name;
 
   const updated = await collectionService.updateInvoiceCollection(
     req.params.id,
@@ -41,10 +38,7 @@ export const updateCollection = catchAsync(async (req: Request, res: Response) =
 });
 
 export const settleCollections = catchAsync(async (req: Request, res: Response) => {
-  const actorName =
-    (req as any).user?.name ||
-    (req.headers["x-user-name"] as string) ||
-    "Finance Controller";
+  const actorName = req.user!.name;
 
   const result = await collectionService.settleAndClearCollections(req.body, actorName);
   sendResponse(res, 200, "Collections cleared and deposited to ledger successfully", result);

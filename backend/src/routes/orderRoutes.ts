@@ -1,32 +1,69 @@
 import { Router } from "express";
 import {
+  createOrder,
+  deleteOrder,
   getAllOrders,
   getOrderStats,
-  createOrder,
-  updateOrderStatus,
-  deleteOrder,
-  updateOrderInvoice,
   updateOrder,
+  updateOrderInvoice,
+  updateOrderStatus,
 } from "../controllers/orderController";
+import { authGuard, requirePermission } from "../middlewares/authGuard";
 import { validateBody, validateParams, validateQuery } from "../utils/validate";
 import {
   createOrderSchema,
-  updateOrderStatusSchema,
+  getOrdersQuerySchema,
   orderIdParamSchema,
   updateOrderInvoiceSchema,
-  getOrdersQuerySchema,
   updateOrderSchema,
+  updateOrderStatusSchema,
 } from "../validations/orderValidation";
-import { requireAuth, requirePermission } from "../middlewares/requireAuth";
 
 const router = Router();
 
-router.get("/", requireAuth(), validateQuery(getOrdersQuerySchema), getAllOrders);
-router.get("/stats", requireAuth(), getOrderStats);
-router.post("/", requireAuth(), requirePermission("Sales Orders", "create"), validateBody(createOrderSchema), createOrder);
-router.patch("/:id", requireAuth(), requirePermission("Sales Orders", "edit"), validateParams(updateOrderSchema), validateBody(updateOrderSchema), updateOrder);
-router.patch("/:id/invoice", requireAuth(), requirePermission("Sales Orders", "edit"), validateParams(updateOrderInvoiceSchema), validateBody(updateOrderInvoiceSchema), updateOrderInvoice);
-router.put("/:id", requireAuth(), requirePermission("Sales Orders", "edit"), validateParams(updateOrderStatusSchema), validateBody(updateOrderStatusSchema), updateOrderStatus);
-router.delete("/:id", requireAuth(), requirePermission("Sales Orders", "delete"), validateParams(orderIdParamSchema), deleteOrder);
+const MODULE = "Sales Orders";
+
+router.use(authGuard);
+
+router.get(
+  "/",
+  requirePermission(MODULE, "read"),
+  validateQuery(getOrdersQuerySchema),
+  getAllOrders
+);
+router.get("/stats", requirePermission(MODULE, "read"), getOrderStats);
+router.post(
+  "/",
+  requirePermission(MODULE, "create"),
+  validateBody(createOrderSchema),
+  createOrder
+);
+router.patch(
+  "/:id",
+  requirePermission(MODULE, "edit"),
+  validateParams(updateOrderSchema),
+  validateBody(updateOrderSchema),
+  updateOrder
+);
+router.patch(
+  "/:id/invoice",
+  requirePermission(MODULE, "edit"),
+  validateParams(updateOrderInvoiceSchema),
+  validateBody(updateOrderInvoiceSchema),
+  updateOrderInvoice
+);
+router.put(
+  "/:id",
+  requirePermission(MODULE, "edit"),
+  validateParams(updateOrderStatusSchema),
+  validateBody(updateOrderStatusSchema),
+  updateOrderStatus
+);
+router.delete(
+  "/:id",
+  requirePermission(MODULE, "delete"),
+  validateParams(orderIdParamSchema),
+  deleteOrder
+);
 
 export default router;

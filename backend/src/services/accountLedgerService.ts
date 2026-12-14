@@ -149,6 +149,14 @@ const totalLinkedRecords = (counts: LinkedCounts) =>
   counts.blockingJournal + counts.collections + counts.expenses + counts.settlements;
 
 export const accountLedgerService = {
+  /** Minimal account picker payload: no balance, account number or institution. */
+  async getAccountOptions() {
+    return prisma.financialAccount.findMany({
+      select: { id: true, accountTitle: true, category: true },
+      orderBy: { accountTitle: "asc" },
+    });
+  },
+
   async getAccounts() {
     const [
       accounts,

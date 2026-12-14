@@ -26,9 +26,7 @@ export const getVoucherById = catchAsync(async (req: Request, res: Response) => 
 
 export const createVoucher = catchAsync(async (req: Request, res: Response) => {
   const actorName =
-    (req as any).user?.name ||
-    (req.headers["x-user-name"] as string) ||
-    "Finance Controller";
+    req.user!.name;
 
   const newVoucher = await paymentService.createVoucher(req.body, actorName);
   sendResponse(res, 201, "Payment voucher created successfully", newVoucher);
@@ -37,9 +35,7 @@ export const createVoucher = catchAsync(async (req: Request, res: Response) => {
 export const updateVoucher = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
   const actorName =
-    (req as any).user?.name ||
-    (req.headers["x-user-name"] as string) ||
-    "Finance Controller";
+    req.user!.name;
 
   const updated = await paymentService.updateVoucher(id, req.body, actorName);
   sendResponse(res, 200, "Payment voucher updated successfully", updated);
@@ -50,10 +46,7 @@ export const authorizeVoucher = catchAsync(async (req: Request, res: Response) =
   const { action, chequeNumber, financialAccountId, paymentMethod, rejectionReason, approverName } = req.body;
 
   const actor =
-    approverName ||
-    (req as any).user?.name ||
-    (req.headers["x-user-name"] as string) ||
-    "Authorized Officer";
+    req.user!.name;
 
   const result = await paymentService.authorizeVoucher(
     id,
@@ -73,9 +66,7 @@ export const authorizeVoucher = catchAsync(async (req: Request, res: Response) =
 export const deleteVoucher = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
   const actorName =
-    (req as any).user?.name ||
-    (req.headers["x-user-name"] as string) ||
-    "Finance Controller";
+    req.user!.name;
 
   await paymentService.deleteVoucher(id, actorName);
   sendResponse(res, 200, "Payment voucher deleted successfully");

@@ -3,10 +3,7 @@ import { settlementService, SettlementDirection } from "../services/settlementSe
 import { sendResponse } from "../utils/response";
 import { catchAsync } from "../utils/catchAsync";
 
-const actorNameFrom = (req: Request) =>
-  (req as Request & { user?: { name?: string } }).user?.name ||
-  (req.headers["x-user-name"] as string) ||
-  "Finance Controller";
+const actorNameFrom = (req: Request) => req.user!.name;
 
 export const getOpenBills = catchAsync(async (req: Request, res: Response) => {
   const direction = req.query.direction as SettlementDirection;

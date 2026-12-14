@@ -1,15 +1,11 @@
 import { Request, Response } from "express";
 import { rbacService } from "../services/rbacService";
+import { authService } from "../services/authService";
 import { sendResponse } from "../utils/response";
 import { catchAsync } from "../utils/catchAsync";
 import { userFilterableFields } from "../services/rbacService";
 import { paginationFields } from "../utils/paginationHelper";
 import { pick } from "../utils/pick";
-import {
-  ACCESS_TOKEN_COOKIE,
-  getAccessTokenCookieOptions,
-  shouldUseCrossSiteCookies,
-} from "../middlewares/token";
 
 export const getRoles = catchAsync(async (req: Request, res: Response) => {
   const roles = await rbacService.getRoles();
@@ -87,20 +83,9 @@ export const toggleUserStatus = catchAsync(async (req: Request, res: Response) =
   sendResponse(res, 200, "User status updated successfully", result);
 });
 
-export const loginOperator = catchAsync(async (req: Request, res: Response) => {
-  const { email, password } = req.body;
-  if (!email || !password) {
-    return sendResponse(res, 400, "Email and password are required.");
-  }
-
-  const result = await rbacService.loginOperator(email, password);
-
-  // Access token as an HttpOnly cookie only. It is never returned in JSON.
-  res.cookie(
-    ACCESS_TOKEN_COOKIE,
-    result.token,
-    getAccessTokenCookieOptions(result.token, shouldUseCrossSiteCookies(req))
-  );
-
-  sendResponse(res, 200, "Login successful", { user: result.user });
+/** Admin: sign an operator out everywhere (all devices/browsers). */
+export const revokeUserSessions = catchAsync(async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const result = await authService.revokeUserSessions(id, req.user?.id);
+  sendResponse(res, 200, "Operator sessions revoked", result);
 });

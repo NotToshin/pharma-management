@@ -5,6 +5,7 @@ import { isMioUser } from "@/lib/auth"
 import { usePermission } from "@/hooks/usePermission"
 
 import * as React from "react"
+import dynamic from "next/dynamic"
 import {
   Card,
   CardContent,
@@ -59,15 +60,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from "recharts"
 import {
   TrendingUp,
   Target,
@@ -170,6 +162,11 @@ export interface TargetOptions {
 }
 
 type SortField = "territory" | "mio" | "targetRaw" | "achievedRaw" | "rate"
+
+const TargetsBarChart = dynamic(() => import("@/components/charts/targets-bar-chart"), {
+  ssr: false,
+  loading: () => <div className="h-full w-full animate-pulse rounded-xl bg-slate-100" />,
+})
 
 export default function TargetVsAchievementPage() {
   const { user: sessionUser } = usePermission()
@@ -1066,83 +1063,7 @@ export default function TargetVsAchievementPage() {
               No MIO quotas registered in database yet.
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={chartData}
-                barGap={6}
-                margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  vertical={false}
-                  stroke="#f1f5f9"
-                />
-                <XAxis
-                  dataKey="name"
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: 11, fill: "#71717A" }}
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: 11, fill: "#71717A" }}
-                />
-                <Tooltip
-                  cursor={{ fill: "transparent" }}
-                  content={({ active, payload }) => {
-                    if (active && payload && payload.length) {
-                      const data = payload[0].payload
-                      return (
-                        <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-md">
-                          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
-                            <span className="text-xs font-bold text-slate-900">
-                              {data.fullName}
-                            </span>
-                            <span className="text-[10px] font-medium text-[#0090FF]">
-                              {data.territory}
-                            </span>
-                          </div>
-                          <div className="mt-1.5 space-y-1 text-[11px]">
-                            <p className="text-slate-500">
-                              Target Quota:{" "}
-                              <span className="font-semibold text-slate-900">
-                                ৳{data.Target} Lakh
-                              </span>
-                            </p>
-                            <p className="text-blue-600">
-                              Realized Invoiced:{" "}
-                              <span className="font-semibold">
-                                ৳{data.Achieved} Lakh
-                              </span>
-                            </p>
-                            <p className="font-semibold text-slate-800">
-                              Achievement Rate: {data.rate}%
-                            </p>
-                            <p className="text-[10px] text-slate-400">
-                              Matching Orders: {data.ordersCount} fulfilled
-                            </p>
-                          </div>
-                        </div>
-                      )
-                    }
-                    return null
-                  }}
-                />
-                <Bar
-                  dataKey="Target"
-                  fill="#cbd5e1"
-                  radius={[4, 4, 0, 0]}
-                  barSize={16}
-                />
-                <Bar
-                  dataKey="Achieved"
-                  fill="#0090FF"
-                  radius={[4, 4, 0, 0]}
-                  barSize={16}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+            <TargetsBarChart data={chartData} />
           )}
         </div>
       </Card>

@@ -2,20 +2,28 @@ import { Request, Response } from "express";
 import { inventoryService } from "../services/inventoryService";
 import { sendResponse } from "../utils/response";
 import { catchAsync } from "../utils/catchAsync";
-import { getActorContext } from "../utils/requestContext";
 
+/** Actor identity always comes from the authenticated session, never headers. */
 function resolveActorContext(req: Request) {
-  const asyncContext = getActorContext();
-  const headerEmail = req.headers["x-user-email"] as string | undefined;
-  const headerName = req.headers["x-user-name"] as string | undefined;
-  const headerRole = req.headers["x-user-role"] as string | undefined;
-
+  const user = req.user!;
   return {
-    name: headerName || asyncContext?.name || "Warehouse Lead",
-    email: headerEmail || asyncContext?.email || "warehouse@akpharma.com",
-    role: headerRole || asyncContext?.role || "Inventory Control Officer",
+    name: user.name,
+    email: user.email.toLowerCase(),
+    role: user.role?.name || user.role?.code || "Operator",
   };
 }
+
+export const getBatchOptions = catchAsync(async (req: Request, res: Response) => {
+  const options = await inventoryService.getBatchOptions({
+    search: typeof req.query.search === "string" ? req.query.search : undefined,
+    searchTerm:
+      typeof req.query.searchTerm === "string" ? req.query.searchTerm : undefined,
+    limit: typeof req.query.limit === "string" ? req.query.limit : undefined,
+  });
+
+  res.setHeader("Cache-Control", "no-store");
+  sendResponse(res, 200, "Inventory options retrieved successfully", options);
+});
 
 export const getAllBatches = catchAsync(async (req: Request, res: Response) => {
   const result = await inventoryService.getAllBatches(

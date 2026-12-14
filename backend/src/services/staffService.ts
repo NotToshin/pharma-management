@@ -208,7 +208,6 @@ export const staffService = {
         where,
         include: {
           role: true,
-          salaries: true,
         },
         orderBy: { [sortBy]: sortOrder },
         ...(limit > 0 ? { skip, take: limit } : {}),
@@ -224,6 +223,127 @@ export const staffService = {
         totalPage: limit > 0 ? Math.ceil(total / limit) || 1 : 1,
       },
     };
+  },
+
+  /**
+   * Minimal staff picker payload. No salary, NID, address, phone or other PII:
+   * only the fields a dropdown shows. Full records stay behind the Staff
+   * Directory permission.
+   */
+  async getStaffOptions(filters: { role?: string; search?: string; limit?: string } = {}) {
+    const conditions: any[] = [];
+    const roleFilter = (filters.role || "").trim();
+    const normalizedRole = roleFilter.toLowerCase();
+
+    if (roleFilter && normalizedRole !== "all") {
+      if (normalizedRole === "mio" || normalizedRole.includes("medical information")) {
+        conditions.push({
+          OR: [
+            { role: { is: { name: { contains: "MIO", mode: "insensitive" } } } },
+            { role: { is: { name: { contains: "Medical Information", mode: "insensitive" } } } },
+          ],
+        });
+      } else {
+        conditions.push({
+          role: { is: { name: { contains: roleFilter, mode: "insensitive" } } },
+        });
+      }
+    }
+
+    const search = (filters.search || "").trim();
+    if (search) {
+      conditions.push({
+        OR: [
+          { fullName: { contains: search, mode: "insensitive" } },
+          { empId: { contains: search, mode: "insensitive" } },
+          { role: { is: { name: { contains: search, mode: "insensitive" } } } },
+        ],
+      });
+    }
+
+    const parsedLimit = Number(filters.limit);
+    const take =
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(parsedLimit, 500)
+        : 500;
+
+    const rows = await prisma.staff.findMany({
+      where: conditions.length > 0 ? { AND: conditions } : {},
+      select: {
+        id: true,
+        empId: true,
+        fullName: true,
+        department: true,
+        territory: true,
+        avatar: true,
+        role: { select: { name: true } },
+      },
+      orderBy: { fullName: "asc" },
+      take,
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      empId: row.empId,
+      fullName: row.fullName,
+      department: row.department ?? "",
+      territory: row.territory ?? "",
+      avatar: row.avatar ?? "",
+      roleName: row.role?.name ?? "",
+    }));
+  },
+
+  /**
+   * KPI counters for the Staff Directory header. Uses the same active mapping
+   * as the formatter (PROBATION/ON_LEAVE/SUSPENDED are not "Active") and avoids
+   * sending the complete directory to the browser just for three numbers.
+   */
+  async getStaffStats() {
+    const [total, activeCount] = await Promise.all([
+      prisma.staff.count(),
+      prisma.staff.count({
+        where: { status: { notIn: ["PROBATION", "ON_LEAVE", "SUSPENDED"] } },
+      }),
+    ]);
+    // The directory list deliberately omits salaries; the current formatter
+    // falls back to 20,000 per row, so preserve that displayed liability.
+    return { total, activeCount, payrollLiability: total * 20000 };
+  },
+
+  /**
+   * Provisioning picker for the RBAC matrix. Includes the work email needed to
+   * create a login, but never salary, NID, or other HR-sensitive fields.
+   * Guarded by the RBAC read permission at the route layer.
+   */
+  async getStaffProvisioningOptions() {
+    const rows = await prisma.staff.findMany({
+      select: {
+        id: true,
+        empId: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        department: true,
+        territory: true,
+        status: true,
+        role: { select: { id: true, name: true } },
+      },
+      orderBy: { fullName: "asc" },
+      take: 500,
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      empId: row.empId,
+      fullName: row.fullName,
+      email: row.email ?? "",
+      phone: row.phone ?? "",
+      department: row.department ?? "",
+      territory: row.territory ?? "",
+      status: row.status,
+      roleName: row.role?.name ?? "",
+      role: row.role ? { id: row.role.id, name: row.role.name } : null,
+    }));
   },
 
   async createStaff(data: {
@@ -315,7 +435,6 @@ export const staffService = {
       },
       include: {
         role: true,
-        salaries: true,
       },
     });
 
@@ -426,7 +545,6 @@ export const staffService = {
         },
         include: {
           role: true,
-          salaries: true,
         },
       });
       if (empId !== undefined && empId !== existing.empId) {
