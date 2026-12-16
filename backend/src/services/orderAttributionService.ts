@@ -11,6 +11,9 @@ const assignedName = (value?: string | null) => {
     : null;
 };
 
+/** Placeholder order/client owners are not real MIOs. */
+export const assignedOwnerName = assignedName;
+
 export const loadOrderAttributionSources = async (
   db: Prisma.TransactionClient = prisma
 ) => {

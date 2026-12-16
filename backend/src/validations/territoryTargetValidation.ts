@@ -7,7 +7,7 @@ export const territoryTargetFormSchema = z.object({
   mioName: z.string().min(1, "Assigned MIO is required"),
   targetAmount: z.coerce.number().positive("Target amount must be greater than 0"),
   achievedAmount: z.coerce.number().min(0, "Achieved amount cannot be negative").default(0),
-  fiscalYear: z.string().optional().default("Fiscal Year 2026"),
+  fiscalYear: z.string().trim().min(1).max(80).optional(),
   status: z.string().optional().nullable(),
   notes: z.string().optional().nullable(),
 });
@@ -30,7 +30,7 @@ export const territoryTargetIdParamSchema = z.object({
 });
 
 export const territoryTargetQueryFieldsSchema = z.object({
-  fiscalYear: z.string().optional(),
+  fiscalYear: z.string().trim().max(80).optional(),
   division: z.string().optional(),
   territory: z.string().optional(),
   status: z.string().optional(),

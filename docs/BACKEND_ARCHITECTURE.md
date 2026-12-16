@@ -79,6 +79,8 @@ Paths are plural. Create is `POST /`. Update is usually `PUT /:id`. Status-style
 
 List queries accept `page`, `limit`, `sortBy`, `sortOrder`, and `searchTerm`. Audit logs, purchase orders, account-ledger transactions, payment vouchers, and the finance overview also accept `search`. Targets (`/api/targets`) additionally accept `search`, `division`, `territory`, `status`, and `fiscalYear` filters; `division`, `status`, and `rate` are derived after enrichment, so they are filtered and sorted on the formatted rows. A blank master division matches the `General Division` label. Missing `limit` (or `all`/`-1`) returns every row for backward compatibility across these endpoints. Filter and sort in the service with an allowlisted `sortBy`. `meta` includes `total` and `totalPage` (audit logs and targets also send `totalPages`).
 
+Target list rows are grouped by normalized MIO + fiscal year: `targets` contains one ledger row per MIO with a nested `quotas` array for territory-level edit/delete actions, and `summary`/charts are per MIO rather than per quota. Orders are resolved through the shared attribution before MIO scoping and filtered by the target fiscal year, so an administrator and the MIO see the same achieved value. A quota's stored `achievedAmount` is an additive offline baseline; live `Delivered & Invoiced` and `Settled` orders are added to it. `GET /api/targets/options` returns `currentFiscalYear` and `fiscalYears` for the selector.
+
 Doctor route shape:
 
 ```typescript
@@ -179,7 +181,7 @@ Rotation is atomic (`updateMany` with the current hash as a compare-and-set). Th
 | Doctors | `assignedMio`, with the legacy `territoryAndMio` label as fallback |
 
 - List queries merge the owner filter with the existing search/filter predicates; counts use the same `where`.
-- `GET /orders/stats`, `GET /targets` achievement orders, and target options are scoped too. Target options return only the MIO's own officer entry.
+- `GET /orders/stats`, `GET /targets` achievement orders, and target options are scoped too. Target achievement resolves an order's MIO through the shared attribution (`assignedMio`, client, zone allocation, or unique territory target owner) before applying the MIO owner filter, so legacy `General MIO`/`Unassigned` orders match the administrator view. Target options return only the MIO's own officer entry, collapse case/whitespace variants, and exclude placeholder owners.
 - Detail reads and every mutation assert ownership first and throw `404` for an out-of-scope row.
 - Restricted creates and edits overwrite the owner from the scope; client/doctor bulk imports skip rows owned by another officer.
 - `npm run doctors:backfill-mio` fills `Doctor.assignedMio` from existing `"<territory> / MIO: <name>"` labels. Run it once after deploying the column.
@@ -260,6 +262,8 @@ npm run territories:backfill -- --apply
 ```
 
 `scripts/backfill-territories.ts` previews counts without writes by default. `--apply` creates missing masters from stored names and links existing assignments. It does not merge similar names or guess divisions; it copies a division from zone allocations only when those records agree. Unassigned placeholders are preserved without fake masters. Duplicate master names and dangling references stop the script. Writes check the original assignment to avoid overwriting concurrent changes; rerunning after completion makes no assignment changes.
+
+Target quotas are unique per MIO name, territory, and fiscal year (`TerritoryTarget` compound unique index). Where a full `prisma db push` is blocked, `npm run targets:indexes` is a dry-run by default; it checks for case-insensitive duplicate quota groups and creates only that index with `--apply --i-understand-production`. It never touches other collections. `npm run test:targets` covers target grouping, MIO/admin attribution parity, fiscal-year isolation, additive baselines, duplicate prevention, and MIO option normalization.
 
 The script loads assignment fields and logs counts without credentials or connection details. Review master divisions after importing legacy labels. Restart running API processes after regenerating Prisma; on Windows, a running process may lock its engine DLL. `npm run test:territories` compiles the API and runs isolated regression tests using database stubs. Frontend validation is checked with `npm run typecheck` in `frontend`.
 

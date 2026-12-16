@@ -35,7 +35,7 @@ export default function TargetsBarChart({ data }: { data: TargetChartPoint[] }) 
                       Target Quota: <span className="font-semibold text-slate-900">৳{data.Target} Lakh</span>
                     </p>
                     <p className="text-blue-600">
-                      Realized Invoiced: <span className="font-semibold">৳{data.Achieved} Lakh</span>
+                      Actual Realized: <span className="font-semibold">৳{data.Achieved} Lakh</span>
                     </p>
                     <p className="font-semibold text-slate-800">Achievement Rate: {data.rate}%</p>
                     <p className="text-[10px] text-slate-400">Matching Orders: {data.ordersCount} fulfilled</p>

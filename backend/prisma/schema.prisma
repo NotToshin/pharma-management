@@ -753,11 +753,12 @@ model TerritoryTarget {
   mioName        String
   targetAmount   Float
   achievedAmount Float    @default(0.00)
-  fiscalYear     String   @default("Fiscal Year 2026")
+  fiscalYear     String
   status         String?
   notes          String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+  @@unique([mioName, territory, fiscalYear])
   @@index([territoryId])
 }
 

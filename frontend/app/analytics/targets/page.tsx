@@ -40,6 +40,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
@@ -92,7 +95,7 @@ export interface MasterTerritoryItem {
   status?: string
 }
 
-export interface MioTargetItem {
+export interface TargetQuotaItem {
   id: string
   territoryId?: string | null
   territoryRef?: {
@@ -106,6 +109,39 @@ export interface MioTargetItem {
   empId?: string | null
   phone?: string | null
   division?: string | null
+  zone?: string | null
+  fiscalYear?: string
+  targetRaw: number
+  achievedRaw: number
+  baselineAchievedRaw?: number
+  target: string
+  achieved: string
+  rate: number
+  notes?: string | null
+  matchingOrdersCount?: number
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface MioTargetItem {
+  id: string
+  mioKey?: string
+  territoryId?: string | null
+  territoryRef?: {
+    id: string
+    name: string
+    division?: string | null
+    status?: string
+  } | null
+  territory: string
+  territories?: { id?: string | null; name: string; division?: string | null }[]
+  quotas: TargetQuotaItem[]
+  quotaCount?: number
+  mio: string
+  empId?: string | null
+  phone?: string | null
+  division?: string | null
+  divisions?: string[]
   zone?: string | null
   targetRaw: number
   achievedRaw: number
@@ -124,6 +160,7 @@ export interface MioTargetItem {
 export interface TargetSummary {
   totalTarget: number
   totalAchieved: number
+  totalBaseline: number
   overallRate: number
   topPerformingHub: string
   topPerforming: { mio: string; territory: string; rate: number } | null
@@ -139,6 +176,7 @@ export interface TargetChartPoint {
   name: string
   fullName: string
   territory: string
+  fiscalYear?: string
   Target: number
   Achieved: number
   rate: number
@@ -159,9 +197,13 @@ export interface TargetOptions {
   territoryIdMap?: Record<string, string>
   mios: MioOption[]
   territoryMioMap: Record<string, string>
+  currentFiscalYear?: string
+  fiscalYears?: string[]
 }
 
 type SortField = "territory" | "mio" | "targetRaw" | "achievedRaw" | "rate"
+
+const currentFiscalYearLabel = () => `Fiscal Year ${new Date().getFullYear()}`
 
 const TargetsBarChart = dynamic(() => import("@/components/charts/targets-bar-chart"), {
   ssr: false,
@@ -176,6 +218,7 @@ export default function TargetVsAchievementPage() {
   const [summary, setSummary] = React.useState<TargetSummary>({
     totalTarget: 0,
     totalAchieved: 0,
+    totalBaseline: 0,
     overallRate: 0,
     topPerformingHub: "N/A",
     topPerforming: null,
@@ -192,22 +235,31 @@ export default function TargetVsAchievementPage() {
     territoryIdMap: {},
     mios: [],
     territoryMioMap: {},
+    currentFiscalYear: "",
+    fiscalYears: [],
   })
 
   const [isLoading, setIsLoading] = React.useState(true)
   const [isRefreshing, setIsRefreshing] = React.useState(false)
   const fetchRequest = React.useRef(0)
   const fetchInFlight = React.useRef(false)
+  const defaultFiscalYear = React.useMemo(() => currentFiscalYearLabel(), [])
 
   // Server-driven list query: search, sort, filters, and pagination live on the backend
   const listQuery = useServerListQuery({
     initialLimit: 10,
     initialSortBy: "territory",
     initialSortOrder: "asc",
-    initialFilters: { division: "all", territory: "all", status: "all" },
+    initialFilters: {
+      fiscalYear: defaultFiscalYear,
+      division: "all",
+      territory: "all",
+      status: "all",
+    },
   })
   const [totalPages, setTotalPages] = React.useState(1)
   const [totalCount, setTotalCount] = React.useState(0)
+  const selectedFiscalYear = listQuery.filters.fiscalYear || defaultFiscalYear
 
   // Create Modal State
   const [isAddOpen, setIsAddOpen] = React.useState(false)
@@ -237,7 +289,7 @@ export default function TargetVsAchievementPage() {
 
   // Edit Modal State
   const [isEditOpen, setIsEditOpen] = React.useState(false)
-  const [editingTarget, setEditingTarget] = React.useState<MioTargetItem | null>(null)
+  const [editingTarget, setEditingTarget] = React.useState<TargetQuotaItem | null>(null)
   const [editTerritory, setEditTerritory] = React.useState("")
   const [editTerritoryId, setEditTerritoryId] = React.useState("")
   const [isEditCustomTerritory, setIsEditCustomTerritory] = React.useState(false)
@@ -317,6 +369,8 @@ export default function TargetVsAchievementPage() {
           territoryIdMap: optData.territoryIdMap || {},
           mios: optData.mios || [],
           territoryMioMap: optData.territoryMioMap || {},
+          currentFiscalYear: optData.currentFiscalYear || "",
+          fiscalYears: optData.fiscalYears || [],
         })
       }
     } catch (err) {
@@ -450,7 +504,7 @@ export default function TargetVsAchievementPage() {
           mioName: targetMioName,
           targetAmount: targetNum,
           achievedAmount: achievedNum,
-          fiscalYear: "Fiscal Year 2026",
+          fiscalYear: selectedFiscalYear,
           notes: newNotes.trim() || undefined,
         }),
       })
@@ -490,7 +544,7 @@ export default function TargetVsAchievementPage() {
   }
 
   // Open Edit Modal
-  const openEditModal = (target: MioTargetItem) => {
+  const openEditModal = (target: TargetQuotaItem) => {
     setEditingTarget(target)
     setEditTerritory(target.territory)
     const terrId = target.territoryId || target.territoryRef?.id || options.territoryIdMap?.[target.territory] || ""
@@ -568,7 +622,7 @@ export default function TargetVsAchievementPage() {
   }
 
   // Open Delete Confirmation Modal
-  const openDeleteModal = (target: MioTargetItem) => {
+  const openDeleteModal = (target: TargetQuotaItem) => {
     setDeleteModal({
       isOpen: true,
       targetId: target.id,
@@ -628,25 +682,49 @@ export default function TargetVsAchievementPage() {
 
   const totalTarget = summary.totalTarget
   const totalAchieved = summary.totalAchieved
+  const totalBaseline = summary.totalBaseline || 0
   const totalMatchingOrders = summary.totalMatchingOrders
   const overallRate = summary.overallRate
   const topPerforming = summary.topPerforming
   const underperformingCount = summary.underperformingCount
   const onTrackCount = summary.onTrackCount
-  const allQuotaCount = summary.totalCount ?? targets.length
+  const allMioCount = summary.totalCount ?? targets.length
   const shownFilteredCount = summary.filteredCount ?? targets.length
 
   const selectedDivision = listQuery.filters.division || "all"
 
-  // Divisions come from the master Territory collection (plus any row value the
-  // master no longer carries); blank divisions are shown as General Division.
+  const fiscalYearOptions = React.useMemo(() => {
+    const years = new Set<string>()
+    options.fiscalYears?.forEach((year) => {
+      if (year?.trim()) years.add(year.trim())
+    })
+    if (options.currentFiscalYear) years.add(options.currentFiscalYear)
+    if (selectedFiscalYear) years.add(selectedFiscalYear)
+    targets.forEach((target) => {
+      if (target.fiscalYear?.trim()) years.add(target.fiscalYear.trim())
+    })
+    const yearNumber = (value: string) => Number(/\d{4}/.exec(value)?.[0] || 0)
+    return Array.from(years).sort(
+      (a, b) => yearNumber(b) - yearNumber(a) || b.localeCompare(a)
+    )
+  }, [
+    options.fiscalYears,
+    options.currentFiscalYear,
+    selectedFiscalYear,
+    targets,
+  ])
+
+  // Divisions come from the master Territory collection (plus any quota value
+  // the master no longer carries); blank divisions are General Division.
   const divisionOptions = React.useMemo(() => {
     const set = new Set<string>()
     options.territoryList?.forEach((t) => {
       set.add((t.division || "General Division").trim())
     })
-    targets.forEach((t) => {
-      if (t.division?.trim()) set.add(t.division.trim())
+    targets.forEach((group) => {
+      group.quotas?.forEach((quota) => {
+        if (quota.division?.trim()) set.add(quota.division.trim())
+      })
     })
     return Array.from(set).filter(Boolean).sort((a, b) => a.localeCompare(b))
   }, [options.territoryList, targets])
@@ -659,10 +737,12 @@ export default function TargetVsAchievementPage() {
       selectedDivision === "all" ||
       (division || "General Division").trim() === selectedDivision
 
-    targets.forEach((t) => {
-      if (t.territory?.trim() && inDivision(t.division)) {
-        terrSet.add(t.territory.trim())
-      }
+    targets.forEach((group) => {
+      group.quotas?.forEach((quota) => {
+        if (quota.territory?.trim() && inDivision(quota.division)) {
+          terrSet.add(quota.territory.trim())
+        }
+      })
     })
     options.territoryList?.forEach((t) => {
       if (t.name?.trim() && inDivision(t.division)) {
@@ -695,7 +775,7 @@ export default function TargetVsAchievementPage() {
             </Badge>
           </div>
           <p className="mt-0.5 text-xs text-slate-500">
-            Field Force sales quotas, territory assignments, and verified invoiced order fulfillment per MIO.
+            Field Force sales, territory quotas, invoiced order fulfillment, and realized baselines per MIO.
           </p>
         </div>
 
@@ -705,7 +785,7 @@ export default function TargetVsAchievementPage() {
             className="rounded-lg border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
           >
             <CalendarDays className="mr-1.5 inline h-3.5 w-3.5 text-slate-600" />
-            Fiscal Year 2026
+            {selectedFiscalYear}
           </Badge>
 
           <Button
@@ -745,7 +825,7 @@ export default function TargetVsAchievementPage() {
                   Assign MIO Sales Quota
                 </DialogTitle>
                 <DialogDescription className="text-xs text-slate-500">
-                  Select a registered MIO officer and territory directly from the database to allocate sales quotas.
+                  Select a registered MIO officer and territory to allocate a quota for {selectedFiscalYear}.
                 </DialogDescription>
               </DialogHeader>
 
@@ -875,6 +955,9 @@ export default function TargetVsAchievementPage() {
                       onChange={(e) => setNewAchieved(e.target.value)}
                       className="h-9 font-mono text-xs"
                     />
+                    <p className="text-[10px] leading-tight text-slate-400">
+                      Added to live delivered orders; use for offline sales already realized.
+                    </p>
                   </div>
                 </div>
 
@@ -944,8 +1027,8 @@ export default function TargetVsAchievementPage() {
           </div>
           <p className="mt-3 text-[11px] text-slate-400">
             {isFiltered
-              ? `Filtered (${shownFilteredCount} of ${allQuotaCount} MIO Quotas)`
-              : `Across ${allQuotaCount} Active MIO Field Quotas`}
+              ? `Filtered (${shownFilteredCount} of ${allMioCount} MIOs)`
+              : `Across ${allMioCount} MIOs in ${selectedFiscalYear}`}
           </p>
         </Card>
 </PermissionGate>
@@ -978,6 +1061,11 @@ export default function TargetVsAchievementPage() {
             <span>{totalMatchingOrders} Verified Invoiced Orders</span>
             <ArrowUpRight className="h-3.5 w-3.5 text-slate-600" />
           </div>
+          {totalBaseline > 0 && (
+            <p className="mt-1 text-[10px] font-normal text-slate-400">
+              Includes ৳{totalBaseline.toLocaleString("en-IN")} entered baseline
+            </p>
+          )}
         </Card>
 </PermissionGate>
 
@@ -1035,7 +1123,7 @@ export default function TargetVsAchievementPage() {
               MIO Quota vs. Achievement Variance (in Lakh ৳)
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Audited comparison between assigned sales quota and delivered orders per MIO
+              Audited comparison of assigned quotas, realized orders, and entered baselines per MIO
             </p>
           </div>
           <div className="flex items-center gap-4 text-xs font-semibold text-slate-600">
@@ -1045,7 +1133,7 @@ export default function TargetVsAchievementPage() {
             </div>
             <div className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-xs bg-[#0090FF]" />
-              <span>Actual Delivered</span>
+              <span>Actual Realized</span>
             </div>
           </div>
         </div>
@@ -1060,7 +1148,7 @@ export default function TargetVsAchievementPage() {
             </SkeletonStatus>
           ) : chartData.length === 0 ? (
             <div className="flex h-full items-center justify-center text-xs text-slate-400">
-              No MIO quotas registered in database yet.
+              No MIO quotas registered for {selectedFiscalYear}.
             </div>
           ) : (
             <TargetsBarChart data={chartData} />
@@ -1085,7 +1173,7 @@ export default function TargetVsAchievementPage() {
               </Badge>
             </div>
             <span className="text-xs text-slate-400">
-              Showing {targets.length} of {totalCount} Designated MIO Field Quotas from Database
+              Showing {targets.length} of {totalCount} MIOs in {selectedFiscalYear} (one row per MIO; territory quotas are grouped)
             </span>
           </div>
         </div>
@@ -1115,6 +1203,18 @@ export default function TargetVsAchievementPage() {
             ],
           }}
           filters={[
+            {
+              id: "fiscalYear",
+              value: selectedFiscalYear,
+              onValueChange: (value) => listQuery.setFilter("fiscalYear", value),
+              placeholder: "Fiscal Year",
+              widthClassName: "w-[160px]",
+              icon: <CalendarDays className="mr-1.5 h-3.5 w-3.5 text-slate-400" />,
+              options: fiscalYearOptions.map((year) => ({
+                value: year,
+                label: year,
+              })),
+            },
             {
               id: "division",
               value: selectedDivision,
@@ -1287,11 +1387,13 @@ export default function TargetVsAchievementPage() {
                     colSpan={7}
                     className="h-32 text-center text-xs text-slate-400"
                   >
-                    No matching MIO quota records found in database.
+                    No matching MIO performance records found for {selectedFiscalYear}.
                   </TableCell>
                 </TableRow>
               ) : (
-                targets.map((row) => (
+                targets.map((row) => {
+                  const singleQuota = row.quotas.length === 1 ? row.quotas[0] : null
+                  return (
                   <TableRow
                     key={row.id}
                     className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors"
@@ -1322,35 +1424,79 @@ export default function TargetVsAchievementPage() {
                               <span>• {row.phone}</span>
                             )}
                           </div>
+                          {row.quotas.length > 1 && (
+                            <div className="mt-0.5 text-[10px] text-slate-400">
+                              {row.quotas.length} quota targets
+                            </div>
+                          )}
                         </div>
                       </div>
                     </TableCell>
 
                     {/* Territory */}
                     <TableCell className="py-3 text-xs text-slate-800">
-                      <div className="flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5 text-[#0090FF] shrink-0" />
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-medium text-slate-900">
-                              {row.territory}
-                            </span>
-                            {row.division && (
-                              <Badge
-                                variant="outline"
-                                className="border-slate-200 bg-slate-50 px-1 py-0 text-[9px] text-slate-500 font-normal"
-                              >
-                                {row.division}
-                              </Badge>
+                      {singleQuota ? (
+                        <div className="flex items-center gap-1.5">
+                          <MapPin className="h-3.5 w-3.5 text-[#0090FF] shrink-0" />
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-medium text-slate-900">
+                                {singleQuota.territory}
+                              </span>
+                              {singleQuota.division && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-slate-200 bg-slate-50 px-1 py-0 text-[9px] text-slate-500 font-normal"
+                                >
+                                  {singleQuota.division}
+                                </Badge>
+                              )}
+                            </div>
+                            {row.zone && (
+                              <div className="text-[10px] text-slate-400 truncate max-w-[150px]">
+                                {row.zone}
+                              </div>
                             )}
                           </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <MapPin className="h-3.5 w-3.5 text-[#0090FF] shrink-0" />
+                            <span className="font-medium text-slate-900">
+                              {(row.territories?.length || row.quotas.length) === 1
+                                ? "1 territory"
+                                : `${row.territories?.length || row.quotas.length} territories`}
+                            </span>
+                          </div>
+                          <div className="ml-5 space-y-1">
+                            {row.quotas.map((quota) => (
+                              <div
+                                key={quota.id}
+                                className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600"
+                              >
+                                <span>{quota.territory}</span>
+                                {quota.division && (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-slate-200 bg-slate-50 px-1 py-0 text-[9px] text-slate-500 font-normal"
+                                  >
+                                    {quota.division}
+                                  </Badge>
+                                )}
+                                <span className="font-mono text-[10px] text-slate-400">
+                                  {quota.target}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
                           {row.zone && (
-                            <div className="text-[10px] text-slate-400 truncate max-w-[150px]">
+                            <div className="ml-5 text-[10px] text-slate-400 truncate max-w-[150px]">
                               {row.zone}
                             </div>
                           )}
                         </div>
-                      </div>
+                      )}
                     </TableCell>
 
                     {/* Quota Target */}
@@ -1366,6 +1512,9 @@ export default function TargetVsAchievementPage() {
                           {row.matchingOrdersCount && row.matchingOrdersCount > 0
                             ? `${row.matchingOrdersCount} invoiced order${row.matchingOrdersCount > 1 ? "s" : ""}`
                             : "No live orders"}
+                          {row.baselineAchievedRaw && row.baselineAchievedRaw > 0
+                            ? ` • includes ৳${row.baselineAchievedRaw.toLocaleString("en-IN")} baseline`
+                            : ""}
                         </div>
                       </div>
                     </TableCell>
@@ -1425,34 +1574,75 @@ export default function TargetVsAchievementPage() {
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-40 text-xs">
-                          <DropdownMenuLabel className="text-[11px] text-slate-500">
-                            Quota Actions
-                          </DropdownMenuLabel>
-                          <PermissionGate feature="Target Vs Achievement" action="edit" also="special">
-<DropdownMenuItem
-                              onClick={() => openEditModal(row)}
-                              className="cursor-pointer gap-2 text-xs"
-                            >
-                              <Pencil className="h-3.5 w-3.5 text-slate-600" />
-                              Edit Quota
-                            </DropdownMenuItem>
-</PermissionGate>
-                          <DropdownMenuSeparator />
-                          <PermissionGate feature="Target Vs Achievement" action="delete">
-<DropdownMenuItem
-                              onClick={() => openDeleteModal(row)}
-                              className="cursor-pointer gap-2 text-xs text-rose-600 focus:text-rose-600"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Delete Target
-                            </DropdownMenuItem>
-</PermissionGate>
-                        </DropdownMenuContent>
+                        {singleQuota ? (
+                          <DropdownMenuContent align="end" className="w-44 text-xs">
+                            <DropdownMenuLabel className="text-[11px] text-slate-500">
+                              Quota Actions
+                            </DropdownMenuLabel>
+                            <PermissionGate feature="Target Vs Achievement" action="edit" also="special">
+                              <DropdownMenuItem
+                                onClick={() => openEditModal(singleQuota)}
+                                className="cursor-pointer gap-2 text-xs"
+                              >
+                                <Pencil className="h-3.5 w-3.5 text-slate-600" />
+                                Edit Quota
+                              </DropdownMenuItem>
+                            </PermissionGate>
+                            <DropdownMenuSeparator />
+                            <PermissionGate feature="Target Vs Achievement" action="delete">
+                              <DropdownMenuItem
+                                onClick={() => openDeleteModal(singleQuota)}
+                                className="cursor-pointer gap-2 text-xs text-rose-600 focus:text-rose-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete Target
+                              </DropdownMenuItem>
+                            </PermissionGate>
+                          </DropdownMenuContent>
+                        ) : (
+                          <DropdownMenuContent align="end" className="w-60 text-xs">
+                            <DropdownMenuLabel className="text-[11px] text-slate-500">
+                              Quota Actions ({row.quotas.length})
+                            </DropdownMenuLabel>
+                            {row.quotas.map((quota) => (
+                              <DropdownMenuSub key={quota.id}>
+                                <DropdownMenuSubTrigger className="gap-2 text-xs">
+                                  <MapPin className="h-3.5 w-3.5 text-slate-400" />
+                                  <span className="truncate">{quota.territory}</span>
+                                </DropdownMenuSubTrigger>
+                                <DropdownMenuSubContent className="w-44 text-xs">
+                                  <DropdownMenuLabel className="text-[11px] text-slate-500">
+                                    {quota.target}
+                                  </DropdownMenuLabel>
+                                  <PermissionGate feature="Target Vs Achievement" action="edit" also="special">
+                                    <DropdownMenuItem
+                                      onClick={() => openEditModal(quota)}
+                                      className="cursor-pointer gap-2 text-xs"
+                                    >
+                                      <Pencil className="h-3.5 w-3.5 text-slate-600" />
+                                      Edit Quota
+                                    </DropdownMenuItem>
+                                  </PermissionGate>
+                                  <DropdownMenuSeparator />
+                                  <PermissionGate feature="Target Vs Achievement" action="delete">
+                                    <DropdownMenuItem
+                                      onClick={() => openDeleteModal(quota)}
+                                      className="cursor-pointer gap-2 text-xs text-rose-600 focus:text-rose-600"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                      Delete Target
+                                    </DropdownMenuItem>
+                                  </PermissionGate>
+                                </DropdownMenuSubContent>
+                              </DropdownMenuSub>
+                            ))}
+                          </DropdownMenuContent>
+                        )}
                       </DropdownMenu>
                     </TableCell>
                   </TableRow>
-                ))
+                  )
+                })
               )}
             </TableBody>
           </Table>
@@ -1480,7 +1670,7 @@ export default function TargetVsAchievementPage() {
               Edit MIO Quota Target
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
-              Modify the sales quota target or designated territory for this MIO officer.
+              Modify this quota&apos;s target, baseline, or territory. It remains in {editingTarget?.fiscalYear || selectedFiscalYear}.
             </DialogDescription>
           </DialogHeader>
 
@@ -1549,6 +1739,9 @@ export default function TargetVsAchievementPage() {
                   onChange={(e) => setEditAchievedAmount(e.target.value)}
                   className="h-9 font-mono text-xs"
                 />
+                <p className="text-[10px] leading-tight text-slate-400">
+                  Added to live delivered orders.
+                </p>
               </div>
             </div>
 

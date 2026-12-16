@@ -155,7 +155,7 @@ The four field-sales APIs authenticate, then scope rows to the caller in `backen
 
 Ownership columns: `Order.assignedMio`, `Client.assignedMio`, `TerritoryTarget.mioName`, and `Doctor.assignedMio`. `Doctor.assignedMio` is explicit; the legacy `territoryAndMio` label (`"<territory> / MIO: <name>"`) still matches until `npm run doctors:backfill-mio` fills the column. Name matching trims, collapses whitespace, and ignores case.
 
-Scoping applies to list counts and rows, `GET /orders/stats`, doctor/client detail reads, target options, and every mutation. An out-of-scope record returns `404`, not `403`, so its existence is not disclosed. MIO creates and edits are force-assigned to the caller's name; bulk imports skip rows owned by another MIO.
+Scoping applies to list counts and rows, `GET /orders/stats`, doctor/client detail reads, target options, and every mutation. An out-of-scope record returns `404`, not `403`, so its existence is not disclosed. MIO creates and edits are force-assigned to the caller's name; bulk imports skip rows owned by another MIO. Target achievement is the exception to the raw-order filter: it resolves each order's MIO through the shared attribution before applying the MIO owner scope, so legacy `General MIO`/`Unassigned` orders count for the same MIO on both the administrator and MIO screens.
 
 The MIO role needs module grants to open the screens and create its rows. `POST /api/rbac/users` does not seed them; run `npm run permissions:mio-scope` in `backend` after creating or renaming the role. A role's cached `permissions` refresh on the next `/auth/me` or session renewal.
 
