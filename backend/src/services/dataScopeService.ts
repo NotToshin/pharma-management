@@ -12,6 +12,8 @@ import { isSuperAdminCode } from "../constants/security";
  *   `TerritoryTarget.mioName`, and `Doctor.assignedMio`.
  * - Every other role keeps the historic unrestricted behaviour. Territory is an
  *   assignment, not an authorization grant.
+ * - Expense vouchers use a separate creator scope below: every non-administrator
+ *   (including MIO and ordinary operator roles) sees only rows they created.
  *
  * Services receive the resolved scope instead of the request so they stay
  * HTTP-agnostic. Missing scope defaults to unrestricted for internal callers;
@@ -27,6 +29,16 @@ export const UNRESTRICTED_SCOPE: DataScope = {
   unrestricted: true,
   isMio: false,
   mioName: null,
+};
+
+export interface CreatorScope {
+  unrestricted: boolean;
+  ownerName: string | null;
+}
+
+export const UNRESTRICTED_CREATOR_SCOPE: CreatorScope = {
+  unrestricted: true,
+  ownerName: null,
 };
 
 export const normalizeOwnerName = (value?: string | null): string =>
@@ -51,6 +63,67 @@ const isMio = (user: AuthenticatedUser): boolean => {
   return keys.some(
     (key) => key === "MIO" || key === "MIOFIELD" || key.includes("MEDICALINFORMATION")
   );
+};
+
+/**
+ * Resolves creator ownership for modules such as expense vouchers.
+ * Administrators and super administrators see every row; every other role is
+ * limited to rows whose owner name matches the authenticated operator.
+ */
+export const resolveCreatorScope = (
+  user?: AuthenticatedUser | null
+): CreatorScope => {
+  if (!user) {
+    throw new AppError("Authentication required.", 401);
+  }
+
+  if (isAdministrator(user)) {
+    return { unrestricted: true, ownerName: null };
+  }
+
+  const name = (user.name || "").trim().replace(/\s+/g, " ");
+  if (!name) {
+    throw new AppError(
+      "This account has no operator name, so its rows cannot be scoped. Contact system administration.",
+      403
+    );
+  }
+  return { unrestricted: false, ownerName: name };
+};
+
+/**
+ * Exact-owner filter for a creator-owned string column (`preparedBy`).
+ * Restricted scopes without an identity match nothing instead of everything.
+ */
+export const creatorOwnerWhere = (
+  scope: CreatorScope,
+  field: string
+): Record<string, any> => {
+  if (scope.unrestricted) return {};
+  if (!scope.ownerName) return { id: { in: [] } };
+  return {
+    [field]: { equals: scope.ownerName, mode: "insensitive" },
+  };
+};
+
+export const creatorOwnsRow = (
+  scope: CreatorScope,
+  owner?: string | null
+): boolean => {
+  if (scope.unrestricted) return true;
+  if (!scope.ownerName || !owner) return false;
+  return normalizeOwnerName(owner) === normalizeOwnerName(scope.ownerName);
+};
+
+/** Out-of-scope creator-owned rows return 404 so the API does not disclose them. */
+export const assertOwnsCreatorRow = (
+  scope: CreatorScope,
+  owner: string | null | undefined,
+  label: string
+): void => {
+  if (!creatorOwnsRow(scope, owner)) {
+    throw new AppError(`${label} not found`, 404);
+  }
 };
 
 /**

@@ -136,9 +136,9 @@ Session, renewal, and permission behavior is in [AUTHENTICATION.md](./AUTHENTICA
 | `POST /api/uploads/signature` | `authGuard` |
 | `/api/audit-logs/*` (including `DELETE /clear-all`) | `authGuard` + `Audit Logs (21 CFR Compliant)` read/create/delete/specialGranted |
 | `/api/salary/*` | `authGuard` + `Salary` read/create/edit/delete |
-| `/api/payments/*`, `/api/expense-vouchers/*` | `authGuard` + `Payments` read/create/edit/delete; authorize = specialGranted |
+| `/api/payments/*`, `/api/expense-vouchers/*` | `authGuard` + `Payments` read/create/edit/delete; authorize = specialGranted; creator scope |
 | `/api/procurement/orders/*`, `/api/purchase-orders/*` | `authGuard` + `Wholesale Purchase Orders` for full reads and mutations; approve = specialGranted. Supplier picker: `/options` (id + name). `GET .../inventory-prices` is the only procurement-cost picker (Wholesale Purchase Orders read) |
-| `/api/inventory/*` | `authGuard`; full list/stats/movements/detail and mutations need `Stock Inventory`. `GET /api/inventory/options` is the minimal picker (no cost/valuation) and requires an any-of grant from Sales Orders / Stock Adjustments / Stock Inventory / Wholesale Purchase Orders |
+| `/api/inventory/*` | `authGuard`; full list/stats/movements/detail and mutations need `Stock Inventory`. `GET /api/inventory/options` is the order/adjustment picker (includes `unitPrice` for rate prefilling; no valuation totals) and requires an any-of grant from Sales Orders / Stock Adjustments / Stock Inventory / Wholesale Purchase Orders |
 | `/api/stock-adjustments/*` | `authGuard` + `Stock Adjustments`; status change = specialGranted |
 | `/api/account-ledger/*` | `authGuard`; full accounts/metrics/detail/transactions and mutations need `Bank Accounts Ledger`. `GET /api/account-ledger/accounts/options` is the minimal picker (no balance/number/institution) and requires an any-of grant from the modules that use an account dropdown |
 | `/api/treasury/*` | `authGuard` + `Bank Accounts Ledger` read/create |
@@ -188,6 +188,10 @@ Rotation is atomic (`updateMany` with the current hash as a compare-and-set). Th
 - `npm run permissions:mio-scope` grants the MIO role `read` on `Doctors List`, `Pharmacy Clients`, `Sales Orders`, and `Target Vs Achievement`, plus `create` on the two sales modules; it never changes `edit`/`delete`. Super admins bypass these checks.
 
 That scope is not a replacement for module permissions: a role still needs the matching `requirePermission` grant on routes that declare one (orders), and the UI still hides pages by matrix.
+
+### Expense creator scope
+
+Expense vouchers use `CreatorScope` from `resolveCreatorScope(req.user)` instead of the MIO `DataScope`. Super administrators and `ADMIN` / `ADMINISTRATOR` roles see every operating expense; **every other role**, including MIO and ordinary operator roles, sees only vouchers whose `preparedBy` equals the authenticated `SystemUser.name` (case/whitespace-insensitive). The scope is applied consistently to the voucher list, `GET /api/payments/metrics`, detail, update, authorize, and delete; out-of-scope reads and mutations return `404`. Voucher creation ignores any client-supplied `preparedBy` and stamps the authenticated actor. `npm run expenses:backfill-creators` replaces legacy generic owners (`Finance Officer`, `Finance Controller`, `Accounts Officer`) with the creator from the `Expense Voucher Created` audit event; it is dry-run by default and accepts `-- --apply`.
 
 ## Response
 

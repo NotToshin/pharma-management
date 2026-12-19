@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { paymentService } from "../services/paymentService";
 import { sendResponse } from "../utils/response";
 import { catchAsync } from "../utils/catchAsync";
+import { resolveCreatorScope } from "../services/dataScopeService";
 
 export const getNextVoucherNumber = catchAsync(async (req: Request, res: Response) => {
   const nextCode = await paymentService.getNextVoucherNumber();
@@ -9,18 +10,21 @@ export const getNextVoucherNumber = catchAsync(async (req: Request, res: Respons
 });
 
 export const getVoucherMetrics = catchAsync(async (req: Request, res: Response) => {
-  const metrics = await paymentService.getVoucherMetrics();
+  const metrics = await paymentService.getVoucherMetrics(resolveCreatorScope(req.user));
   sendResponse(res, 200, "Voucher metrics retrieved successfully", metrics);
 });
 
 export const getAllVouchers = catchAsync(async (req: Request, res: Response) => {
-  const result = await paymentService.getAllVouchers(req.query);
+  const result = await paymentService.getAllVouchers(
+    req.query,
+    resolveCreatorScope(req.user)
+  );
   sendResponse(res, 200, "Payment vouchers retrieved successfully", result.vouchers, result.meta);
 });
 
 export const getVoucherById = catchAsync(async (req: Request, res: Response) => {
   const { id } = req.params;
-  const voucher = await paymentService.getVoucherById(id);
+  const voucher = await paymentService.getVoucherById(id, resolveCreatorScope(req.user));
   sendResponse(res, 200, "Payment voucher retrieved successfully", voucher);
 });
 
@@ -37,7 +41,12 @@ export const updateVoucher = catchAsync(async (req: Request, res: Response) => {
   const actorName =
     req.user!.name;
 
-  const updated = await paymentService.updateVoucher(id, req.body, actorName);
+  const updated = await paymentService.updateVoucher(
+    id,
+    req.body,
+    actorName,
+    resolveCreatorScope(req.user)
+  );
   sendResponse(res, 200, "Payment voucher updated successfully", updated);
 });
 
@@ -57,7 +66,8 @@ export const authorizeVoucher = catchAsync(async (req: Request, res: Response) =
       paymentMethod,
       rejectionReason,
       approverName: actor,
-    }
+    },
+    resolveCreatorScope(req.user)
   );
 
   sendResponse(res, 200, `Payment voucher ${action}d successfully`, result);
@@ -68,6 +78,6 @@ export const deleteVoucher = catchAsync(async (req: Request, res: Response) => {
   const actorName =
     req.user!.name;
 
-  await paymentService.deleteVoucher(id, actorName);
+  await paymentService.deleteVoucher(id, actorName, resolveCreatorScope(req.user));
   sendResponse(res, 200, "Payment voucher deleted successfully");
 });

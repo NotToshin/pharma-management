@@ -29,7 +29,8 @@ const MODULE = "Stock Inventory";
 
 router.use(authGuard);
 
-// Minimal picker payload (no cost/valuation) for order and adjustment forms.
+// Picker payload for order and adjustment forms. Includes the batch purchase
+// price so those forms can prefill line rates; no valuation totals are exposed.
 // Any-of the modules that legitimately select a stock batch.
 router.get(
   "/options",

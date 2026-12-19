@@ -31,7 +31,6 @@ export const createVoucherSchema = z.object({
     notes: z.string().optional().or(z.literal("")),
     lineItems: z.array(expenseVoucherLineItemSchema).optional().default([]),
     status: z.enum(["Draft", "Pending Approval", "Approved", "Disbursed", "Rejected"]).optional().default("Disbursed"),
-    preparedBy: z.string().optional().nullable(),
   }),
 });
 
@@ -59,7 +58,6 @@ export const updateVoucherSchema = z.object({
     notes: z.string().optional().or(z.literal("")),
     lineItems: z.array(expenseVoucherLineItemSchema).optional(),
     status: z.enum(["Draft", "Pending Approval", "Approved", "Disbursed", "Rejected"]).optional(),
-    preparedBy: z.string().optional().nullable(),
     approvedBy: z.string().optional().nullable(),
     rejectionReason: z.string().optional().nullable(),
   }),

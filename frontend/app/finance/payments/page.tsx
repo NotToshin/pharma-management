@@ -341,7 +341,6 @@ export default function GeneralPaymentsPage() {
     }),
     notes: "",
     status: "Disbursed" as "Draft" | "Pending Approval" | "Approved" | "Disbursed" | "Rejected",
-    preparedBy: "Finance Officer",
   })
 
   // Authorization / Maker-Checker Modal
@@ -820,7 +819,6 @@ export default function GeneralPaymentsPage() {
       }),
       notes: "",
       status: "Disbursed",
-      preparedBy: "Finance Officer",
     })
 
     setIsFormOpen(true)
@@ -846,7 +844,6 @@ export default function GeneralPaymentsPage() {
       paymentDate: v.paymentDate,
       notes: v.notes || "",
       status: v.status,
-      preparedBy: v.preparedBy || "Finance Officer",
     })
     setIsFormOpen(true)
   }
@@ -904,7 +901,6 @@ export default function GeneralPaymentsPage() {
         paymentDate: formData.paymentDate,
         notes: formData.notes,
         status: formData.status,
-        preparedBy: formData.preparedBy,
       }
 
       const res = await apiFetch(editingId ? `/payments/${editingId}` : "/payments", {

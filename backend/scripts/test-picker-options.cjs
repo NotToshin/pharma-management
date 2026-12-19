@@ -362,10 +362,11 @@ const FORBIDDEN = [
   "tradeLicense",
 ];
 
-const assertNoForbidden = (payload, allowedPhone = false) => {
+const assertNoForbidden = (payload, allowedPhone = false, allowedFields = []) => {
   const serialized = JSON.stringify(payload);
   for (const field of FORBIDDEN) {
     if (field === "phone" && allowedPhone) continue;
+    if (allowedFields.includes(field)) continue;
     assert.equal(
       serialized.includes(`"${field}"`),
       false,
@@ -453,9 +454,11 @@ test("picker options require an appropriate module grant and stay minimal", asyn
     "id",
     "skuCode",
     "storageCondition",
+    "unitPrice",
     "warehouseBin",
   ]);
-  assertNoForbidden(inventory.json.data);
+  assertNoForbidden(inventory.json.data, false, ["unitPrice"]);
+  assert.equal(inventory.json.data[0].unitPrice, 45.5);
 
   const wholesalers = await request("GET", "/api/wholesalers/options", picker);
   assert.equal(wholesalers.status, 200);

@@ -127,7 +127,7 @@ Thirteen authenticated endpoints have no module permission by design:
 |---|---|
 | `GET /api/staff/options` | minimal staff picker: id, employee ID, name, department, territory, avatar, role name — **no salary, NID, address, phone or email** |
 | `GET /api/clients/options` | minimal client picker: id, pharmacy name, phone, territory, MIO, status — **no credit limit/balance/licence**; MIO scope applies |
-| `GET /api/inventory/options` | minimal batch picker: id, brand/generic/SKU/batch, units, expiry, bin — **no `unitPrice`, valuation or margin** |
+| `GET /api/inventory/options` | batch picker: id, brand/generic/SKU/batch, units, expiry, bin, **`unitPrice`** (needed by order/adjustment forms) — no valuation or margin |
 | `GET /api/wholesalers/options` (and the `/api/procurement/orders/wholesalers/options` alias) | supplier picker: id + name only |
 | `GET /api/account-ledger/accounts/options` | account picker: id, title, BANK/CASH category — **no balance, account number or institution** |
 | `GET /api/territories` | assignment master used by every form; names/divisions only |
@@ -158,6 +158,10 @@ Ownership columns: `Order.assignedMio`, `Client.assignedMio`, `TerritoryTarget.m
 Scoping applies to list counts and rows, `GET /orders/stats`, doctor/client detail reads, target options, and every mutation. An out-of-scope record returns `404`, not `403`, so its existence is not disclosed. MIO creates and edits are force-assigned to the caller's name; bulk imports skip rows owned by another MIO. Target achievement is the exception to the raw-order filter: it resolves each order's MIO through the shared attribution before applying the MIO owner scope, so legacy `General MIO`/`Unassigned` orders count for the same MIO on both the administrator and MIO screens.
 
 The MIO role needs module grants to open the screens and create its rows. `POST /api/rbac/users` does not seed them; run `npm run permissions:mio-scope` in `backend` after creating or renaming the role. A role's cached `permissions` refresh on the next `/auth/me` or session renewal.
+
+### Expense creator scope
+
+The Payments / Expenses API uses a separate creator scope. Super administrators and `ADMIN` / `ADMINISTRATOR` roles see all vouchers; every other role, including MIO, sees only vouchers created by its `SystemUser.name` (`ExpenseVoucher.preparedBy`). List, metrics, detail, update, authorize, and delete enforce the same ownership, and creates stamp the authenticated actor rather than accepting a client `preparedBy`. See [BACKEND_ARCHITECTURE.md](./BACKEND_ARCHITECTURE.md#expense-creator-scope).
 
 ## Status codes
 

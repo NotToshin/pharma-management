@@ -6,6 +6,15 @@ import {
   UpdateVoucherInput,
   QueryVoucherInput,
 } from "../validations/paymentValidation";
+import {
+  assertOwnsCreatorRow,
+  creatorOwnerWhere,
+  CreatorScope,
+  UNRESTRICTED_CREATOR_SCOPE,
+} from "./dataScopeService";
+
+const cleanCreatorName = (value?: string | null) =>
+  (value || "").trim().replace(/\s+/g, " ");
 
 const generateNextVoucherCode = async (): Promise<string> => {
   const currentYear = new Date().getFullYear();
@@ -98,7 +107,10 @@ export const paymentService = {
   /**
    * Retrieves all vouchers with optional filters and pagination
    */
-  async getAllVouchers(filters?: QueryVoucherInput & { sortBy?: string; sortOrder?: string; searchTerm?: string }) {
+  async getAllVouchers(
+    filters?: QueryVoucherInput & { sortBy?: string; sortOrder?: string; searchTerm?: string },
+    scope: CreatorScope = UNRESTRICTED_CREATOR_SCOPE
+  ) {
     const where: Record<string, any> = {};
 
     const searchText = (filters?.search || filters?.searchTerm || "").trim();
@@ -140,6 +152,10 @@ export const paymentService = {
     }
 
     where.AND = [...(Array.isArray(where.AND) ? where.AND : []), operatingExpenseWhere];
+    const creatorFilter = creatorOwnerWhere(scope, "preparedBy");
+    if (Object.keys(creatorFilter).length > 0) {
+      where.AND.push(creatorFilter);
+    }
 
     // Allowlisted sort fields; unknown keys fall back to createdAt
     const allowedSortFields = [
@@ -192,19 +208,31 @@ export const paymentService = {
   /**
    * Get single voucher by ID
    */
-  async getVoucherById(id: string) {
+  async getVoucherById(
+    id: string,
+    scope: CreatorScope = UNRESTRICTED_CREATOR_SCOPE
+  ) {
     const voucher = await prisma.expenseVoucher.findUnique({ where: { id } });
     if (!voucher) {
       throw new AppError("Expense voucher not found", 404);
     }
+    assertOwnsCreatorRow(scope, voucher.preparedBy, "Expense voucher");
     return voucher;
   },
 
   /**
    * Aggregated KPI metrics for expense and vendor payments
    */
-  async getVoucherMetrics() {
-    const all = await prisma.expenseVoucher.findMany({ where: operatingExpenseWhere });
+  async getVoucherMetrics(scope: CreatorScope = UNRESTRICTED_CREATOR_SCOPE) {
+    const creatorFilter = creatorOwnerWhere(scope, "preparedBy");
+    const all = await prisma.expenseVoucher.findMany({
+      where: {
+        AND: [
+          operatingExpenseWhere,
+          ...(Object.keys(creatorFilter).length > 0 ? [creatorFilter] : []),
+        ],
+      },
+    });
 
     let totalDisbursedBDT = 0;
     let totalPendingBDT = 0;
@@ -302,6 +330,8 @@ export const paymentService = {
 
     const status = data.status || "Disbursed";
     const paymentDateFormatted = formatDate(data.paymentDate);
+    const actor = cleanCreatorName(actorName);
+    const preparedBy = actor || "Finance Controller";
 
     // If marked "Disbursed", optionally debit the financial account and write journal entry
     const created = await prisma.$transaction(async (txClient) => {
@@ -384,10 +414,10 @@ export const paymentService = {
             lineTotalBDT: item.lineTotalBDT != null ? Number(item.lineTotalBDT) : null,
           })),
           status,
-          preparedBy: data.preparedBy || actorName || "Finance Controller",
-          approvedBy: status === "Disbursed" || status === "Approved" ? (actorName || "Finance Director") : null,
+          preparedBy,
+          approvedBy: status === "Disbursed" || status === "Approved" ? (actor || "Finance Director") : null,
           approvedAt: status === "Disbursed" || status === "Approved" ? new Date() : null,
-          disbursedBy: status === "Disbursed" ? (actorName || "Treasury Manager") : null,
+          disbursedBy: status === "Disbursed" ? (actor || "Treasury Manager") : null,
           disbursedAt: status === "Disbursed" ? new Date() : null,
         },
       });
@@ -404,7 +434,7 @@ export const paymentService = {
       changeSummary: `Expense voucher ${created.voucherNo} created for ${created.payeeName}. Net Amount: BDT ${created.amount.toLocaleString("en-IN")}, Status: ${created.status}, Source: ${created.sourceDetail}.`,
       newPayload: created,
       reasonForChange: created.notes || "Official expenditure requisition recorded",
-      actorName: actorName || created.preparedBy || "Finance Controller",
+      actorName: actor || created.preparedBy || "Finance Controller",
     });
 
     return created;
@@ -413,11 +443,17 @@ export const paymentService = {
   /**
    * Updates an existing voucher and revises the bank or cash ledger when the posted amount, account, or status changes.
    */
-  async updateVoucher(id: string, data: UpdateVoucherInput, actorName?: string) {
+  async updateVoucher(
+    id: string,
+    data: UpdateVoucherInput,
+    actorName?: string,
+    scope: CreatorScope = UNRESTRICTED_CREATOR_SCOPE
+  ) {
     const existing = await prisma.expenseVoucher.findUnique({ where: { id } });
     if (!existing) {
       throw new AppError("Expense voucher not found", 404);
     }
+    assertOwnsCreatorRow(scope, existing.preparedBy, "Expense voucher");
     assertOperatingExpense(
       data.category !== undefined ? data.category : existing.category,
       data.payeeType !== undefined ? data.payeeType : existing.payeeType
@@ -630,12 +666,14 @@ export const paymentService = {
       paymentMethod?: string | null;
       rejectionReason?: string | null;
       approverName?: string | null;
-    }
+    },
+    scope: CreatorScope = UNRESTRICTED_CREATOR_SCOPE
   ) {
     const existing = await prisma.expenseVoucher.findUnique({ where: { id } });
     if (!existing) {
       throw new AppError("Expense voucher not found", 404);
     }
+    assertOwnsCreatorRow(scope, existing.preparedBy, "Expense voucher");
 
     const approver = options?.approverName || "Super Admin";
 
@@ -777,11 +815,16 @@ export const paymentService = {
   /**
    * Deletes a voucher (and reverses ledger if it was disbursed)
    */
-  async deleteVoucher(id: string, actorName?: string) {
+  async deleteVoucher(
+    id: string,
+    actorName?: string,
+    scope: CreatorScope = UNRESTRICTED_CREATOR_SCOPE
+  ) {
     const existing = await prisma.expenseVoucher.findUnique({ where: { id } });
     if (!existing) {
       throw new AppError("Expense voucher not found", 404);
     }
+    assertOwnsCreatorRow(scope, existing.preparedBy, "Expense voucher");
 
     // If it was already disbursed and debited from an account, revert account balance
     if (existing.status === "Disbursed" && existing.financialAccountId) {

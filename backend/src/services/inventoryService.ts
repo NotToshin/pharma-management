@@ -74,8 +74,10 @@ const LEGACY_SORT_MAP: Record<string, { field: string; dir: 1 | -1 }> = {
 
 export const inventoryService = {
   /**
-   * Minimal batch picker payload for order/adjustment forms. Deliberately
-   * excludes `unitPrice` (the purchase cost), valuation and margin fields.
+   * Batch picker payload for order and adjustment forms. Includes the batch
+   * purchase price because those forms prefill the line rate/cost from it. The
+   * route's any-of guard limits callers to the modules that legitimately use
+   * this picker; valuation and margin totals are still not returned.
    */
   async getBatchOptions(query: { search?: string; searchTerm?: string; limit?: string } = {}) {
     const search = (query.search || query.searchTerm || "").trim();
@@ -105,6 +107,7 @@ export const inventoryService = {
         skuCode: true,
         batchNumber: true,
         availableUnits: true,
+        unitPrice: true,
         expiryDate: true,
         warehouseBin: true,
         storageCondition: true,
@@ -113,6 +116,8 @@ export const inventoryService = {
       take,
     });
 
+    const priceById = await discountedPricesForBatches(rows);
+
     return rows.map((row) => ({
       id: row.id,
       brandName: row.brandName,
@@ -120,6 +125,7 @@ export const inventoryService = {
       skuCode: row.skuCode,
       batchNumber: row.batchNumber,
       availableUnits: row.availableUnits,
+      unitPrice: priceById.get(row.id) ?? (Number(row.unitPrice) || 0),
       expiryDate: row.expiryDate,
       warehouseBin: row.warehouseBin,
       storageCondition: row.storageCondition,
