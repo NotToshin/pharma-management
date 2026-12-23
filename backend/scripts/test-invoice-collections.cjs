@@ -14,6 +14,7 @@ const { auditLogService } = require('../dist/services/auditLogService');
 
 let state;
 let failRegister;
+let transactionOptions;
 const orderId = '000000000000000000000001';
 const territoryId = '000000000000000000000002';
 
@@ -71,8 +72,10 @@ function database(draft) {
       },
       updateMany: async ({ where, data }) => {
         const items = draft.receipts.filter((item) =>
+          (!where.id?.in || where.id.in.includes(item.id)) &&
           matchesReceipt(item.receiptNo, where.receiptNo) &&
-          (!where.orderId || item.orderId === where.orderId)
+          (!where.orderId || item.orderId === where.orderId) &&
+          (!where.status || item.status === where.status)
         );
         items.forEach((item) => Object.assign(item, data));
         return { count: items.length };
@@ -106,6 +109,7 @@ function database(draft) {
 
 beforeEach(() => {
   failRegister = false;
+  transactionOptions = null;
   state = {
     order: { id: orderId, orderNumber: 'SO-2026-0001', invoiceNumber: 'INV-2026-0001',
       orderDate: '30 Nov 2026', pharmacyName: 'Pharmacy A', territory: 'Station A', territoryId,
@@ -121,7 +125,8 @@ beforeEach(() => {
     journals: [], deposits: [],
   };
   mock.method(auditLogService, 'recordAuditEvent', async () => {});
-  mock.method(prisma, '$transaction', async callback => {
+  mock.method(prisma, '$transaction', async (callback, options) => {
+    transactionOptions = options;
     const draft = structuredClone(state);
     const result = await callback(database(draft));
     state = draft;
@@ -205,6 +210,36 @@ test('settling an In Hand invoice deposits the full amount and closes it', async
   assert.equal(state.order.paidAmount, 0);
   assert.equal(state.client.outstandingBalanceBDT, 1000);
   await assert.rejects(settle(), /Only In Hand/);
+});
+
+test('settling multiple In Hand invoices uses one bulk update with a 15 second transaction budget', async () => {
+  state.receipts.push(invoiceRow({
+    id: 'auto2', receiptNo: 'AKP-INV-SO-2026-0002', invoiceNo: 'INV-2026-0002',
+    totalInvoiceAmount: 500, amountCollected: 500,
+  }));
+
+  const result = await collectionService.settleAndClearCollections({
+    collectionIds: ['auto', 'auto2'], destinationType: 'Bank Account',
+    destinationName: 'Bank Account', financialAccountId: 'bank',
+  }, 'Finance');
+
+  assert.equal(result.clearedCount, 2);
+  assert.equal(result.totalSettlementBDT, 1500);
+  assert.equal(state.receipts.every(row => row.status === 'Cleared & Deposited'), true);
+  assert.equal(state.accounts[0].balance, 1500);
+  assert.equal(state.journals.length, 1);
+  assert.equal(state.journals[0].amount, 1500);
+  assert.equal(state.deposits.length, 1);
+  assert.deepEqual(transactionOptions, { maxWait: 10000, timeout: 15000 });
+});
+
+test('settlement still records the full collected amount for a legacy In Hand row', async () => {
+  state.receipts[0].amountCollected = 0;
+
+  await settle();
+
+  assert.equal(state.receipts[0].status, 'Cleared & Deposited');
+  assert.equal(state.receipts[0].amountCollected, 1000);
 });
 
 test('zero-value and mismatched destination invoices cannot be settled', async () => {

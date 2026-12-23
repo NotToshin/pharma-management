@@ -69,7 +69,7 @@ export const financeOverviewService = {
     const batchCostMap = new Map<string, number>();
     batches.forEach((b) => {
       const brand = (b.brandName || "").trim().toLowerCase();
-      if (brand) batchCostMap.set(brand, Number(b.unitPrice) || 0);
+      if (brand) batchCostMap.set(brand, Number(b.purchasePrice ?? b.unitPrice) || 0);
     });
 
     const monthlyTrend = MONTH_NAMES.map((mName, idx) => {

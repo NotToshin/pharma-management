@@ -16,6 +16,35 @@ import {
 const cleanCreatorName = (value?: string | null) =>
   (value || "").trim().replace(/\s+/g, " ");
 
+const CREATOR_HIDDEN_ACCOUNT_FIELDS = [
+  "fundingSource",
+  "sourceDetail",
+  "financialAccountId",
+  "paymentMethod",
+  "chequeNumber",
+] as const;
+
+const CREATOR_EDITABLE_STATUSES = new Set(["Draft", "Pending Approval", "Rejected"]);
+
+/** Remove settlement/account details before returning an expense to its creator. */
+const sanitizeVoucherForScope = <T extends Record<string, any>>(
+  voucher: T,
+  scope: CreatorScope
+): T => {
+  if (scope.unrestricted) return voucher;
+  const safe = { ...voucher };
+  for (const field of CREATOR_HIDDEN_ACCOUNT_FIELDS) {
+    delete safe[field];
+  }
+  return safe as T;
+};
+
+const assertAdministratorScope = (scope: CreatorScope) => {
+  if (!scope.unrestricted) {
+    throw new AppError("Only administrators can approve or settle expenses.", 403);
+  }
+};
+
 const generateNextVoucherCode = async (): Promise<string> => {
   const currentYear = new Date().getFullYear();
   const prefix = `AKP-EXP-${currentYear}-`;
@@ -115,14 +144,19 @@ export const paymentService = {
 
     const searchText = (filters?.search || filters?.searchTerm || "").trim();
     if (searchText) {
-      where.OR = [
+      const searchFields: Array<Record<string, any>> = [
         { voucherNo: { contains: searchText, mode: "insensitive" } },
         { payeeName: { contains: searchText, mode: "insensitive" } },
         { notes: { contains: searchText, mode: "insensitive" } },
         { poNumber: { contains: searchText, mode: "insensitive" } },
-        { chequeNumber: { contains: searchText, mode: "insensitive" } },
-        { sourceDetail: { contains: searchText, mode: "insensitive" } },
       ];
+      if (scope.unrestricted) {
+        searchFields.push(
+          { chequeNumber: { contains: searchText, mode: "insensitive" } },
+          { sourceDetail: { contains: searchText, mode: "insensitive" } }
+        );
+      }
+      where.OR = searchFields;
     }
 
     // Comma-separated values allow multi-select semantics (e.g. "Pending Approval,Approved")
@@ -147,7 +181,7 @@ export const paymentService = {
       where.payeeType = filters.payeeType;
     }
 
-    if (filters?.fundingSource && filters.fundingSource !== "all") {
+    if (scope.unrestricted && filters?.fundingSource && filters.fundingSource !== "all") {
       where.fundingSource = filters.fundingSource;
     }
 
@@ -166,7 +200,7 @@ export const paymentService = {
       "payeeName",
       "category",
       "status",
-      "fundingSource",
+      ...(scope.unrestricted ? ["fundingSource"] : []),
     ];
     const sortBy = allowedSortFields.includes(filters?.sortBy || "")
       ? (filters?.sortBy as string)
@@ -194,7 +228,7 @@ export const paymentService = {
     const totalPages = limit > 0 ? Math.ceil(total / limit) || 1 : 1;
 
     return {
-      vouchers,
+      vouchers: vouchers.map((voucher) => sanitizeVoucherForScope(voucher, scope)),
       meta: {
         total,
         page,
@@ -217,7 +251,7 @@ export const paymentService = {
       throw new AppError("Expense voucher not found", 404);
     }
     assertOwnsCreatorRow(scope, voucher.preparedBy, "Expense voucher");
-    return voucher;
+    return sanitizeVoucherForScope(voucher, scope);
   },
 
   /**
@@ -270,7 +304,7 @@ export const paymentService = {
       categoryMap[cat].amount += amount;
 
       // Funding sources
-      const src = v.fundingSource || "Cash Safe";
+      const src = v.fundingSource || "Unassigned";
       if (!fundingSourceMap[src]) fundingSourceMap[src] = { count: 0, amount: 0 };
       fundingSourceMap[src].count++;
       fundingSourceMap[src].amount += amount;
@@ -290,18 +324,25 @@ export const paymentService = {
         count: stats.count,
         amount: stats.amount,
       })),
-      fundingSourceBreakdown: Object.entries(fundingSourceMap).map(([source, stats]) => ({
-        source,
-        count: stats.count,
-        amount: stats.amount,
-      })),
+      fundingSourceBreakdown: scope.unrestricted
+        ? Object.entries(fundingSourceMap).map(([source, stats]) => ({
+            source,
+            count: stats.count,
+            amount: stats.amount,
+          }))
+        : [],
     };
   },
 
   /**
-   * Creates a new Expense Voucher with automatic TDS/VDS and treasury integration
+   * Creates an expense request. Payment/settlement fields are intentionally
+   * ignored here; an administrator supplies them when settling the request.
    */
-  async createVoucher(data: CreateVoucherInput, actorName?: string) {
+  async createVoucher(
+    data: CreateVoucherInput,
+    actorName?: string,
+    scope: CreatorScope = UNRESTRICTED_CREATOR_SCOPE
+  ) {
     assertOperatingExpense(data.category, data.payeeType);
     if (!data.payeeName?.trim()) {
       throw new AppError("Payee name is required", 400);
@@ -328,99 +369,45 @@ export const paymentService = {
       rawAmount
     );
 
-    const status = data.status || "Disbursed";
     const paymentDateFormatted = formatDate(data.paymentDate);
     const actor = cleanCreatorName(actorName);
     const preparedBy = actor || "Finance Controller";
 
-    // If marked "Disbursed", optionally debit the financial account and write journal entry
-    const created = await prisma.$transaction(async (txClient) => {
-      let targetAccountId = data.financialAccountId;
-
-      // If financialAccountId wasn't provided, attempt lookup by sourceDetail or institution
-      if (!targetAccountId && data.sourceDetail) {
-        const foundAcc = await txClient.financialAccount.findFirst({
-          where: {
-            OR: [
-              { accountTitle: { contains: data.sourceDetail.trim(), mode: "insensitive" } },
-              { institution: { contains: data.sourceDetail.trim(), mode: "insensitive" } },
-            ],
-          },
-        });
-        if (foundAcc) {
-          targetAccountId = foundAcc.id;
-        }
-      }
-
-      // If disbursed, debit account balance and record journal transaction
-      if (status === "Disbursed" && targetAccountId) {
-        const account = await txClient.financialAccount.findUnique({
-          where: { id: targetAccountId },
-        });
-
-        if (account) {
-          await txClient.financialAccount.update({
-            where: { id: targetAccountId },
-            data: { balance: { decrement: taxCalc.finalAmount } },
-          });
-
-          const jrnCount = await txClient.journalTransaction.count();
-          const jrnRef = `JRN-EXP-${String(jrnCount + 1).padStart(4, "0")}`;
-
-          await txClient.journalTransaction.create({
-            data: {
-              entryDate: paymentDateFormatted,
-              refCode: jrnRef,
-              flowType: "OUTFLOW",
-              particulars: data.poNumber
-                ? `Voucher #${finalVoucherNo} [PO: ${data.poNumber}] - ${data.payeeName} (${data.category})`
-                : `Voucher #${finalVoucherNo} - ${data.payeeName} (${data.category})`,
-              fundingEntity: data.payeeName,
-              method: data.paymentMethod || (data.fundingSource === "Cash Safe" ? "Cash Handover" : "BEFTN / RTGS"),
-              amount: taxCalc.finalAmount,
-              sourceAccountId: targetAccountId,
-              reconciliationStatus: "Reconciled",
-            },
-          });
-        }
-      }
-
-      return txClient.expenseVoucher.create({
-        data: {
-          voucherNo: finalVoucherNo,
-          payeeName: data.payeeName.trim(),
-          payeeType: data.payeeType || "General / Other",
-          wholesalerId: data.wholesalerId || null,
-          poNumber: data.poNumber?.trim() || null,
-          category: data.category || "General Operating Expense",
-          fundingSource: data.fundingSource || "Cash Safe",
-          sourceDetail: data.sourceDetail || "Head Office Cash Safe",
-          financialAccountId: targetAccountId || null,
-          paymentMethod: data.paymentMethod || "Cash",
-          chequeNumber: data.chequeNumber?.trim() || null,
-          grossAmount: taxCalc.grossAmount,
-          tdsRate: taxCalc.tdsRate,
-          tdsAmount: taxCalc.tdsAmount,
-          vdsRate: taxCalc.vdsRate,
-          vdsAmount: taxCalc.vdsAmount,
-          netAmount: taxCalc.netAmount,
-          amount: taxCalc.finalAmount,
-          paymentDate: paymentDateFormatted,
-          notes: data.notes || "",
-          lineItems: (data.lineItems || []).map((item) => ({
-            itemName: item.itemName.trim(),
-            quantity: Number(item.quantity),
-            unitCostBDT: item.unitCostBDT != null ? Number(item.unitCostBDT) : null,
-            lineTotalBDT: item.lineTotalBDT != null ? Number(item.lineTotalBDT) : null,
-          })),
-          status,
-          preparedBy,
-          approvedBy: status === "Disbursed" || status === "Approved" ? (actor || "Finance Director") : null,
-          approvedAt: status === "Disbursed" || status === "Approved" ? new Date() : null,
-          disbursedBy: status === "Disbursed" ? (actor || "Treasury Manager") : null,
-          disbursedAt: status === "Disbursed" ? new Date() : null,
-        },
-      });
+    const created = await prisma.expenseVoucher.create({
+      data: {
+        voucherNo: finalVoucherNo,
+        payeeName: data.payeeName.trim(),
+        payeeType: data.payeeType || "General / Other",
+        wholesalerId: data.wholesalerId || null,
+        poNumber: data.poNumber?.trim() || null,
+        category: data.category || "General Operating Expense",
+        fundingSource: "Unassigned",
+        sourceDetail: "Pending settlement",
+        financialAccountId: null,
+        paymentMethod: null,
+        chequeNumber: null,
+        grossAmount: taxCalc.grossAmount,
+        tdsRate: taxCalc.tdsRate,
+        tdsAmount: taxCalc.tdsAmount,
+        vdsRate: taxCalc.vdsRate,
+        vdsAmount: taxCalc.vdsAmount,
+        netAmount: taxCalc.netAmount,
+        amount: taxCalc.finalAmount,
+        paymentDate: paymentDateFormatted,
+        notes: data.notes || "",
+        lineItems: (data.lineItems || []).map((item) => ({
+          itemName: item.itemName.trim(),
+          quantity: Number(item.quantity),
+          unitCostBDT: item.unitCostBDT != null ? Number(item.unitCostBDT) : null,
+          lineTotalBDT: item.lineTotalBDT != null ? Number(item.lineTotalBDT) : null,
+        })),
+        status: "Pending Approval",
+        preparedBy,
+        approvedBy: null,
+        approvedAt: null,
+        disbursedBy: null,
+        disbursedAt: null,
+      },
     });
 
     // Statutory 21 CFR Part 11 Audit Log
@@ -431,13 +418,13 @@ export const paymentService = {
       entityTarget: `Voucher #${created.voucherNo} (${created.payeeName})`,
       entityType: "ExpenseVoucher",
       entityId: created.id,
-      changeSummary: `Expense voucher ${created.voucherNo} created for ${created.payeeName}. Net Amount: BDT ${created.amount.toLocaleString("en-IN")}, Status: ${created.status}, Source: ${created.sourceDetail}.`,
+      changeSummary: `Expense request ${created.voucherNo} created for ${created.payeeName}. Amount: BDT ${created.amount.toLocaleString("en-IN")}, Status: ${created.status}.`,
       newPayload: created,
       reasonForChange: created.notes || "Official expenditure requisition recorded",
       actorName: actor || created.preparedBy || "Finance Controller",
     });
 
-    return created;
+    return sanitizeVoucherForScope(created, scope);
   },
 
   /**
@@ -454,6 +441,32 @@ export const paymentService = {
       throw new AppError("Expense voucher not found", 404);
     }
     assertOwnsCreatorRow(scope, existing.preparedBy, "Expense voucher");
+    const administrator = scope.unrestricted;
+    if (!administrator) {
+      if (!CREATOR_EDITABLE_STATUSES.has(existing.status)) {
+        throw new AppError("Only pending or rejected expenses can be edited.", 403);
+      }
+      const privilegedFields = [
+        "fundingSource",
+        "sourceDetail",
+        "financialAccountId",
+        "paymentMethod",
+        "chequeNumber",
+        "status",
+        "approvedBy",
+        "rejectionReason",
+      ] as const;
+      if (
+        privilegedFields.some(
+          (field) => (data as Record<string, any>)[field] !== undefined
+        )
+      ) {
+        throw new AppError(
+          "Only an administrator can change payment, approval, or status details.",
+          403
+        );
+      }
+    }
     assertOperatingExpense(
       data.category !== undefined ? data.category : existing.category,
       data.payeeType !== undefined ? data.payeeType : existing.payeeType
@@ -502,6 +515,18 @@ export const paymentService = {
       updateData.amount = taxCalc.finalAmount;
     } else if (data.amount !== undefined) {
       updateData.amount = Number(data.amount);
+    }
+
+    if (
+      !administrator &&
+      (existing.status === "Rejected" || existing.status === "Draft")
+    ) {
+      updateData.status = "Pending Approval";
+      updateData.rejectionReason = null;
+      updateData.approvedBy = null;
+      updateData.approvedAt = null;
+      updateData.disbursedBy = null;
+      updateData.disbursedAt = null;
     }
 
     const nextStatus = (updateData.status as string | undefined) || existing.status;
@@ -650,7 +675,7 @@ export const paymentService = {
       actorName: actorName || "Finance Controller",
     });
 
-    return updated;
+    return sanitizeVoucherForScope(updated, scope);
   },
 
   /**
@@ -669,6 +694,8 @@ export const paymentService = {
     },
     scope: CreatorScope = UNRESTRICTED_CREATOR_SCOPE
   ) {
+    assertAdministratorScope(scope);
+
     const existing = await prisma.expenseVoucher.findUnique({ where: { id } });
     if (!existing) {
       throw new AppError("Expense voucher not found", 404);
@@ -678,6 +705,9 @@ export const paymentService = {
     const approver = options?.approverName || "Super Admin";
 
     if (action === "approve") {
+      if (!["Draft", "Pending Approval"].includes(existing.status)) {
+        throw new AppError("Only pending expenses can be approved.", 400);
+      }
       const updated = await prisma.expenseVoucher.update({
         where: { id },
         data: {
@@ -705,6 +735,9 @@ export const paymentService = {
     }
 
     if (action === "reject") {
+      if (existing.status === "Disbursed") {
+        throw new AppError("Settled expenses cannot be rejected.", 400);
+      }
       const updated = await prisma.expenseVoucher.update({
         where: { id },
         data: {
@@ -730,11 +763,18 @@ export const paymentService = {
     }
 
     if (action === "disburse") {
+      if (!["Draft", "Pending Approval", "Approved"].includes(existing.status)) {
+        throw new AppError("Only pending or approved expenses can be settled.", 400);
+      }
       return prisma.$transaction(async (txClient) => {
         let accountId = options?.financialAccountId || existing.financialAccountId;
 
         // If no explicit account ID, attempt lookup by sourceDetail
-        if (!accountId && existing.sourceDetail) {
+        if (
+          !accountId &&
+          existing.sourceDetail &&
+          existing.sourceDetail !== "Pending settlement"
+        ) {
           const foundAcc = await txClient.financialAccount.findFirst({
             where: {
               OR: [
@@ -746,48 +786,62 @@ export const paymentService = {
           if (foundAcc) accountId = foundAcc.id;
         }
 
-        // Debit the bank or cash drawer
-        if (accountId) {
-          const account = await txClient.financialAccount.findUnique({
-            where: { id: accountId },
-          });
-
-          if (account) {
-            await txClient.financialAccount.update({
-              where: { id: accountId },
-              data: { balance: { decrement: existing.amount } },
-            });
-
-            const jrnCount = await txClient.journalTransaction.count();
-            const jrnRef = `JRN-EXP-${String(jrnCount + 1).padStart(4, "0")}`;
-
-            await txClient.journalTransaction.create({
-              data: {
-                entryDate: formatDate(existing.paymentDate),
-                refCode: jrnRef,
-                flowType: "OUTFLOW",
-                particulars: existing.poNumber
-                  ? `Settlement Disbursement: Voucher #${existing.voucherNo} [PO: ${existing.poNumber}] - ${existing.payeeName}`
-                  : `Settlement Disbursement: Voucher #${existing.voucherNo} - ${existing.payeeName}`,
-                fundingEntity: existing.payeeName,
-                method: options?.paymentMethod || existing.paymentMethod || "Bank Transfer",
-                amount: existing.amount,
-                sourceAccountId: accountId,
-                reconciliationStatus: "Reconciled",
-              },
-            });
-          }
+        if (!accountId) {
+          throw new AppError("Select the account this expense is paid from", 400);
         }
+
+        const account = await txClient.financialAccount.findUnique({
+          where: { id: accountId },
+        });
+        if (!account) {
+          throw new AppError("The selected account no longer exists", 400);
+        }
+
+        const paymentMethod =
+          options?.paymentMethod?.trim() ||
+          existing.paymentMethod ||
+          (account.category === "CASH" ? "Cash" : "BEFTN / RTGS");
+
+        // Debit the bank or cash drawer
+        await txClient.financialAccount.update({
+          where: { id: accountId },
+          data: { balance: { decrement: existing.amount } },
+        });
+
+        const jrnCount = await txClient.journalTransaction.count();
+        const jrnRef = `JRN-EXP-${String(jrnCount + 1).padStart(4, "0")}`;
+
+        await txClient.journalTransaction.create({
+          data: {
+            entryDate: formatDate(existing.paymentDate),
+            refCode: jrnRef,
+            flowType: "OUTFLOW",
+            particulars: existing.poNumber
+              ? `Settlement Disbursement: Voucher #${existing.voucherNo} [PO: ${existing.poNumber}] - ${existing.payeeName}`
+              : `Settlement Disbursement: Voucher #${existing.voucherNo} - ${existing.payeeName}`,
+            fundingEntity: existing.payeeName,
+            method: paymentMethod,
+            amount: existing.amount,
+            sourceAccountId: accountId,
+            reconciliationStatus: "Reconciled",
+          },
+        });
+
+        const now = new Date();
 
         const updated = await txClient.expenseVoucher.update({
           where: { id },
           data: {
             status: "Disbursed",
-            financialAccountId: accountId || existing.financialAccountId,
+            financialAccountId: accountId,
+            fundingSource: account.category === "CASH" ? "Cash Safe" : "Bank Account",
+            sourceDetail: account.accountTitle,
             chequeNumber: options?.chequeNumber !== undefined ? options.chequeNumber : existing.chequeNumber,
-            paymentMethod: options?.paymentMethod || existing.paymentMethod,
+            paymentMethod,
+            approvedBy: existing.approvedBy || approver,
+            approvedAt: existing.approvedAt || now,
             disbursedBy: approver,
-            disbursedAt: new Date(),
+            disbursedAt: now,
             rejectionReason: null,
           },
         });
@@ -825,6 +879,9 @@ export const paymentService = {
       throw new AppError("Expense voucher not found", 404);
     }
     assertOwnsCreatorRow(scope, existing.preparedBy, "Expense voucher");
+    if (!scope.unrestricted && !CREATOR_EDITABLE_STATUSES.has(existing.status)) {
+      throw new AppError("Only pending or rejected expenses can be deleted.", 403);
+    }
 
     // If it was already disbursed and debited from an account, revert account balance
     if (existing.status === "Disbursed" && existing.financialAccountId) {
@@ -846,6 +903,7 @@ export const paymentService = {
       actorName: actorName || "Finance Controller",
     });
 
-    return prisma.expenseVoucher.delete({ where: { id } });
+    const deleted = await prisma.expenseVoucher.delete({ where: { id } });
+    return sanitizeVoucherForScope(deleted, scope);
   },
 };

@@ -452,6 +452,9 @@ model InventoryBatch {
   expiryDate       String
   availableUnits   Int
   unitPrice        Float
+  // Explicit per-unit acquisition cost. Legacy rows may be null and fall back
+  // to unitPrice; both this and ProductBatch.purchasePrice are kept in sync.
+  purchasePrice    Float?
   warehouseBin     String
   storageCondition String   // "Controlled Ambient (<25°C)" | "Cold Chain (2-8°C)"
   createdAt        DateTime @default(now())

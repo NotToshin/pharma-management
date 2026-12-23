@@ -19,6 +19,7 @@ import {
 } from "./token";
 import { SUPER_ADMIN_ROLE_CODE, isSuperAdminCode } from "../constants/security";
 import { sessionService } from "../services/sessionService";
+import { isAdministratorUser } from "../services/dataScopeService";
 import prisma from "../utils/prisma";
 import { requestContextStorage } from "../utils/requestContext";
 
@@ -262,6 +263,29 @@ export const requireSuperAdmin = (
     }
     if (!isSuperAdminCode(req.user.role?.code)) {
       throw new AppError("Forbidden: Super Administrator access is required.", 403);
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Administrator-only guard: super administrators and ADMIN/ADMINISTRATOR
+ * security roles. Used for actions the business reserves for administrators,
+ * independent of a module's special-action grant.
+ */
+export const requireAdministrator = (
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): void => {
+  try {
+    if (!req.user) {
+      throw new AppError("Authentication required.", 401);
+    }
+    if (!isAdministratorUser(req.user)) {
+      throw new AppError("Forbidden: Administrator access is required.", 403);
     }
     next();
   } catch (error) {

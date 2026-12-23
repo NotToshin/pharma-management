@@ -15,8 +15,8 @@ export const createVoucherSchema = z.object({
     wholesalerId: z.string().optional().nullable(),
     poNumber: z.string().optional().nullable(),
     category: z.string().min(1, "Category is required"),
-    fundingSource: z.string().min(1, "Funding source is required"),
-    sourceDetail: z.string().min(1, "Source detail is required"),
+    fundingSource: z.string().optional(),
+    sourceDetail: z.string().optional(),
     financialAccountId: z.string().optional().nullable(),
     paymentMethod: z.string().optional().default("Cash"),
     chequeNumber: z.string().optional().nullable(),
@@ -30,7 +30,7 @@ export const createVoucherSchema = z.object({
     paymentDate: z.string().min(1, "Payment date is required"),
     notes: z.string().optional().or(z.literal("")),
     lineItems: z.array(expenseVoucherLineItemSchema).optional().default([]),
-    status: z.enum(["Draft", "Pending Approval", "Approved", "Disbursed", "Rejected"]).optional().default("Disbursed"),
+    status: z.enum(["Draft", "Pending Approval", "Approved", "Disbursed", "Rejected"]).optional().default("Pending Approval"),
   }),
 });
 

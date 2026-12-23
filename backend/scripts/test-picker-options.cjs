@@ -471,6 +471,30 @@ test("picker options require an appropriate module grant and stay minimal", asyn
   assertNoForbidden(accounts.json.data);
 });
 
+test("Payments account picker is administrator-only and not reachable through the shared picker", async () => {
+  const paymentsOnly = await issue(
+    makeUser("u-pay-only", "payments.only@example.com", "PAYMENTS_ONLY", [
+      permission("role-u-pay-only", "Payments", { read: true }),
+    ])
+  );
+
+  const shared = await request("GET", "/api/account-ledger/accounts/options", paymentsOnly);
+  assert.equal(shared.status, 403, "Payments read alone must not open the shared account picker");
+
+  const paymentsPicker = await request("GET", "/api/payments/settlement-accounts", paymentsOnly);
+  assert.equal(paymentsPicker.status, 403, "non-administrator must not read settlement accounts");
+
+  const admin = await issue(
+    makeUser("u-pay-admin", "payments.admin@example.com", "ADMIN", [
+      permission("role-u-pay-admin", "Payments", { read: true }),
+    ])
+  );
+  const allowed = await request("GET", "/api/payments/settlement-accounts", admin);
+  assert.equal(allowed.status, 200);
+  assert.deepEqual(keysOf(allowed.json.data[0]), ["accountTitle", "category", "id"]);
+  assertNoForbidden(allowed.json.data);
+});
+
 test("RBAC provisioning picker exposes work email only to RBAC readers", async () => {
   const empty = await issue(makeUser("u-empty2", "empty2@example.com", "NONE", []));
   const denied = await request("GET", "/api/staff/provisioning-options", empty);

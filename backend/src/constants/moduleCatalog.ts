@@ -236,7 +236,7 @@ export const ALL_SYSTEM_MODULES: SystemModule[] = [
     module: "Payments",
     route: "/finance/payments",
     category: "Finance & Treasury",
-    specialAction: "Authorize Cheque Sign-off",
+    specialAction: null,
     actions: CRUD,
     overviews: [
       { key: "grossBill", label: "Total Gross Bill" },

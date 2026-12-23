@@ -119,6 +119,19 @@ export function isMioUser(user?: AuthUser | null): boolean {
   return role.includes("MIO") || role.includes("MEDICALINFORMATION")
 }
 
+/**
+ * True for the administrator security roles that approve and settle shared
+ * finance records. Mirrors the API's ADMIN / ADMINISTRATOR role rule.
+ */
+export function isAdministratorUser(user?: AuthUser | null): boolean {
+  if (!user) return false
+  if (isUserSuperAdmin(user)) return true
+  const keys = [user.role, user.roleName].map((value) =>
+    (value || "").toUpperCase().replace(/[^A-Z0-9]/g, "")
+  )
+  return keys.some((key) => key === "ADMIN" || key === "ADMINISTRATOR")
+}
+
 /** Retrieves the currently stored user profile. */
 export function getStoredUser(): AuthUser | null {
   if (typeof window === "undefined") return null

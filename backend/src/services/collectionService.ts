@@ -9,6 +9,7 @@ import {
 } from "../validations/collectionValidation";
 
 const INVOICE_RECEIPT_PREFIX = "AKP-INV-";
+const SETTLEMENT_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 15_000 };
 
 const formatDate = (date?: string) => {
   if (!date) return new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
@@ -437,19 +438,37 @@ export const collectionService = {
         },
       });
 
+      const settlementUpdate = {
+        status: "Cleared & Deposited",
+        dueAmountRemaining: 0,
+        destinationType: data.destinationType,
+        destinationName: data.destinationName,
+        financialAccountId: targetAccountId,
+        clearedBy: clearer,
+        clearedAt: new Date(),
+      };
+      const bulkResult = await txClient.deliveryCollection.updateMany({
+        where: {
+          id: { in: ids },
+          receiptNo: { startsWith: INVOICE_RECEIPT_PREFIX },
+          status: "Pending Vault Clearance",
+        },
+        data: settlementUpdate,
+      });
+      if (bulkResult.count !== ids.length) {
+        throw new AppError(
+          "Some selected invoices changed before settlement completed. Refresh the register and try again.",
+          409
+        );
+      }
+
+      // In Hand invoices normally already store the full amount as collected.
+      // Keep the legacy correction without adding N writes to the transaction.
       for (const item of pendingItems) {
+        if (Number(item.amountCollected) === Number(item.totalInvoiceAmount)) continue;
         await txClient.deliveryCollection.update({
           where: { id: item.id },
-          data: {
-            status: "Cleared & Deposited",
-            amountCollected: item.totalInvoiceAmount,
-            dueAmountRemaining: 0,
-            destinationType: data.destinationType,
-            destinationName: data.destinationName,
-            financialAccountId: targetAccountId,
-            clearedBy: clearer,
-            clearedAt: new Date(),
-          },
+          data: { amountCollected: item.totalInvoiceAmount },
         });
       }
 
@@ -458,7 +477,7 @@ export const collectionService = {
         totalSettlementBDT,
         destinationName: data.destinationName,
       };
-    });
+    }, SETTLEMENT_TRANSACTION_OPTIONS);
 
     await auditLogService.recordAuditEvent({
       module: "Finance & Accounts",

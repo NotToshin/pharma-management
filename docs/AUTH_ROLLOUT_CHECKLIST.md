@@ -63,9 +63,9 @@ At inspection, 38 of the 42 missing indexes are not auth-required:
 |---|---|
 | Backend `npm run build` / frontend `npm run typecheck` / `npm run build` | ✅ pass |
 | `test:auth` | 17/17 (includes production fail-closed throttle test) |
-| `test:options` | 7/7 (empty matrix 403 on all pickers, minimal keys, MIO scope, RBAC email picker) |
+| `test:options` | 8/8 (empty matrix 403 on all pickers, minimal keys, MIO scope, RBAC email picker, administrator-only settlement accounts) |
 | `test:migration`, `test:not-found`, `test:staff`, `test:orders`, `test:collections`, `test:profit-loss`, `test:territories` | 5/9/11/20/10/6/40 pass |
-| `test:routes` | 216 endpoints · 214 authenticated · 210 permissioned · 2 public · 4 auth-only · 0 unguarded |
+| `test:routes` | 218 endpoints · 216 authenticated · 212 permissioned · 2 public · 4 auth-only · 0 unguarded |
 | Frontend lint | ESLint 10 toolchain crash fixed by pinning ESLint 9 (compatible with `eslint-plugin-react`); lint now runs and reports **228 pre-existing errors / 133 warnings** (mostly `no-explicit-any` and `react-hooks/set-state-in-effect`); not fixed in this release |
 | Real-Mongo verification (temporary `pharma_management_backup_verify`, role rename applied to the copy only) | session rotate/grace/reuse, second-device revoke-all, absolute expiry, throttle lock + concurrent CAS = pass; `Session` stores `revokedAt: null` (required for CAS on Mongo) |
 | Real-browser checks (production builds, temporary copy, CSP without bypass) | Super login, HttpOnly/Secure/SameSite cookies, no JS-visible tokens, expiry + missing-access renewal, second-device independence, UI logout, empty-matrix login blocked with no-module message, MIO scope (own client visible/others hidden), avatar `w_96,h_96` transform loaded, upload signature 200 — all pass; CSP had one Zod `Function("")` probe violation fixed by `z.config({ jitless: true })`, then zero violations on tested pages. Live Cloudinary asset upload not executed (would write production media). |

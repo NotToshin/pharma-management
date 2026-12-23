@@ -157,6 +157,7 @@ export const inventoryService = {
         ...b,
         availableUnits: units,
         unitPrice: price,
+        purchasePrice: Number(b.purchasePrice ?? b.unitPrice) || 0,
         daysToExpiry: meta.daysToExpiry,
         fefoStatus: meta.fefoStatus,
         isQuarantined: meta.isQuarantined,
@@ -267,6 +268,7 @@ export const inventoryService = {
       ...batch,
       availableUnits: units,
       unitPrice: price,
+      purchasePrice: Number(batch.purchasePrice ?? batch.unitPrice) || 0,
       daysToExpiry: meta.daysToExpiry,
       fefoStatus: meta.fefoStatus,
       isQuarantined: meta.isQuarantined,
@@ -376,6 +378,7 @@ export const inventoryService = {
 
     const availableUnits = Math.max(0, parseInt(String(data.availableUnits), 10) || 0);
     const unitPrice = Math.max(0, Number(data.unitPrice) || 0);
+    const purchasePrice = Math.max(0, Number(data.purchasePrice) || 0);
 
     const created = await prisma.$transaction(async (tx) => {
       const product = await ensureMasterProduct(tx, {
@@ -398,6 +401,7 @@ export const inventoryService = {
           expiryDate: data.expiryDate.trim(),
           availableUnits,
           unitPrice,
+          purchasePrice,
           warehouseBin: data.warehouseBin.trim(),
           storageCondition: data.storageCondition || product.storageCondition,
         },
@@ -407,7 +411,7 @@ export const inventoryService = {
         data: {
           productId: product.id,
           batchNumber: batchCode,
-          purchasePrice: unitPrice,
+          purchasePrice,
           mfgDate: data.mfgDate.trim(),
           expiryDate: data.expiryDate.trim(),
           quantity: availableUnits,
@@ -500,10 +504,37 @@ export const inventoryService = {
     if (data.unitPrice !== undefined) {
       updatePayload.unitPrice = Math.max(0, Number(data.unitPrice) || 0);
     }
+    if (data.purchasePrice !== undefined) {
+      updatePayload.purchasePrice = Math.max(0, Number(data.purchasePrice) || 0);
+    }
 
-    const updated = await prisma.inventoryBatch.update({
-      where: { id },
-      data: updatePayload,
+    const updated = await prisma.$transaction(async (tx) => {
+      const inventoryBatch = await tx.inventoryBatch.update({
+        where: { id },
+        data: updatePayload,
+      });
+
+      if (data.purchasePrice !== undefined) {
+        const linkedBatch = await tx.productBatch.findFirst({
+          where: {
+            OR: [
+              { inventoryBatchId: id },
+              ...(existing.productId
+                ? [{ productId: existing.productId, batchNumber: existing.batchNumber }]
+                : []),
+            ],
+          },
+          select: { id: true },
+        });
+        if (linkedBatch) {
+          await tx.productBatch.update({
+            where: { id: linkedBatch.id },
+            data: { purchasePrice: updatePayload.purchasePrice },
+          });
+        }
+      }
+
+      return inventoryBatch;
     });
 
     // 21 CFR Part 11 Audit Trail
@@ -526,6 +557,7 @@ export const inventoryService = {
     const meta = calculateFefoMeta(updated.expiryDate, updated.warehouseBin);
     return {
       ...updated,
+      purchasePrice: Number(updated.purchasePrice ?? updated.unitPrice) || 0,
       daysToExpiry: meta.daysToExpiry,
       fefoStatus: meta.fefoStatus,
       isQuarantined: meta.isQuarantined,

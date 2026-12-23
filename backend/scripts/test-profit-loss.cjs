@@ -143,6 +143,17 @@ test('profit and loss calculates revenue, estimated COGS, payroll, expenses, and
   assert.equal(result.summary.unmatchedLines, 1);
 });
 
+test('profit and loss keeps recorded batch purchase cost after stock sells out', async () => {
+  prisma.productBatch.findMany = async () => [
+    { purchasePrice: 80, quantity: 0, product: { brandName: 'ACE' } },
+  ];
+
+  const result = await profitLossService.getProfitLoss({ from: '2026-11-01', to: '2026-11-30' });
+
+  assert.equal(result.summary.cogs, 210);
+  assert.equal(result.summary.cogsCoveragePct, 66.67);
+});
+
 test('profit and loss compares the previous period and builds a twelve-month trend', async () => {
   const result = await profitLossService.getProfitLoss({ from: '2026-11-01', to: '2026-11-30' });
 

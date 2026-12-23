@@ -25,6 +25,9 @@ export const createInventoryBatchSchema = z.object({
       .number()
       .min(0, "Unit price cannot be negative")
       .default(0),
+    purchasePrice: z.coerce
+      .number()
+      .positive("Purchase price must be greater than zero"),
     warehouseBin: z.string().trim().min(1, "Warehouse bin / shelf location is required"),
     storageCondition: z
       .enum(["Controlled Ambient (<25°C)", "Cold Chain (2-8°C)"])
@@ -58,6 +61,10 @@ export const updateInventoryBatchSchema = z.object({
     unitPrice: z.coerce
       .number()
       .min(0, "Unit price cannot be negative")
+      .optional(),
+    purchasePrice: z.coerce
+      .number()
+      .positive("Purchase price must be greater than zero")
       .optional(),
     warehouseBin: z.string().trim().min(1, "Warehouse bin cannot be empty").optional(),
     storageCondition: z

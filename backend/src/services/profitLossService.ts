@@ -156,16 +156,22 @@ const buildCostMap = async (): Promise<CostMap> => {
       },
     }),
     prisma.inventoryBatch.findMany({
-      select: { brandName: true, unitPrice: true, availableUnits: true },
+      select: { brandName: true, unitPrice: true, purchasePrice: true, availableUnits: true },
     }),
   ]);
 
   const totals = new Map<string, { cost: number; quantity: number }>();
+  const allLotCosts = new Map<string, { cost: number; count: number }>();
   for (const lot of lots) {
     const key = normalizeKey(lot.product?.brandName || "");
     const quantity = Math.max(0, Number(lot.quantity) || 0);
     const cost = Math.max(0, Number(lot.purchasePrice) || 0);
-    if (!key || quantity <= 0 || cost <= 0) continue;
+    if (!key || cost <= 0) continue;
+    const allLots = allLotCosts.get(key) || { cost: 0, count: 0 };
+    allLots.cost += cost;
+    allLots.count += 1;
+    allLotCosts.set(key, allLots);
+    if (quantity <= 0) continue;
     const bucket = totals.get(key) || { cost: 0, quantity: 0 };
     bucket.cost += cost * quantity;
     bucket.quantity += quantity;
@@ -176,7 +182,7 @@ const buildCostMap = async (): Promise<CostMap> => {
     const key = normalizeKey(batch.brandName || "");
     if (!key || totals.has(key)) continue;
     const quantity = Math.max(0, Number(batch.availableUnits) || 0);
-    const cost = Math.max(0, Number(batch.unitPrice) || 0);
+    const cost = Math.max(0, Number(batch.purchasePrice ?? batch.unitPrice) || 0);
     if (quantity <= 0 || cost <= 0) continue;
     totals.set(key, { cost: cost * quantity, quantity });
   }
@@ -185,6 +191,11 @@ const buildCostMap = async (): Promise<CostMap> => {
   for (const [key, bucket] of totals) {
     if (bucket.quantity <= 0) continue;
     prices.set(key, roundMoney(bucket.cost / bucket.quantity));
+  }
+  for (const [key, bucket] of allLotCosts) {
+    if (!prices.has(key) && bucket.count > 0) {
+      prices.set(key, roundMoney(bucket.cost / bucket.count));
+    }
   }
   return prices;
 };
@@ -608,7 +619,7 @@ export const profitLossService = {
       trend,
       notes: [
         "Revenue recognizes all non-cancelled sales orders by order date.",
-        "COGS is estimated from weighted-average batch purchase cost; unmatched lines use 50% of their sales value.",
+        "COGS is estimated from weighted-average batch purchase cost; sold-out lots keep their recorded average and unmatched lines use 50% of their sales value.",
         "Payroll includes salary slips overlapping the period, including pending payroll.",
         "Operating expenses include disbursed expense vouchers; supplier inventory payments are excluded.",
         "Inventory write-offs include approved negative stock adjustments.",

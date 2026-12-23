@@ -611,7 +611,7 @@ export const purchaseOrderService = {
    * Orders read grant so procurement officers can prefill the PO rate.
    */
   async getInventoryPriceOptions() {
-    return prisma.inventoryBatch.findMany({
+    const rows = await prisma.inventoryBatch.findMany({
       select: {
         id: true,
         skuCode: true,
@@ -619,10 +619,19 @@ export const purchaseOrderService = {
         genericName: true,
         storageCondition: true,
         unitPrice: true,
+        purchasePrice: true,
       },
       orderBy: { brandName: "asc" },
       take: 500,
     });
+    return rows.map((row) => ({
+      id: row.id,
+      skuCode: row.skuCode,
+      brandName: row.brandName,
+      genericName: row.genericName,
+      storageCondition: row.storageCondition,
+      unitPrice: Number(row.purchasePrice ?? row.unitPrice) || 0,
+    }));
   },
 
   async getAllWholesalers() {

@@ -112,6 +112,7 @@ The Account Overview dialog updates the profile. A successful image upload is pe
 |---|---|---|
 | Session | `backend/src/middlewares/authGuard.ts` | Cookie → token → DB session → DB user; renewal; attaches `req.user` and `req.session` |
 | Super admin | same file | `requireSuperAdmin`: `SystemRole.code === "SUPER_ADMIN"` only |
+| Administrator | same file | `requireAdministrator`: super admin plus `ADMIN` / `ADMINISTRATOR` role code or name; gates expense approval and settlement |
 | Module action | same file | `requirePermission(moduleName, "read" \| "create" \| "edit" \| "delete" \| "specialGranted")`; module-name arrays accept the action on any listed module |
 | Audit actor | `backend/src/middlewares/actorContextMiddleware.ts` | Transport facts only (IP/UA). Never reads `x-user-*`, never sets `req.user` |
 | Row scope | `backend/src/services/dataScopeService.ts` | MIO ownership filter (below) |
@@ -119,7 +120,7 @@ The Account Overview dialog updates the profile. A successful image upload is pe
 | Buttons | `frontend/components/permission-gate.tsx` | `userCan` in `frontend/lib/permissions.ts`. `view` maps to `read`. Cards use `overview:<key>` |
 | Landing | `frontend/app/page.tsx`, `frontend/lib/permissions.ts` | `firstAccessibleRoute` returns the first sidebar-ordered route the role can view |
 
-`authGuard` is applied at router level (`router.use(authGuard)`) in every router. The only public routes are `POST /api/auth/login` and `POST /api/auth/logout`, plus `GET /api/health` and `GET /api` (outside the routers). Current inventory: **216 mounted endpoints, 214 authenticated, 210 permissioned, 2 public, 4 auth-only account/upload routes, 0 unguarded**. `npm run test:routes` fails CI if a new route is added without a guard. Every picker route listed under "Routes" is permission-gated with an any-of module list; an empty-matrix role gets 403.
+`authGuard` is applied at router level (`router.use(authGuard)`) in every router. The only public routes are `POST /api/auth/login` and `POST /api/auth/logout`, plus `GET /api/health` and `GET /api` (outside the routers). Current inventory: **218 mounted endpoints, 216 authenticated, 212 permissioned, 2 public, 4 auth-only account/upload routes, 0 unguarded**. `npm run test:routes` fails CI if a new route is added without a guard. Every shared picker route is permission-gated with an any-of module list; an empty-matrix role gets 403. The Payments settlement-account picker (`GET /api/payments/settlement-accounts`, plus the `/api/expense-vouchers` alias) additionally requires `requireAdministrator`; the shared `/api/account-ledger/accounts/options` picker no longer lists Payments.
 
 Thirteen authenticated endpoints have no module permission by design:
 
@@ -161,7 +162,9 @@ The MIO role needs module grants to open the screens and create its rows. `POST 
 
 ### Expense creator scope
 
-The Payments / Expenses API uses a separate creator scope. Super administrators and `ADMIN` / `ADMINISTRATOR` roles see all vouchers; every other role, including MIO, sees only vouchers created by its `SystemUser.name` (`ExpenseVoucher.preparedBy`). List, metrics, detail, update, authorize, and delete enforce the same ownership, and creates stamp the authenticated actor rather than accepting a client `preparedBy`. See [BACKEND_ARCHITECTURE.md](./BACKEND_ARCHITECTURE.md#expense-creator-scope).
+The Payments / Expenses API uses a separate creator scope. Super administrators and `ADMIN` / `ADMINISTRATOR` roles see all vouchers; every other role, including MIO, sees only vouchers created by its `SystemUser.name` (`ExpenseVoucher.preparedBy`). List, metrics, detail, update, and delete enforce ownership; out-of-scope rows return `404`. Creator responses omit funding source, financial account, payment method, and cheque/reference fields, while creates stamp the authenticated actor rather than accepting a client `preparedBy` and always start in `Pending Approval`.
+
+Approval and settlement are administrator-only: `POST /api/payments/:id/authorize` requires `Payments` read plus `requireAdministrator`, and the service repeats the check. The old Payments `specialGranted` action is retired. Settlement requires a selected financial account and records both approval and disbursement. See [BACKEND_ARCHITECTURE.md](./BACKEND_ARCHITECTURE.md#expense-creator-scope).
 
 ## Status codes
 
@@ -173,6 +176,7 @@ The Payments / Expenses API uses a separate creator scope. Super administrators 
 | Expired session, revoked session, reused refresh token | `401` |
 | `Restricted` account | `403` |
 | Role not a super admin on `/api/rbac` | `403` |
+| Non-administrator expense approval or settlement | `403` |
 | `requirePermission` action denied | `403` |
 | CSRF token missing/mismatched (cross-site) | `403` |
 | Too many login failures | `429` + `Retry-After` |

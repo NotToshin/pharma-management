@@ -96,6 +96,7 @@ export interface InventoryBatch {
   daysToExpiry: number
   availableUnits: number
   unitPrice: number
+  purchasePrice: number
   warehouseBin: string
   storageCondition: "Cold Chain (2-8°C)" | "Controlled Ambient (<25°C)"
   fefoStatus: "Expired" | "Near Expiry" | "Priority Out" | "Healthy"
@@ -215,6 +216,7 @@ function mapInventoryBatch(item: any): InventoryBatch {
     daysToExpiry: days,
     availableUnits: units,
     unitPrice: price,
+    purchasePrice: Number(item.purchasePrice ?? item.unitPrice) || 0,
     warehouseBin: item.warehouseBin,
     storageCondition: item.storageCondition,
     fefoStatus: status,
@@ -266,6 +268,7 @@ export default function ActiveInventoryLedgerPage() {
     expiryDate: "",
     availableUnits: "",
     unitPrice: "",
+    purchasePrice: "",
     warehouseBin: "Bay 01 - Shelf A",
     storageCondition: "Controlled Ambient (<25°C)" as InventoryBatch["storageCondition"],
   })
@@ -413,6 +416,7 @@ export default function ActiveInventoryLedgerPage() {
         .slice(0, 10),
       availableUnits: "1000",
       unitPrice: "10.00",
+      purchasePrice: "",
       warehouseBin: "Bay 01 - Shelf A",
       storageCondition: "Controlled Ambient (<25°C)",
     })
@@ -431,6 +435,7 @@ export default function ActiveInventoryLedgerPage() {
       expiryDate: batch.expiryDate,
       availableUnits: String(batch.availableUnits),
       unitPrice: String(batch.unitPrice),
+      purchasePrice: String(batch.purchasePrice ?? batch.unitPrice),
       warehouseBin: batch.warehouseBin,
       storageCondition: batch.storageCondition,
     })
@@ -462,6 +467,11 @@ export default function ActiveInventoryLedgerPage() {
       errors.unitPrice = "Unit cost must be a valid non-negative figure"
     }
 
+    const purchasePrice = parseFloat(formData.purchasePrice)
+    if (isNaN(purchasePrice) || purchasePrice <= 0) {
+      errors.purchasePrice = "Purchase price must be a valid figure greater than zero"
+    }
+
     if (!formData.warehouseBin.trim()) errors.warehouseBin = "Warehouse bin location is required"
 
     setFormErrors(errors)
@@ -484,6 +494,7 @@ export default function ActiveInventoryLedgerPage() {
       expiryDate: formData.expiryDate,
       availableUnits: Math.max(0, parseInt(formData.availableUnits, 10) || 0),
       unitPrice: Math.max(0, parseFloat(formData.unitPrice) || 0),
+      purchasePrice: Math.max(0, parseFloat(formData.purchasePrice) || 0),
       warehouseBin: formData.warehouseBin.trim(),
       storageCondition: formData.storageCondition,
     }
@@ -1569,8 +1580,29 @@ export default function ActiveInventoryLedgerPage() {
               </div>
             </div>
 
-            {/* Row 5: Storage Bin & Environment */}
+            {/* Row 5: Purchase Price & Storage Bin */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <Label className="text-xs font-semibold text-slate-700">Purchase Price (৳ BDT) *</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  placeholder="8.50"
+                  value={formData.purchasePrice}
+                  onChange={(e) => {
+                    setFormData({ ...formData, purchasePrice: e.target.value })
+                    if (formErrors.purchasePrice) {
+                      setFormErrors({ ...formErrors, purchasePrice: "" })
+                    }
+                  }}
+                  className={`h-8 font-mono text-xs font-bold ${formErrors.purchasePrice ? "border-rose-500 text-rose-600" : ""}`}
+                />
+                {formErrors.purchasePrice && (
+                  <span className="text-[10px] text-rose-600 font-medium">{formErrors.purchasePrice}</span>
+                )}
+              </div>
+
               <div className="space-y-1">
                 <Label className="text-xs font-semibold text-slate-700">Warehouse Storage Bay / Shelf *</Label>
                 <Input
@@ -1580,8 +1612,11 @@ export default function ActiveInventoryLedgerPage() {
                   className="h-8 text-xs font-medium"
                 />
               </div>
+            </div>
 
-              <div className="space-y-1">
+            {/* Row 6: Storage Environment */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1 sm:col-span-2">
                 <Label className="text-xs font-semibold text-slate-700">Storage Environment *</Label>
                 <Select
                   value={formData.storageCondition}

@@ -26,6 +26,7 @@ import {
 } from "@/components/server-list-controls"
 import { useSearchParams } from "next/navigation"
 import { Card } from "@/components/ui/card"
+import { GlobalCalendar } from "@/components/ui/global-calendar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -82,6 +83,14 @@ import {
   Wallet,
 } from "lucide-react"
 import { OrderInvoiceSheet } from "@/components/logistics/order-invoice"
+
+function defaultOrderDateValue() {
+  return new Date().toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  })
+}
 
 interface InvoiceItem {
   no: number
@@ -484,6 +493,7 @@ function LogisticsOrdersContent() {
 
   const [pharmacyInput, setPharmacyInput] = React.useState("")
   const [contactNo, setContactNo] = React.useState("")
+  const [orderDate, setOrderDate] = React.useState(defaultOrderDateValue)
   const [pharmacySuggestions, setPharmacySuggestions] = React.useState<
     ClientOption[]
   >([])
@@ -860,6 +870,7 @@ function LogisticsOrdersContent() {
   const resetOrderForm = () => {
     setPharmacyInput("")
     setContactNo("")
+    setOrderDate(defaultOrderDateValue())
     setPharmacySuggestions([])
     setAssignedMio("")
     setTerritory("")
@@ -932,6 +943,10 @@ function LogisticsOrdersContent() {
       toast.error("Please enter a contact number.")
       return
     }
+    if (!editingOrder && !orderDate.trim()) {
+      toast.error("Please select an order date.")
+      return
+    }
     if (territoriesLoading || territoriesError || !territory.trim() || !selectedOrderTerritory) {
       const message = territoriesError || "Please select a division and territory station."
       toast.error(message)
@@ -957,11 +972,7 @@ function LogisticsOrdersContent() {
 
       const payload = {
         orderNumber: `SO-2026-${String(totalCount + 1).padStart(4, "0")}`,
-        orderDate: new Date().toLocaleDateString("en-GB", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        }),
+        orderDate,
         pharmacyName: pharmacyInput.trim(),
         contactNo: contactNo.trim(),
         territory: selectedOrderTerritory?.name || territory.trim(),
@@ -1045,7 +1056,12 @@ function LogisticsOrdersContent() {
         throw new Error(errJson.message || "Failed to update status")
       }
 
-      toast.success(`Order status updated to ${newStatus}`, { id: toastId })
+      toast.success(
+        newStatus === "Cancelled"
+          ? "Order cancelled. It remains in Sales Orders for audit; it is excluded from profit/loss and its delivery invoice is marked cancelled."
+          : `Order status updated to ${newStatus}`,
+        { id: toastId }
+      )
       fetchOrders(listQuery.queryKey)
       fetchOrderStats()
     } catch (error: any) {
@@ -1224,63 +1240,89 @@ function LogisticsOrdersContent() {
     selectedOrder?.orderValue ??
     Math.max(0, inspectSubtotal - inspectDiscountAmount)
 
+  const renderInvoiceCopy = (copyLabel: string) => {
+    if (!selectedOrder) return null
+    return (
+      <OrderInvoiceSheet
+        order={selectedOrder}
+        client={matchedClient}
+        items={activeInvoiceRows}
+        subtotal={inspectSubtotal}
+        discountAmount={inspectDiscountAmount}
+        grandTotal={inspectGrandTotal}
+        copyLabel={copyLabel}
+        logoSrc="/horizontal-logo-motto.svg"
+      />
+    )
+  }
+
   return (
     <div className="mx-auto max-w-[1360px] space-y-6 pb-10">
       <style jsx global>{`
+        @page {
+          size: A4 portrait;
+          margin: 8mm;
+        }
         @media print {
-          @page {
-            size: A4 portrait;
-            margin: 8mm;
-          }
-          html,
-          body {
-            margin: 0 !important;
-            padding: 0 !important;
+          html:has(#sales-order-invoice-print-dialog),
+          body:has(#sales-order-invoice-print-dialog) {
+            height: auto !important;
+            overflow: visible !important;
             background: #ffffff !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
           }
-          body * {
-            visibility: hidden !important;
-          }
-          [data-slot="dialog-portal"],
-          [data-slot="dialog-overlay"],
-          [data-slot="dialog-content"],
-          [data-sidebar="sidebar"],
-          aside,
-          header,
-          nav,
-          button,
-          .print\\:hidden {
+
+          body:has(#sales-order-invoice-print-dialog) > :not(#sales-order-invoice-print-dialog) {
             display: none !important;
-            visibility: hidden !important;
           }
-          #print-standalone-invoice,
-          #print-standalone-invoice * {
-            visibility: visible !important;
-          }
-          #print-standalone-invoice {
+
+          #sales-order-invoice-print-dialog {
+            position: static !important;
+            inset: auto !important;
+            transform: none !important;
+            translate: none !important;
             display: block !important;
-            position: absolute !important;
-            left: 0 !important;
-            top: 0 !important;
             width: 100% !important;
-            box-sizing: border-box !important;
-            padding: 0 !important;
+            max-width: none !important;
+            height: auto !important;
+            max-height: none !important;
+            overflow: visible !important;
             margin: 0 !important;
+            padding: 0 !important;
+            border: 0 !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            animation: none !important;
             background: #ffffff !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-            z-index: 999999 !important;
           }
-          table {
+
+          #sales-order-invoice-print-dialog .print\\:hidden {
+            display: none !important;
+          }
+
+          #sales-order-invoice-print-pages {
+            display: block !important;
+          }
+
+          #sales-order-invoice-print-pages .sales-order-invoice-page {
+            display: block !important;
+            break-after: page;
+            page-break-after: always;
+            background: #ffffff !important;
+          }
+
+          #sales-order-invoice-print-pages .sales-order-invoice-page:last-child {
+            break-after: auto;
+            page-break-after: auto;
+          }
+
+          #sales-order-invoice-print-pages table {
             width: 100% !important;
             border-collapse: collapse !important;
           }
-          thead {
-            display: table-header-group !important;
-          }
-          tr {
+
+          #sales-order-invoice-print-pages tr {
             page-break-inside: avoid !important;
           }
         }
@@ -1527,6 +1569,28 @@ function LogisticsOrdersContent() {
                     </Select>
                   </div>
                 </DivisionTerritoryFields>
+
+                {!editingOrder && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <GlobalCalendar
+                      id="commercial-order-date"
+                      name="orderDate"
+                      label="Order Date"
+                      value={orderDate}
+                      onValueChange={setOrderDate}
+                      formatStr="dd MMM yyyy"
+                      size="sm"
+                      placeholder="Select order date"
+                      required
+                      clearable={false}
+                      showPresets
+                      className="font-mono"
+                    />
+                    <p className="self-center text-[11px] leading-5 text-slate-500">
+                      Printed on the invoice and used for profit/loss reporting.
+                    </p>
+                  </div>
+                )}
 
                 <div className="space-y-2 pt-1">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -2168,13 +2232,15 @@ function LogisticsOrdersContent() {
                     <Badge
                       variant="outline"
                       className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-                        ord.status === "Delivered & Invoiced"
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                          : ord.status === "Out for Delivery"
-                            ? "border-blue-200 bg-blue-50 text-blue-700"
-                            : ord.status === "FEFO Allocated"
-                              ? "border-purple-200 bg-purple-50 text-purple-700"
-                              : "border-amber-200 bg-amber-50 text-amber-700"
+                        ord.status === "Cancelled"
+                          ? "border-slate-300 bg-slate-100 text-slate-600"
+                          : ord.status === "Delivered & Invoiced"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : ord.status === "Out for Delivery"
+                              ? "border-blue-200 bg-blue-50 text-blue-700"
+                              : ord.status === "FEFO Allocated"
+                                ? "border-purple-200 bg-purple-50 text-purple-700"
+                                : "border-amber-200 bg-amber-50 text-amber-700"
                       }`}
                     >
                       {ord.status}
@@ -2245,39 +2311,43 @@ function LogisticsOrdersContent() {
 </PermissionGate>
                         )}
 
-                        {ord.status === "FEFO Allocated" && (
-                          <DropdownMenuItem
-                            onClick={() =>
-                              handleUpdateStatus(ord.id, "Out for Delivery")
-                            }
-                            className="cursor-pointer text-xs text-[#0090FF]"
-                          >
-                            <CheckCircle2 className="mr-2 h-3.5 w-3.5" />
-                            Dispatch on Route
-                          </DropdownMenuItem>
-                        )}
+                        <PermissionGate feature="Sales Orders" action="edit">
+                          {ord.status === "FEFO Allocated" && (
+                            <DropdownMenuItem
+                              onClick={() =>
+                                handleUpdateStatus(ord.id, "Out for Delivery")
+                              }
+                              className="cursor-pointer text-xs text-[#0090FF]"
+                            >
+                              <CheckCircle2 className="mr-2 h-3.5 w-3.5" />
+                              Dispatch on Route
+                            </DropdownMenuItem>
+                          )}
 
-                        {ord.status === "Out for Delivery" && (
-                          <DropdownMenuItem
-                            onClick={() =>
-                              handleUpdateStatus(ord.id, "Delivered & Invoiced")
-                            }
-                            className="cursor-pointer text-xs font-semibold text-emerald-600"
-                          >
-                            <PackageCheck className="mr-2 h-3.5 w-3.5" />
-                            Mark Delivered & Invoiced
-                          </DropdownMenuItem>
-                        )}
+                          {ord.status === "Out for Delivery" && (
+                            <DropdownMenuItem
+                              onClick={() =>
+                                handleUpdateStatus(ord.id, "Delivered & Invoiced")
+                              }
+                              className="cursor-pointer text-xs font-semibold text-emerald-600"
+                            >
+                              <PackageCheck className="mr-2 h-3.5 w-3.5" />
+                              Mark Delivered & Invoiced
+                            </DropdownMenuItem>
+                          )}
 
-                        <DropdownMenuItem
-                          onClick={() =>
-                            handleUpdateStatus(ord.id, "Cancelled")
-                          }
-                          className="cursor-pointer text-xs text-amber-600"
-                        >
-                          <AlertTriangle className="mr-2 h-3.5 w-3.5" />
-                          Cancel Order
-                        </DropdownMenuItem>
+                          {ord.status !== "Cancelled" && (
+                            <DropdownMenuItem
+                              onClick={() =>
+                                handleUpdateStatus(ord.id, "Cancelled")
+                              }
+                              className="cursor-pointer text-xs text-amber-600"
+                            >
+                              <AlertTriangle className="mr-2 h-3.5 w-3.5" />
+                              Cancel Order
+                            </DropdownMenuItem>
+                          )}
+                        </PermissionGate>
 
                         <DropdownMenuSeparator />
                         <PermissionGate feature="Sales Orders" action="delete">
@@ -2311,91 +2381,90 @@ function LogisticsOrdersContent() {
 
       {/* 5. Invoice Preview & Actions Dialog */}
       <Dialog open={isInspectOpen} onOpenChange={setIsInspectOpen}>
-        <DialogContent className="flex max-h-[96vh] flex-col overflow-hidden rounded-2xl bg-white p-0 sm:max-w-[840px]">
+        <DialogContent
+          id="sales-order-invoice-print-dialog"
+          aria-describedby={undefined}
+          showCloseButton={false}
+          className="flex max-h-[96vh] w-[calc(100vw-2rem)] max-w-[1400px] flex-col overflow-hidden rounded-xl bg-white p-0"
+        >
           {selectedOrder && (
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 p-4 print:hidden">
-                <div className="flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-[#0090FF]" />
-                  <span className="text-xs font-bold text-slate-800">
+            <>
+              <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50 p-4 print:hidden sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <div>
+                  <DialogTitle className="text-xs font-bold text-slate-700">
                     Invoice Preview — {selectedOrder.invoiceNumber}
-                  </span>
+                  </DialogTitle>
+                  <DialogDescription className="mt-0.5 text-[11px] text-slate-500">
+                    Two print copies: INVOICE and OFFICE COPY.
+                  </DialogDescription>
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
                   <Button
                     size="sm"
                     disabled={isSavingOrder}
                     onClick={() => window.print()}
-                    className="h-8 gap-1.5 bg-[#0090FF] text-xs font-semibold text-white shadow-none hover:bg-[#0080e5]"
+                    className="h-8 cursor-pointer gap-1.5 bg-[#0090FF] text-xs font-semibold text-white shadow-none hover:bg-[#0080e5]"
                   >
                     <Printer className="h-3.5 w-3.5" />
-                    Print / Save PDF
+                    Print / Save as PDF
                   </Button>
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => setIsInspectOpen(false)}
-                    className="h-8 text-xs font-semibold text-slate-700"
+                    className="h-8 text-xs"
                   >
                     Close
                   </Button>
                 </div>
               </div>
 
-              {/* On-screen Preview */}
-              <div className="flex max-h-[78vh] flex-col items-start overflow-x-auto overflow-y-auto bg-slate-100/90 p-3 sm:p-6">
-                <div className="mx-auto w-full min-w-[640px] max-w-[760px] shrink-0 border border-slate-300 bg-white p-4 text-black shadow-md sm:p-8">
-                  <OrderInvoiceSheet
-                    order={selectedOrder}
-                    client={matchedClient}
-                    items={activeInvoiceRows}
-                    subtotal={inspectSubtotal}
-                    discountAmount={inspectDiscountAmount}
-                    grandTotal={inspectGrandTotal}
-                  />
+              <div className="flex-1 overflow-y-auto bg-slate-100 p-3 print:hidden sm:p-5">
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                  {["INVOICE", "OFFICE COPY"].map((copyLabel) => (
+                    <div
+                      key={copyLabel}
+                      className="min-w-0 rounded-lg border border-slate-300 bg-white p-3 shadow-sm sm:p-5"
+                    >
+                      {renderInvoiceCopy(copyLabel)}
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              {selectedOrder.status !== "Delivered & Invoiced" && (
-                <div className="flex justify-end border-t border-slate-200 bg-slate-50 p-3 print:hidden">
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      handleUpdateStatus(
-                        selectedOrder.id,
-                        "Delivered & Invoiced"
-                      )
-                      setIsInspectOpen(false)
-                    }}
-                    className="h-8 bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700"
-                  >
-                    Confirm Delivery & Complete Invoice
-                  </Button>
+              {selectedOrder.status !== "Delivered & Invoiced" &&
+                selectedOrder.status !== "Cancelled" && (
+                  <PermissionGate feature="Sales Orders" action="edit">
+                    <div className="flex justify-end border-t border-slate-200 bg-slate-50 p-3 print:hidden">
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          handleUpdateStatus(
+                            selectedOrder.id,
+                            "Delivered & Invoiced"
+                          )
+                          setIsInspectOpen(false)
+                        }}
+                        className="h-8 bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700"
+                      >
+                        Confirm Delivery & Complete Invoice
+                      </Button>
+                    </div>
+                  </PermissionGate>
+                )}
+
+              <div id="sales-order-invoice-print-pages" className="hidden">
+                <div className="sales-order-invoice-page">
+                  {renderInvoiceCopy("INVOICE")}
                 </div>
-              )}
-            </div>
+                <div className="sales-order-invoice-page">
+                  {renderInvoiceCopy("OFFICE COPY")}
+                </div>
+              </div>
+            </>
           )}
         </DialogContent>
       </Dialog>
-
-      {/* 6. Isolated Standalone Printable Invoice Sheet */}
-      {selectedOrder && (
-        <div
-          id="print-standalone-invoice"
-          className="hidden bg-white p-0 font-sans text-black"
-        >
-          <div className="mx-auto w-full max-w-[760px] bg-white p-6 text-xs">
-            <OrderInvoiceSheet
-              order={selectedOrder}
-              client={matchedClient}
-              items={activeInvoiceRows}
-              subtotal={inspectSubtotal}
-              discountAmount={inspectDiscountAmount}
-              grandTotal={inspectGrandTotal}
-            />
-          </div>
-        </div>
-      )}
 
       {/* Global Delete Confirmation Modal */}
       <DeleteConfirmationModal

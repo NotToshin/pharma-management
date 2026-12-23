@@ -139,15 +139,17 @@ export async function receiveIndependentBatch(db: Db, input: ReceiveBatchInput) 
   });
 
   if (existingLot) {
+    const existingPurchasePrice =
+      Number(existingLot.purchasePrice ?? existingLot.unitPrice) || 0;
     const sameLot =
       sameMedicine(existingLot.brandName, product.brandName) &&
       existingLot.expiryDate === expiryDate &&
-      pricesMatch(existingLot.unitPrice, purchasePrice);
+      pricesMatch(existingPurchasePrice, purchasePrice);
 
     if (!sameLot) {
       throw new AppError(
         `Batch ${batchNumber} is already in stock for ${existingLot.brandName} ` +
-          `(expiry ${existingLot.expiryDate}, purchase price ৳${existingLot.unitPrice}). ` +
+          `(expiry ${existingLot.expiryDate}, purchase price ৳${existingPurchasePrice}). ` +
           `This receipt of ${product.brandName} has expiry ${expiryDate} at ৳${purchasePrice} ` +
           `and was not merged. Enter the batch number printed on this consignment.`,
         409
@@ -160,6 +162,7 @@ export async function receiveIndependentBatch(db: Db, input: ReceiveBatchInput) 
         availableUnits: { increment: quantity },
         productId: existingLot.productId || product.id,
         skuCode: product.skuCode,
+        purchasePrice,
       },
     });
 
@@ -210,6 +213,7 @@ export async function receiveIndependentBatch(db: Db, input: ReceiveBatchInput) 
       expiryDate,
       availableUnits: quantity,
       unitPrice: purchasePrice,
+      purchasePrice,
       warehouseBin,
       storageCondition,
     },

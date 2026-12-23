@@ -52,7 +52,7 @@ const ADMIN_ROLE_KEYS = new Set([
   "ADMINISTRATOR",
 ]);
 
-const isAdministrator = (user: AuthenticatedUser): boolean => {
+export const isAdministratorUser = (user: AuthenticatedUser): boolean => {
   if (isSuperAdminCode(user.role?.code)) return true;
   const keys = [roleKey(user.role?.code), roleKey(user.role?.name)];
   return keys.some((key) => ADMIN_ROLE_KEYS.has(key));
@@ -77,7 +77,7 @@ export const resolveCreatorScope = (
     throw new AppError("Authentication required.", 401);
   }
 
-  if (isAdministrator(user)) {
+  if (isAdministratorUser(user)) {
     return { unrestricted: true, ownerName: null };
   }
 
@@ -135,7 +135,7 @@ export const resolveDataScope = (user?: AuthenticatedUser | null): DataScope => 
     throw new AppError("Authentication required.", 401);
   }
 
-  if (isAdministrator(user)) {
+  if (isAdministratorUser(user)) {
     return { unrestricted: true, isMio: false, mioName: null };
   }
 

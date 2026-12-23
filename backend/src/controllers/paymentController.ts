@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { paymentService } from "../services/paymentService";
+import { accountLedgerService } from "../services/accountLedgerService";
 import { sendResponse } from "../utils/response";
 import { catchAsync } from "../utils/catchAsync";
 import { resolveCreatorScope } from "../services/dataScopeService";
@@ -8,6 +9,19 @@ export const getNextVoucherNumber = catchAsync(async (req: Request, res: Respons
   const nextCode = await paymentService.getNextVoucherNumber();
   sendResponse(res, 200, "Next voucher number generated", { nextVoucherNo: nextCode });
 });
+
+export const getSettlementAccountOptions = catchAsync(
+  async (_req: Request, res: Response) => {
+    const options = await accountLedgerService.getAccountOptions();
+    res.setHeader("Cache-Control", "no-store");
+    sendResponse(
+      res,
+      200,
+      "Settlement account options retrieved successfully",
+      options
+    );
+  }
+);
 
 export const getVoucherMetrics = catchAsync(async (req: Request, res: Response) => {
   const metrics = await paymentService.getVoucherMetrics(resolveCreatorScope(req.user));
@@ -32,7 +46,11 @@ export const createVoucher = catchAsync(async (req: Request, res: Response) => {
   const actorName =
     req.user!.name;
 
-  const newVoucher = await paymentService.createVoucher(req.body, actorName);
+  const newVoucher = await paymentService.createVoucher(
+    req.body,
+    actorName,
+    resolveCreatorScope(req.user)
+  );
   sendResponse(res, 201, "Payment voucher created successfully", newVoucher);
 });
 

@@ -32,14 +32,14 @@ const MODULE = "Bank Accounts Ledger";
 
 router.use(authGuard);
 
-// Minimal account picker payload for collections/payments/salary forms.
+// Minimal account picker payload for collections/salary/supplier forms.
+// The Payments settle flow uses its administrator-only account picker.
 router.get(
   "/accounts/options",
   requirePermission(
     [
       "Bank Accounts Ledger",
       "Delivery Cash Collections",
-      "Payments",
       "Salary",
       "Wholesale Purchase Orders",
       "Supplier Payments",

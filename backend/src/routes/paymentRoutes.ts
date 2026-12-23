@@ -5,11 +5,16 @@ import {
   deleteVoucher,
   getAllVouchers,
   getNextVoucherNumber,
+  getSettlementAccountOptions,
   getVoucherById,
   getVoucherMetrics,
   updateVoucher,
 } from "../controllers/paymentController";
-import { authGuard, requirePermission } from "../middlewares/authGuard";
+import {
+  authGuard,
+  requireAdministrator,
+  requirePermission,
+} from "../middlewares/authGuard";
 import { validate, validateBody, validateParams, validateQuery } from "../utils/validate";
 import {
   authorizeVoucherSchema,
@@ -27,6 +32,12 @@ router.use(authGuard);
 
 router.get("/metrics", requirePermission(MODULE, "read"), getVoucherMetrics);
 router.get("/next-number", requirePermission(MODULE, "create"), getNextVoucherNumber);
+router.get(
+  "/settlement-accounts",
+  requirePermission(MODULE, "read"),
+  requireAdministrator,
+  getSettlementAccountOptions
+);
 router.get(
   "/",
   requirePermission(MODULE, "read"),
@@ -53,7 +64,8 @@ router.put(
 );
 router.post(
   "/:id/authorize",
-  requirePermission(MODULE, "specialGranted"),
+  requirePermission(MODULE, "read"),
+  requireAdministrator,
   validate(authorizeVoucherSchema),
   authorizeVoucher
 );

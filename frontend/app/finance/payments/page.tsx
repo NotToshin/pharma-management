@@ -5,6 +5,9 @@ import PermissionGate from "@/components/permission-gate"
 import * as React from "react"
 import { SkeletonTableRows } from "@/components/ui/skeleton"
 import { API_URL, apiFetch } from "@/lib/api"
+import { isAdministratorUser } from "@/lib/auth"
+import { usePermission } from "@/hooks/usePermission"
+import { ExpenseVoucherSheet } from "@/components/finance/expense-voucher-sheet"
 import {
   ServerListPagination,
   ServerListToolbar,
@@ -58,7 +61,6 @@ import {
   AlertCircle,
   FileText,
   XCircle,
-  Users,
   Layers,
   ArrowUpRight,
   Calculator,
@@ -72,8 +74,8 @@ export interface ExpenseVoucher {
   wholesalerId?: string | null
   poNumber?: string | null
   category: string
-  fundingSource: "Cash Safe" | "Bank Account"
-  sourceDetail: string
+  fundingSource?: string | null
+  sourceDetail?: string | null
   financialAccountId?: string | null
   paymentMethod?: string
   chequeNumber?: string | null
@@ -117,68 +119,14 @@ const EXPENSE_CATEGORIES = [
   "Software & IT",
 ] as const
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-}
-
 function formatParticularsSummary(lineItems: ExpenseVoucherLineItem[]): string {
   return lineItems.map((i) => `${i.itemName} × ${i.quantity}`).join(", ")
-}
-
-function buildParticularsTableRows(
-  record: ExpenseVoucher,
-  lineItems: ExpenseVoucherLineItem[],
-  gross: number
-): string {
-  if (lineItems.length > 0) {
-    return lineItems
-      .map((item) => {
-        const lineAmt =
-          item.lineTotalBDT != null
-            ? item.lineTotalBDT
-            : item.unitCostBDT != null
-              ? item.unitCostBDT * item.quantity
-              : null
-        return `
-                <tr>
-                  <td>
-                    <strong>${escapeHtml(item.itemName)}</strong>
-                    <div style="color: #475569; margin-top: 4px;">Quantity: ${item.quantity}</div>
-                  </td>
-                  <td style="text-align: right; font-family: monospace; font-weight: 600;">
-                    ${lineAmt != null ? `৳${lineAmt.toLocaleString("en-IN")}` : "—"}
-                  </td>
-                </tr>`
-      })
-      .join("")
-  }
-
-  return `
-                <tr>
-                  <td>
-                    <strong>Expense for ${escapeHtml(record.payeeName)}</strong>
-                    <div style="color: #475569; margin-top: 4px;">General operating expenditure</div>
-                  </td>
-                  <td style="text-align: right; font-family: monospace; font-weight: 700; font-size: 13px;">
-                    ৳${gross.toLocaleString("en-IN")}/-
-                  </td>
-                </tr>`
 }
 
 export interface FinancialAccount {
   id: string
   accountTitle: string
   category: "BANK" | "CASH"
-  institution: string
-  accountNumber: string
-  branch: string
-  accountClass: string
-  balance: number
-  isActive: boolean
 }
 
 export interface VoucherMetrics {
@@ -194,76 +142,81 @@ export interface VoucherMetrics {
   fundingSourceBreakdown: Array<{ source: string; count: number; amount: number }>
 }
 
-function numberToWordsBDT(num: number): string {
-  if (num === 0) return "Zero Taka Only"
-  const a = [
-    "",
-    "One",
-    "Two",
-    "Three",
-    "Four",
-    "Five",
-    "Six",
-    "Seven",
-    "Eight",
-    "Nine",
-    "Ten",
-    "Eleven",
-    "Twelve",
-    "Thirteen",
-    "Fourteen",
-    "Fifteen",
-    "Sixteen",
-    "Seventeen",
-    "Eighteen",
-    "Nineteen",
-  ]
-  const b = [
-    "",
-    "",
-    "Twenty",
-    "Thirty",
-    "Forty",
-    "Fifty",
-    "Sixty",
-    "Seventy",
-    "Eighty",
-    "Ninety",
-  ]
-
-  function inWords(n: number): string {
-    if (n < 20) return a[n]
-    if (n < 100)
-      return b[Math.floor(n / 10)] + (n % 10 !== 0 ? " " + a[n % 10] : "")
-    if (n < 1000)
-      return (
-        a[Math.floor(n / 100)] +
-        " Hundred" +
-        (n % 100 !== 0 ? " and " + inWords(n % 100) : "")
-      )
-    if (n < 100000)
-      return (
-        inWords(Math.floor(n / 1000)) +
-        " Thousand" +
-        (n % 1000 !== 0 ? " " + inWords(n % 1000) : "")
-      )
-    if (n < 10000000)
-      return (
-        inWords(Math.floor(n / 100000)) +
-        " Lac" +
-        (n % 100000 !== 0 ? " " + inWords(n % 100000) : "")
-      )
-    return (
-      inWords(Math.floor(n / 10000000)) +
-      " Crore" +
-      (n % 10000000 !== 0 ? " " + inWords(n % 10000000) : "")
-    )
-  }
-
-  return inWords(Math.floor(num)).trim() + " Taka Only"
+const EXPENSE_VOUCHER_PRINT_STYLES = `
+@page {
+  size: A4 portrait;
+  margin: 8mm;
 }
 
+@media print {
+  html:has(#expense-voucher-print-dialog),
+  body:has(#expense-voucher-print-dialog) {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body:has(#expense-voucher-print-dialog) > :not(#expense-voucher-print-dialog) {
+    display: none !important;
+  }
+
+  #expense-voucher-print-dialog {
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+    translate: none !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    animation: none !important;
+    background: #ffffff !important;
+  }
+
+  #expense-voucher-print-dialog .print\\:hidden {
+    display: none !important;
+  }
+
+  #expense-voucher-print-pages {
+    display: block !important;
+  }
+
+  #expense-voucher-print-pages .expense-voucher-page {
+    display: block !important;
+    break-after: page;
+    page-break-after: always;
+    background: #ffffff !important;
+  }
+
+  #expense-voucher-print-pages .expense-voucher-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  #expense-voucher-print-pages table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  #expense-voucher-print-pages tr {
+    page-break-inside: avoid !important;
+  }
+}
+`
+
 export default function GeneralPaymentsPage() {
+  const { user: sessionUser, ready: permissionReady } = usePermission()
+  const isAdmin = isAdministratorUser(sessionUser)
+
   const [vouchers, setVouchers] = React.useState<ExpenseVoucher[]>([])
   const [accounts, setAccounts] = React.useState<FinancialAccount[]>([])
   const [metrics, setMetrics] = React.useState<VoucherMetrics | null>(null)
@@ -286,7 +239,7 @@ export default function GeneralPaymentsPage() {
   const [totalCount, setTotalCount] = React.useState(0)
 
   // Apply a quick tab as server-side filters
-  const applyTab = (tab: "all" | "pending" | "disbursed" | "staff") => {
+  const applyTab = (tab: "all" | "pending" | "disbursed") => {
     if (tab === "all") {
       listQuery.setFilter("status", "all")
       listQuery.setFilter("category", "all")
@@ -295,22 +248,17 @@ export default function GeneralPaymentsPage() {
       listQuery.setFilter("status", "Pending Approval,Approved")
       listQuery.setFilter("category", "all")
       listQuery.setFilter("payeeType", "all")
-    } else if (tab === "disbursed") {
+    } else {
       listQuery.setFilter("status", "Disbursed")
       listQuery.setFilter("category", "all")
-      listQuery.setFilter("payeeType", "all")
-    } else {
-      listQuery.setFilter("category", "Staff Welfare & Meals")
-      listQuery.setFilter("status", "all")
       listQuery.setFilter("payeeType", "all")
     }
   }
 
-  const activeTab: "all" | "pending" | "disbursed" | "staff" = (() => {
+  const activeTab: "all" | "pending" | "disbursed" = (() => {
     const f = listQuery.filters
     if (f.status === "Pending Approval,Approved") return "pending"
     if (f.status === "Disbursed") return "disbursed"
-    if (f.category === "Staff Welfare & Meals") return "staff"
     return "all"
   })()
 
@@ -325,14 +273,6 @@ export default function GeneralPaymentsPage() {
     wholesalerId: "",
     poNumber: "",
     category: "Office & Administration",
-    fundingSource: "Bank Account" as "Cash Safe" | "Bank Account",
-    sourceDetail: "",
-    financialAccountId: "",
-    paymentMethod: "BEFTN / RTGS",
-    chequeNumber: "",
-    grossAmount: 0,
-    tdsRate: 0,
-    vdsRate: 0,
     amount: 0,
     paymentDate: new Date().toLocaleDateString("en-GB", {
       day: "2-digit",
@@ -340,13 +280,14 @@ export default function GeneralPaymentsPage() {
       year: "numeric",
     }),
     notes: "",
-    status: "Disbursed" as "Draft" | "Pending Approval" | "Approved" | "Disbursed" | "Rejected",
   })
 
-  // Authorization / Maker-Checker Modal
+  // Settlement / Authorization Modal
   const [authTarget, setAuthTarget] = React.useState<ExpenseVoucher | null>(null)
   const [isAuthOpen, setIsAuthOpen] = React.useState(false)
-  const [authAction, setAuthAction] = React.useState<"approve" | "disburse" | "reject">("disburse")
+  const [authAction, setAuthAction] = React.useState<"disburse" | "reject">("disburse")
+  const [authFundingSource, setAuthFundingSource] = React.useState<"Bank Account" | "Cash Safe">("Bank Account")
+  const [authPaymentMethod, setAuthPaymentMethod] = React.useState("BEFTN / RTGS")
   const [authChequeNo, setAuthChequeNo] = React.useState("")
   const [authAccountId, setAuthAccountId] = React.useState("")
   const [authRejectionReason, setAuthRejectionReason] = React.useState("")
@@ -356,6 +297,8 @@ export default function GeneralPaymentsPage() {
   const [printTarget, setPrintTarget] = React.useState<ExpenseVoucher | null>(null)
   const [printParticulars, setPrintParticulars] = React.useState<ExpenseVoucherLineItem[]>([])
   const [isPrintOpen, setIsPrintOpen] = React.useState(false)
+  const [isPrintLoading, setIsPrintLoading] = React.useState(false)
+  const [autoPrint, setAutoPrint] = React.useState(false)
 
   // Global Delete Modal State
   const [voucherToDelete, setVoucherToDelete] = React.useState<ExpenseVoucher | null>(null)
@@ -371,7 +314,9 @@ export default function GeneralPaymentsPage() {
       const [vouchersRes, metricsRes, accountsRes] = await Promise.all([
         apiFetch(`/payments?${listQuery.queryKey}`),
         apiFetch("/payments/metrics"),
-        apiFetch("/account-ledger/accounts/options"),
+        isAdmin
+          ? apiFetch("/payments/settlement-accounts")
+          : Promise.resolve(null),
       ])
 
       if (vouchersRes.ok) {
@@ -387,9 +332,11 @@ export default function GeneralPaymentsPage() {
         setMetrics(json.data || null)
       }
 
-      if (accountsRes.ok) {
+      if (accountsRes?.ok) {
         const json = await accountsRes.json()
         setAccounts(json.data || [])
+      } else if (!isAdmin) {
+        setAccounts([])
       }
 
     } catch (err) {
@@ -399,11 +346,12 @@ export default function GeneralPaymentsPage() {
       setIsLoading(false)
       setIsRefreshing(false)
     }
-  }, [listQuery.queryKey])
+  }, [listQuery.queryKey, isAdmin])
 
   React.useEffect(() => {
+    if (!permissionReady) return
     loadData()
-  }, [loadData])
+  }, [permissionReady, loadData])
 
   const resolveExpenditureParticulars = React.useCallback(
     async (record: ExpenseVoucher): Promise<ExpenseVoucherLineItem[]> => {
@@ -449,335 +397,56 @@ export default function GeneralPaymentsPage() {
   React.useEffect(() => {
     if (!isPrintOpen || !printTarget) {
       setPrintParticulars([])
+      setIsPrintLoading(false)
       return
     }
 
     let cancelled = false
-    resolveExpenditureParticulars(printTarget).then((items) => {
-      if (!cancelled) setPrintParticulars(items)
-    })
+    setIsPrintLoading(true)
+    resolveExpenditureParticulars(printTarget)
+      .then((items) => {
+        if (!cancelled) setPrintParticulars(items)
+      })
+      .catch(() => {
+        if (!cancelled) setPrintParticulars([])
+      })
+      .finally(() => {
+        if (!cancelled) setIsPrintLoading(false)
+      })
 
     return () => {
       cancelled = true
     }
   }, [isPrintOpen, printTarget, resolveExpenditureParticulars])
 
-  // Recalculate TDS, VDS and Net Amount dynamically in Form
-  const handleTaxCalculation = (
-    gross: number,
-    tdsR: number,
-    vdsR: number
-  ) => {
-    const grossVal = Math.max(0, gross)
-    const tdsAmt = Number(((grossVal * (tdsR || 0)) / 100).toFixed(2))
-    const vdsAmt = Number(((grossVal * (vdsR || 0)) / 100).toFixed(2))
-    const net = Number(Math.max(0, grossVal - tdsAmt - vdsAmt).toFixed(2))
+  React.useEffect(() => {
+    if (!autoPrint || !isPrintOpen || !printTarget || isPrintLoading) return
 
-    setFormData((prev) => ({
-      ...prev,
-      grossAmount: grossVal,
-      tdsRate: tdsR,
-      vdsRate: vdsR,
-      amount: net > 0 ? net : grossVal,
-    }))
+    const timer = window.setTimeout(() => {
+      setAutoPrint(false)
+      window.print()
+    }, 400)
+
+    return () => window.clearTimeout(timer)
+  }, [autoPrint, isPrintOpen, printTarget, isPrintLoading])
+
+  const handlePrint = (record: ExpenseVoucher) => {
+    setIsPrintLoading(true)
+    setAutoPrint(true)
+    setPrintTarget(record)
+    setIsPrintOpen(true)
   }
 
-  // Hidden print iframe trigger
-  const handlePrint = async (
-    record: ExpenseVoucher,
-    particularsOverride?: ExpenseVoucherLineItem[]
-  ) => {
-    const lineItems =
-      particularsOverride ?? (await resolveExpenditureParticulars(record))
+  const handleOpenPreview = (record: ExpenseVoucher) => {
+    setAutoPrint(false)
+    setIsPrintLoading(true)
+    setPrintTarget(record)
+    setIsPrintOpen(true)
+  }
 
-    const printFrame = document.createElement("iframe")
-    printFrame.style.position = "fixed"
-    printFrame.style.right = "0"
-    printFrame.style.bottom = "0"
-    printFrame.style.width = "0"
-    printFrame.style.height = "0"
-    printFrame.style.border = "0"
-    document.body.appendChild(printFrame)
-
-    const doc = printFrame.contentWindow?.document
-    if (!doc) return
-
-    const gross = record.grossAmount || record.amount
-    const tds = record.tdsAmount || 0
-    const vds = record.vdsAmount || 0
-    const net = record.amount
-
-    doc.open()
-    doc.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Expense_${record.voucherNo}</title>
-          <style>
-            @page {
-              size: A4 portrait;
-              margin: 15mm;
-            }
-            * {
-              box-sizing: border-box;
-              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            }
-            body {
-              margin: 0;
-              padding: 0;
-              color: #0f172a;
-              background: #fff;
-              font-size: 13px;
-              line-height: 1.5;
-            }
-            .voucher-box {
-              border: 1px solid #cbd5e1;
-              border-radius: 8px;
-              padding: 24px;
-            }
-            .header {
-              display: flex;
-              justify-content: space-between;
-              align-items: flex-start;
-              border-bottom: 2px solid #0f172a;
-              padding-bottom: 16px;
-            }
-            .company-name {
-              font-size: 20px;
-              font-weight: 800;
-              text-transform: uppercase;
-              letter-spacing: -0.5px;
-            }
-            .sub-title {
-              font-size: 11px;
-              color: #64748b;
-              margin-top: 2px;
-            }
-            .voucher-tag {
-              text-align: right;
-            }
-            .tag-badge {
-              display: inline-block;
-              font-size: 11px;
-              font-weight: 800;
-              border: 1px solid #0f172a;
-              padding: 2px 8px;
-              text-transform: uppercase;
-            }
-            .voucher-num {
-              font-family: monospace;
-              font-weight: 700;
-              color: #0090FF;
-              margin-top: 4px;
-            }
-            .meta-grid {
-              display: grid;
-              grid-template-columns: 1fr 1fr;
-              gap: 16px;
-              background: #f8fafc;
-              border: 1px solid #e2e8f0;
-              border-radius: 6px;
-              padding: 14px;
-              margin-top: 16px;
-            }
-            .meta-label {
-              font-size: 10px;
-              text-transform: uppercase;
-              font-weight: 700;
-              color: #64748b;
-            }
-            .meta-val {
-              font-weight: 600;
-              font-size: 13px;
-              margin-top: 2px;
-            }
-            .particulars-table {
-              width: 100%;
-              border-collapse: collapse;
-              margin-top: 20px;
-            }
-            .particulars-table th {
-              background: #f1f5f9;
-              text-align: left;
-              padding: 10px 12px;
-              border: 1px solid #cbd5e1;
-              font-size: 11px;
-              text-transform: uppercase;
-            }
-            .particulars-table td {
-              padding: 12px;
-              border: 1px solid #cbd5e1;
-              font-size: 12px;
-            }
-            .tax-table {
-              width: 100%;
-              border-collapse: collapse;
-              margin-top: 12px;
-            }
-            .tax-table td {
-              padding: 6px 12px;
-              font-size: 12px;
-              border-bottom: 1px dashed #e2e8f0;
-            }
-            .amount-box {
-              margin-top: 16px;
-              padding: 12px 16px;
-              background: #f8fafc;
-              border: 1px solid #e2e8f0;
-              border-radius: 6px;
-              display: flex;
-              justify-content: space-between;
-              align-items: center;
-            }
-            .signatures {
-              margin-top: 60px;
-              display: flex;
-              justify-content: space-between;
-              padding: 0 20px;
-            }
-            .sig-block {
-              text-align: center;
-              width: 180px;
-            }
-            .sig-line {
-              border-top: 1px solid #475569;
-              margin-bottom: 6px;
-            }
-            .sig-title {
-              font-weight: 700;
-              font-size: 11px;
-            }
-            .sig-sub {
-              font-size: 10px;
-              color: #64748b;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="voucher-box">
-            <div class="header">
-              <div>
-                <div class="company-name">AK PHARMA MANAGEMENT</div>
-                <div class="sub-title">Operating Expenses</div>
-                <div class="sub-title">Plot 14, Sector 7, Uttara Commercial Area, Dhaka • DGDA Lic: DL-PH-2026-88</div>
-              </div>
-              <div class="voucher-tag">
-                <div class="tag-badge">Official Expense Record</div>
-                <div class="voucher-num">${record.voucherNo}</div>
-                <div class="sub-title" style="font-family: monospace;">Date: ${record.paymentDate}</div>
-              </div>
-            </div>
-
-            <div class="meta-grid">
-              <div>
-                <div class="meta-label">Payee / Beneficiary</div>
-                <div class="meta-val">${record.payeeName}</div>
-                <div class="meta-label" style="margin-top: 8px;">Classification / Payee Type</div>
-                <div class="meta-val">${record.category} (${record.payeeType || "Vendor / General"})</div>
-                ${record.poNumber ? `<div class="meta-label" style="margin-top: 8px;">Purchase Order Reference</div><div class="meta-val">${record.poNumber}</div>` : ""}
-              </div>
-              <div>
-                <div class="meta-label">Funding Account / Source</div>
-                <div class="meta-val">${record.sourceDetail} (${record.fundingSource})</div>
-                <div class="meta-label" style="margin-top: 8px;">Expense Method</div>
-                <div class="meta-val">${record.paymentMethod || "Cash"} ${record.chequeNumber ? `• Cheque/Ref: ${record.chequeNumber}` : ""}</div>
-                <div class="meta-label" style="margin-top: 8px;">Expense Status</div>
-                <div class="meta-val" style="color: ${record.status === "Disbursed" ? "#059669" : "#d97706"}; font-weight: 700;">
-                  ${record.status === "Disbursed" ? "Posted" : record.status}
-                </div>
-              </div>
-            </div>
-
-            <table class="particulars-table">
-              <thead>
-                <tr>
-                  <th>Item / Product Purchased</th>
-                  ${lineItems.length > 0 ? `<th style="width: 90px; text-align: center;">Qty</th>` : ""}
-                  <th style="width: 160px; text-align: right;">Amount (BDT)</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${
-                  lineItems.length > 0
-                    ? lineItems
-                        .map((item) => {
-                          const lineAmt =
-                            item.lineTotalBDT != null
-                              ? item.lineTotalBDT
-                              : item.unitCostBDT != null
-                                ? item.unitCostBDT * item.quantity
-                                : null
-                          return `
-                <tr>
-                  <td><strong>${escapeHtml(item.itemName)}</strong></td>
-                  <td style="text-align: center; font-family: monospace; font-weight: 600;">${item.quantity}</td>
-                  <td style="text-align: right; font-family: monospace; font-weight: 600;">
-                    ${lineAmt != null ? `৳${lineAmt.toLocaleString("en-IN")}` : "—"}
-                  </td>
-                </tr>`
-                        })
-                        .join("")
-                    : buildParticularsTableRows(record, lineItems, gross)
-                }
-              </tbody>
-            </table>
-
-            <table class="tax-table">
-              <tbody>
-                <tr>
-                  <td style="color: #64748b;">Gross Expense</td>
-                  <td style="text-align: right; font-family: monospace; font-weight: 600;">৳${gross.toLocaleString("en-IN")}</td>
-                </tr>
-                <tr>
-                  <td style="color: #64748b;">Less: Tax Deducted at Source (TDS ${record.tdsRate || 0}%)</td>
-                  <td style="text-align: right; font-family: monospace; color: #dc2626;">- ৳${tds.toLocaleString("en-IN")}</td>
-                </tr>
-                <tr>
-                  <td style="color: #64748b;">Less: VAT Deducted at Source (VDS ${record.vdsRate || 0}%)</td>
-                  <td style="text-align: right; font-family: monospace; color: #dc2626;">- ৳${vds.toLocaleString("en-IN")}</td>
-                </tr>
-                <tr style="font-weight: 700; background: #f8fafc; font-size: 13px;">
-                  <td>Net Expense</td>
-                  <td style="text-align: right; font-family: monospace; color: #059669; font-size: 15px;">৳${net.toLocaleString("en-IN")}/-</td>
-                </tr>
-              </tbody>
-            </table>
-
-            <div class="amount-box">
-              <span style="color: #64748b; font-size: 11px; font-weight: 600;">Net Amount in Words:</span>
-              <span style="font-weight: 700; font-style: italic;">${numberToWordsBDT(net)}</span>
-            </div>
-
-            <div class="signatures">
-              <div class="sig-block">
-                <div class="sig-line"></div>
-                <div class="sig-title">${record.preparedBy || "Accounts Officer"}</div>
-                <div class="sig-sub">Prepared By (Maker)</div>
-              </div>
-              <div class="sig-block">
-                <div class="sig-line"></div>
-                <div class="sig-title">${record.approvedBy || "Finance Controller"}</div>
-                <div class="sig-sub">Audit & Tax Check</div>
-              </div>
-              <div class="sig-block">
-                <div class="sig-line"></div>
-                <div class="sig-title">${record.disbursedBy || "Managing Director / CEO"}</div>
-                <div class="sig-sub">Final Cheque Sign-off</div>
-              </div>
-            </div>
-          </div>
-        </body>
-      </html>
-    `)
-    doc.close()
-
-    setTimeout(() => {
-      printFrame.contentWindow?.focus()
-      printFrame.contentWindow?.print()
-      setTimeout(() => {
-        document.body.removeChild(printFrame)
-      }, 1000)
-    }, 250)
+  const handleManualPrint = () => {
+    setAutoPrint(false)
+    window.print()
   }
 
   const handleOpenCreate = async () => {
@@ -794,23 +463,12 @@ export default function GeneralPaymentsPage() {
       nextSerial = `AKP-EXP-2026-${String(vouchers.length + 1).padStart(4, "0")}`
     }
 
-    // Default account if available
-    const defaultAcc = accounts.find((a) => a.category === "BANK") || accounts[0]
-
     setFormData({
       voucherNo: nextSerial,
       payeeName: "",
       wholesalerId: "",
       poNumber: "",
       category: "Office & Administration",
-      fundingSource: defaultAcc?.category === "CASH" ? "Cash Safe" : "Bank Account",
-      sourceDetail: defaultAcc?.institution || defaultAcc?.accountTitle || "",
-      financialAccountId: defaultAcc?.id || "",
-      paymentMethod: defaultAcc?.category === "CASH" ? "Cash" : "BEFTN / RTGS",
-      chequeNumber: "",
-      grossAmount: 0,
-      tdsRate: 0,
-      vdsRate: 0,
       amount: 0,
       paymentDate: new Date().toLocaleDateString("en-GB", {
         day: "2-digit",
@@ -818,7 +476,6 @@ export default function GeneralPaymentsPage() {
         year: "numeric",
       }),
       notes: "",
-      status: "Disbursed",
     })
 
     setIsFormOpen(true)
@@ -832,33 +489,11 @@ export default function GeneralPaymentsPage() {
       wholesalerId: v.wholesalerId || "",
       poNumber: v.poNumber || "",
       category: v.category,
-      fundingSource: v.fundingSource,
-      sourceDetail: v.sourceDetail,
-      financialAccountId: v.financialAccountId || "",
-      paymentMethod: v.paymentMethod || "Cash",
-      chequeNumber: v.chequeNumber || "",
-      grossAmount: v.grossAmount || v.amount,
-      tdsRate: v.tdsRate || 0,
-      vdsRate: v.vdsRate || 0,
       amount: v.amount,
       paymentDate: v.paymentDate,
       notes: v.notes || "",
-      status: v.status,
     })
     setIsFormOpen(true)
-  }
-
-  const handleSelectFinancialAccount = (accountId: string) => {
-    const acc = accounts.find((a) => a.id === accountId)
-    if (acc) {
-      setFormData((prev) => ({
-        ...prev,
-        financialAccountId: acc.id,
-        fundingSource: acc.category === "CASH" ? "Cash Safe" : "Bank Account",
-        sourceDetail: acc.accountTitle,
-        paymentMethod: acc.category === "CASH" ? "Cash" : (prev.paymentMethod === "Cash" ? "BEFTN / RTGS" : prev.paymentMethod),
-      }))
-    }
   }
 
   const handleSaveForm = async (e: React.FormEvent) => {
@@ -880,27 +515,24 @@ export default function GeneralPaymentsPage() {
     }
 
     setIsSubmittingForm(true)
-    const toastId = toast.loading(editingId ? "Updating expense..." : "Saving expense...")
+    const toastId = toast.loading(
+      editingId ? "Updating expense..." : "Submitting expense request..."
+    )
 
     try {
+      const amount = Number(formData.amount)
       const payload = {
         voucherNo: formData.voucherNo,
         payeeName: formData.payeeName.trim(),
         wholesalerId: formData.wholesalerId || undefined,
         poNumber: formData.poNumber ? formData.poNumber.trim() : undefined,
         category: formData.category,
-        fundingSource: formData.fundingSource,
-        sourceDetail: formData.sourceDetail,
-        financialAccountId: formData.financialAccountId || undefined,
-        paymentMethod: formData.paymentMethod,
-        chequeNumber: formData.chequeNumber ? formData.chequeNumber.trim() : undefined,
-        grossAmount: formData.grossAmount > 0 ? formData.grossAmount : formData.amount,
-        tdsRate: Number(formData.tdsRate) || 0,
-        vdsRate: Number(formData.vdsRate) || 0,
-        amount: Number(formData.amount),
+        amount,
+        grossAmount: amount,
+        tdsRate: 0,
+        vdsRate: 0,
         paymentDate: formData.paymentDate,
         notes: formData.notes,
-        status: formData.status,
       }
 
       const res = await apiFetch(editingId ? `/payments/${editingId}` : "/payments", {
@@ -916,7 +548,7 @@ export default function GeneralPaymentsPage() {
       toast.success(
         editingId
           ? `Expense ${formData.voucherNo} updated.`
-          : `Expense ${formData.voucherNo} recorded.`,
+          : `Expense ${formData.voucherNo} submitted for administrator approval.`,
         { id: toastId }
       )
 
@@ -935,16 +567,75 @@ export default function GeneralPaymentsPage() {
     setAuthTarget(voucher)
     setAuthAction("disburse")
     setAuthChequeNo(voucher.chequeNumber || "")
-    setAuthAccountId(voucher.financialAccountId || "")
     setAuthRejectionReason("")
+
+    const account =
+      accounts.find((item) => item.id === voucher.financialAccountId) ||
+      accounts.find((item) =>
+        voucher.fundingSource === "Cash Safe"
+          ? item.category === "CASH"
+          : item.category === "BANK"
+      ) ||
+      accounts.find((item) => item.category === "BANK") ||
+      accounts[0]
+    const fundingSource: "Bank Account" | "Cash Safe" =
+      account?.category === "CASH" ? "Cash Safe" : "Bank Account"
+    setAuthFundingSource(fundingSource)
+    setAuthAccountId(account?.id || "")
+    setAuthPaymentMethod(
+      voucher.paymentMethod ||
+        (fundingSource === "Cash Safe" ? "Cash" : "BEFTN / RTGS")
+    )
     setIsAuthOpen(true)
+  }
+
+  const handleAuthFundingSourceChange = (value: "Bank Account" | "Cash Safe") => {
+    setAuthFundingSource(value)
+    const matchingAccount = accounts.find((item) =>
+      value === "Cash Safe" ? item.category === "CASH" : item.category === "BANK"
+    )
+    setAuthAccountId(matchingAccount?.id || "")
+    setAuthPaymentMethod(value === "Cash Safe" ? "Cash" : "BEFTN / RTGS")
+  }
+
+  const handleAuthAccountChange = (accountId: string) => {
+    setAuthAccountId(accountId)
+    const account = accounts.find((item) => item.id === accountId)
+    if (!account) return
+    const fundingSource: "Bank Account" | "Cash Safe" =
+      account.category === "CASH" ? "Cash Safe" : "Bank Account"
+    setAuthFundingSource(fundingSource)
+    setAuthPaymentMethod((current) => {
+      const validMethods =
+        fundingSource === "Cash Safe"
+          ? ["Cash", "Petty Cash Voucher"]
+          : ["BEFTN / RTGS", "Cheque", "Pay Order"]
+      return validMethods.includes(current)
+        ? current
+        : fundingSource === "Cash Safe"
+          ? "Cash"
+          : "BEFTN / RTGS"
+    })
   }
 
   const handleExecuteAuthorization = async () => {
     if (!authTarget) return
 
+    if (authAction === "disburse" && !authAccountId) {
+      toast.error("Select the bank or cash account this expense is paid from.")
+      return
+    }
+    if (authAction === "reject" && !authRejectionReason.trim()) {
+      toast.error("Enter a reason for rejecting this expense.")
+      return
+    }
+
     setIsAuthorizing(true)
-    const toastId = toast.loading(`Executing ${authAction} for voucher ${authTarget.voucherNo}...`)
+    const toastId = toast.loading(
+      authAction === "disburse"
+        ? `Settling expense ${authTarget.voucherNo}...`
+        : `Rejecting expense ${authTarget.voucherNo}...`
+    )
 
     try {
       const res = await apiFetch(`/payments/${authTarget.id}/authorize`, {
@@ -953,6 +644,7 @@ export default function GeneralPaymentsPage() {
           action: authAction,
           chequeNumber: authChequeNo || undefined,
           financialAccountId: authAccountId || undefined,
+          paymentMethod: authAction === "disburse" ? authPaymentMethod : undefined,
           rejectionReason: authAction === "reject" ? authRejectionReason : undefined,
         }),
       })
@@ -964,9 +656,7 @@ export default function GeneralPaymentsPage() {
 
       toast.success(
         authAction === "disburse"
-          ? `Expense ${authTarget.voucherNo} posted.`
-          : authAction === "approve"
-          ? `Expense ${authTarget.voucherNo} approved.`
+          ? `Expense ${authTarget.voucherNo} settled and posted.`
           : `Expense ${authTarget.voucherNo} rejected.`,
         { id: toastId }
       )
@@ -1030,10 +720,14 @@ export default function GeneralPaymentsPage() {
       "VDS Rate (%)": v.vdsRate || 0,
       "VDS Amount (BDT)": v.vdsAmount || 0,
       "Net Expense (BDT)": v.amount,
-      "Funding Channel": v.fundingSource,
-      "Source Detail": v.sourceDetail,
-      "Expense Method": v.paymentMethod || "Cash",
-      "Cheque / Instrument #": v.chequeNumber || "N/A",
+      ...(isAdmin
+        ? {
+            "Funding Channel": v.fundingSource || "Awaiting settlement",
+            "Source Detail": v.sourceDetail || "Pending settlement",
+            "Expense Method": v.paymentMethod || "Pending settlement",
+            "Cheque / Instrument #": v.chequeNumber || "N/A",
+          }
+        : {}),
       "Approved By": v.approvedBy || "Pending",
       Notes: v.notes || "",
     }))
@@ -1068,8 +762,28 @@ export default function GeneralPaymentsPage() {
   const totalVds = metrics?.totalVdsWithheldBDT ?? vouchers
     .reduce((acc, curr) => acc + (curr.vdsAmount || 0), 0)
 
+  const renderExpenseCopy = (copyLabel: string) => {
+    if (!printTarget) return null
+    return (
+      <ExpenseVoucherSheet
+        record={printTarget}
+        particulars={printParticulars}
+        copyLabel={copyLabel}
+        logoSrc="/horizontal-logo-motto.svg"
+        showSettlementDetails={isAdmin}
+      />
+    )
+  }
+
   return (
     <div className="mx-auto max-w-[1420px] space-y-6 pb-20 font-sans text-neutral-900">
+      <style dangerouslySetInnerHTML={{ __html: EXPENSE_VOUCHER_PRINT_STYLES }} />
+      <img
+        src="/horizontal-logo-motto.svg"
+        alt=""
+        aria-hidden="true"
+        className="hidden"
+      />
       {/* 1. Header Toolbar */}
       <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div>
@@ -1083,7 +797,7 @@ export default function GeneralPaymentsPage() {
             Expenses
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
-            Record operating expenses for staff welfare, facilities, and other payees, including tax and VDS where they apply.
+            Submit operating expenses for approval. Administrators review requests and settle them from a bank or cash account.
           </p>
         </div>
 
@@ -1190,6 +904,7 @@ export default function GeneralPaymentsPage() {
         </Card>
 </PermissionGate>
 
+{isAdmin && (
 <PermissionGate feature="Payments" action="overview:safes">
 <Card className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
@@ -1210,6 +925,7 @@ export default function GeneralPaymentsPage() {
           </div>
         </Card>
 </PermissionGate>
+)}
       </div>
 
       {/* 3. Quick Tabs & Filter Bar */}
@@ -1258,24 +974,17 @@ export default function GeneralPaymentsPage() {
             Posted Expenses
           </button>
 
-          <button
-            onClick={() => applyTab("staff")}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors ${
-              activeTab === "staff"
-                ? "bg-slate-700 text-white"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            <Users className="h-3 w-3 text-slate-500" />
-            Staff Welfare & TA/DA
-          </button>
         </div>
 
         {/* Server-driven search & filter controls */}
         <ServerListToolbar
           search={listQuery.search}
           onSearchChange={listQuery.setSearch}
-          searchPlaceholder="Search expense #, payee, reference, or notes..."
+          searchPlaceholder={
+            isAdmin
+              ? "Search expense #, payee, account, reference, or notes..."
+              : "Search expense #, payee, PO, or notes..."
+          }
           loading={isLoading}
           sort={{
             value: `${listQuery.sortBy}:${listQuery.sortOrder}`,
@@ -1308,10 +1017,10 @@ export default function GeneralPaymentsPage() {
                 })),
               ],
             },
-            {
+            ...(isAdmin ? [{
               id: "fundingSource",
               value: listQuery.filters.fundingSource || "all",
-              onValueChange: (value) => listQuery.setFilter("fundingSource", value),
+              onValueChange: (value: string) => listQuery.setFilter("fundingSource", value),
               placeholder: "All Funding",
               widthClassName: "w-[150px]",
               options: [
@@ -1319,7 +1028,7 @@ export default function GeneralPaymentsPage() {
                 { value: "Bank Account", label: "Corporate Bank" },
                 { value: "Cash Safe", label: "Cash Drawer / Safe" },
               ],
-            },
+            }] : []),
             {
               id: "status",
               value: listQuery.filters.status || "all",
@@ -1362,7 +1071,9 @@ export default function GeneralPaymentsPage() {
               <TableRow className="border-b border-slate-100 bg-slate-50/50 text-[11px] font-bold text-slate-600">
                 <TableHead className="py-3 pl-4">Expense & Date</TableHead>
                 <TableHead className="py-3">Payee & Particulars</TableHead>
-                <TableHead className="py-3">Category & Channel</TableHead>
+                <TableHead className="py-3">
+                  {isAdmin ? "Category & Channel" : "Category"}
+                </TableHead>
                 <TableHead className="py-3 text-right">Gross & Withholdings</TableHead>
                 <TableHead className="py-3 text-right">Net Expense (৳)</TableHead>
                 <TableHead className="py-3 text-center">Status</TableHead>
@@ -1387,6 +1098,7 @@ export default function GeneralPaymentsPage() {
                 vouchers.map((v) => {
                   const gross = v.grossAmount || v.amount
                   const hasTax = (v.tdsAmount && v.tdsAmount > 0) || (v.vdsAmount && v.vdsAmount > 0)
+                  const canCreatorModify = ["Draft", "Pending Approval", "Rejected"].includes(v.status)
 
                   return (
                     <TableRow
@@ -1433,15 +1145,22 @@ export default function GeneralPaymentsPage() {
                         >
                           {v.category}
                         </Badge>
-                        <div className="mt-1 flex items-center gap-1 text-[11px] font-medium text-slate-600">
-                          {v.fundingSource === "Cash Safe" ? (
-                            <Wallet className="h-3 w-3 text-emerald-600" />
-                          ) : (
-                            <Landmark className="h-3 w-3 text-blue-600" />
-                          )}
-                          <span className="truncate max-w-[170px]">{v.sourceDetail}</span>
-                        </div>
-                        {v.chequeNumber && (
+                        {isAdmin && (v.sourceDetail && v.sourceDetail !== "Pending settlement" ? (
+                          <div className="mt-1 flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                            {v.fundingSource === "Cash Safe" ? (
+                              <Wallet className="h-3 w-3 text-emerald-600" />
+                            ) : (
+                              <Landmark className="h-3 w-3 text-blue-600" />
+                            )}
+                            <span className="truncate max-w-[170px]">{v.sourceDetail}</span>
+                          </div>
+                        ) : (
+                          <div className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-600">
+                            <Clock className="h-3 w-3" />
+                            Awaiting settlement
+                          </div>
+                        ))}
+                        {isAdmin && v.chequeNumber && (
                           <span className="font-mono text-[10px] text-slate-400">
                             Ref: {v.chequeNumber}
                           </span>
@@ -1468,9 +1187,12 @@ export default function GeneralPaymentsPage() {
                         <span className="font-mono text-sm font-extrabold text-slate-900">
                           ৳{v.amount.toLocaleString("en-IN")}
                         </span>
-                        <div className="text-[10px] font-medium text-emerald-600">
-                          {v.paymentMethod || "Settled"}
-                        </div>
+                        {isAdmin && (
+                          <div className="text-[10px] font-medium text-emerald-600">
+                            {v.paymentMethod ||
+                              (v.status === "Disbursed" ? "Settled" : "Awaiting settlement")}
+                          </div>
+                        )}
                       </TableCell>
 
                       {/* 6. Status Badge */}
@@ -1501,26 +1223,21 @@ export default function GeneralPaymentsPage() {
                       {/* 7. Actions */}
                       <TableCell className="py-3.5 pr-4 text-right align-top">
                         <div className="flex items-center justify-end gap-1.5">
-                          {(v.status === "Pending Approval" || v.status === "Approved") && (
-                            <PermissionGate feature="Payments" action="special">
-<Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleOpenAuthModal(v)}
-                                className="h-7 border-amber-300 bg-amber-50/50 px-2 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
-                              >
-                                <ShieldCheck className="mr-1 h-3 w-3 text-amber-600" /> Review
-                              </Button>
-</PermissionGate>
+                          {isAdmin && ["Draft", "Pending Approval", "Approved"].includes(v.status) && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleOpenAuthModal(v)}
+                              className="h-7 border-emerald-300 bg-emerald-50 px-2 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                            >
+                              <Wallet className="mr-1 h-3 w-3 text-emerald-600" /> Settle
+                            </Button>
                           )}
 
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => {
-                              setPrintTarget(v)
-                              setIsPrintOpen(true)
-                            }}
+                            onClick={() => handleOpenPreview(v)}
                             className="h-7 border-slate-200 px-2 text-[11px] text-slate-700 hover:bg-slate-50"
                           >
                             <Receipt className="mr-1 h-3 w-3 text-[#0090FF]" /> View
@@ -1529,12 +1246,13 @@ export default function GeneralPaymentsPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => void handlePrint(v)}
+                            onClick={() => handlePrint(v)}
                             className="h-7 px-2 text-[11px] text-slate-700 hover:bg-slate-50"
                           >
                             <Printer className="mr-1 h-3 w-3 text-slate-500" /> Print
                           </Button>
 
+                          {(isAdmin || canCreatorModify) && (
                           <PermissionGate feature="Payments" action="edit">
 <Button
                               size="sm"
@@ -1545,7 +1263,9 @@ export default function GeneralPaymentsPage() {
                               <Pencil className="h-3 w-3 text-slate-400" />
                             </Button>
 </PermissionGate>
+                          )}
 
+                          {(isAdmin || canCreatorModify) && (
                           <PermissionGate feature="Payments" action="delete">
 <Button
                               size="sm"
@@ -1556,6 +1276,7 @@ export default function GeneralPaymentsPage() {
                               <Trash2 className="h-3 w-3" />
                             </Button>
 </PermissionGate>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -1586,10 +1307,10 @@ export default function GeneralPaymentsPage() {
               <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-[#0090FF]">
                 <Receipt className="h-4 w-4" />
               </span>
-              {editingId ? "Edit Expense" : "Record Expense"}
+              {editingId ? "Edit Expense Request" : "Record Expense Request"}
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
-              Record an operating expense, assign its category, and capture any tax withholding.
+              Submit an expense for administrator review and settlement. Payment details are added by the administrator when the expense is paid.
             </DialogDescription>
           </DialogHeader>
 
@@ -1663,267 +1384,45 @@ export default function GeneralPaymentsPage() {
               </div>
             </div>
 
-            {/* Optional Purchase Order Linking */}
-            <div className="space-y-1">
-              <Label className="text-xs font-medium text-slate-700">
-                Purchase Order / Requisition Ref (Optional)
-              </Label>
-              <Input
-                placeholder="e.g. AKP-PO-2026-0101"
-                value={formData.poNumber}
-                onChange={(e) => setFormData({ ...formData, poNumber: e.target.value })}
-                className="h-8 font-mono"
-              />
-            </div>
-
-            {/* Automated TDS / VDS Tax Calculator Card */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wide">
-                  <Calculator className="h-3.5 w-3.5 text-blue-600" />
-                  Statutory Tax Withholding (TDS & VDS)
-                </span>
-                <span className="text-[10px] text-slate-500 font-medium">
-                  Calculates the net expense after tax
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                <div className="space-y-1">
-                  <Label className="text-[11px] font-medium text-slate-600">
-                    Gross Amount (BDT) *
-                  </Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={formData.grossAmount || ""}
-                    onChange={(e) => {
-                      const val = Number(e.target.value) || 0
-                      handleTaxCalculation(val, formData.tdsRate, formData.vdsRate)
-                    }}
-                    required
-                    className="h-8 font-mono font-bold bg-white text-slate-900"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <Label className="text-[11px] font-medium text-slate-600">
-                    TDS Rate (%)
-                  </Label>
-                  <Select
-                    value={String(formData.tdsRate)}
-                    onValueChange={(val) => {
-                      const r = Number(val) || 0
-                      handleTaxCalculation(formData.grossAmount, r, formData.vdsRate)
-                    }}
-                  >
-                    <SelectTrigger className="h-8 bg-white font-mono text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="text-xs font-mono">
-                      <SelectItem value="0">0% (Nil)</SelectItem>
-                      <SelectItem value="2">2% (Goods supply)</SelectItem>
-                      <SelectItem value="3">3% (Raw Materials)</SelectItem>
-                      <SelectItem value="5">5% (Procurement)</SelectItem>
-                      <SelectItem value="10">10% (Honorarium/Prof)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label className="text-[11px] font-medium text-slate-600">
-                    VDS Rate (%)
-                  </Label>
-                  <Select
-                    value={String(formData.vdsRate)}
-                    onValueChange={(val) => {
-                      const r = Number(val) || 0
-                      handleTaxCalculation(formData.grossAmount, formData.tdsRate, r)
-                    }}
-                  >
-                    <SelectTrigger className="h-8 bg-white font-mono text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="text-xs font-mono">
-                      <SelectItem value="0">0% (Exempt)</SelectItem>
-                      <SelectItem value="5">5% (Standard VDS)</SelectItem>
-                      <SelectItem value="7.5">7.5% (Wholesale)</SelectItem>
-                      <SelectItem value="15">15% (Standard VAT)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {/* Dynamic Calculation Callout */}
-              <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-2.5 text-xs">
-                <div className="flex items-center gap-3">
-                  <div>
-                    <span className="block text-[10px] text-slate-400 uppercase font-semibold">TDS Deducted</span>
-                    <span className="font-mono font-bold text-rose-600">
-                      -৳{((formData.grossAmount * formData.tdsRate) / 100).toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] text-slate-400 uppercase font-semibold">VDS Deducted</span>
-                    <span className="font-mono font-bold text-purple-600">
-                      -৳{((formData.grossAmount * formData.vdsRate) / 100).toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="text-right">
-                  <span className="block text-[10px] text-slate-400 uppercase font-semibold">Net Expense (BDT)</span>
-                  <span className="font-mono text-base font-extrabold text-emerald-700">
-                    ৳{formData.amount.toLocaleString("en-IN")}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Funding Channel & Live Account Selection */}
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1">
-                  <Label className="text-xs font-medium text-slate-700">
-                    Paid From *
-                  </Label>
-                  <Select
-                    value={formData.fundingSource}
-                    onValueChange={(val: any) => {
-                      const matchingAccount = accounts.find((a) =>
-                        val === "Cash Safe" ? a.category === "CASH" : a.category === "BANK"
-                      )
-                      setFormData((prev) => ({
-                        ...prev,
-                        fundingSource: val,
-                        financialAccountId: matchingAccount?.id || prev.financialAccountId,
-                        sourceDetail: matchingAccount
-                          ? matchingAccount.accountTitle
-                          : val === "Cash Safe"
-                          ? "Cash Safe"
-                          : "Bank Account",
-                        paymentMethod: val === "Cash Safe" ? "Cash" : "BEFTN / RTGS",
-                      }))
-                    }}
-                  >
-                    <SelectTrigger className="h-8 bg-white">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="text-xs">
-                      <SelectItem value="Bank Account">Corporate Bank Account</SelectItem>
-                      <SelectItem value="Cash Safe">Physical Cash Drawer / Safe</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label className="text-xs font-medium text-slate-700">
-                    Expense Method *
-                  </Label>
-                  <Select
-                    value={formData.paymentMethod}
-                    onValueChange={(val) => setFormData({ ...formData, paymentMethod: val })}
-                  >
-                    <SelectTrigger className="h-8 bg-white">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="text-xs">
-                      {formData.fundingSource === "Cash Safe" ? (
-                        <>
-                          <SelectItem value="Cash">Cash Handover</SelectItem>
-                          <SelectItem value="Petty Cash Voucher">Petty Cash Voucher</SelectItem>
-                        </>
-                      ) : (
-                        <>
-                          <SelectItem value="BEFTN / RTGS">BEFTN / RTGS Online Transfer</SelectItem>
-                          <SelectItem value="Cheque">Corporate Account Cheque</SelectItem>
-                          <SelectItem value="Pay Order">Banker's Cheque / Pay Order</SelectItem>
-                        </>
-                      )}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              {/* Specific Financial Account Dropdown with Live Balance */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs font-medium text-slate-700">
-                    Account *
-                  </Label>
-                  <span className="text-[10px] text-slate-400">Balance updates when the expense is posted</span>
-                </div>
-
-                <Select
-                  value={formData.financialAccountId}
-                  onValueChange={handleSelectFinancialAccount}
-                >
-                  <SelectTrigger className="h-8 bg-white text-xs">
-                    <SelectValue placeholder="Select Source Account" />
-                  </SelectTrigger>
-                  <SelectContent className="text-xs">
-                    {accounts.length === 0 ? (
-                      <SelectItem value="default">
-                        {formData.sourceDetail}
-                      </SelectItem>
-                    ) : (
-                      accounts
-                        .filter((a) =>
-                          formData.fundingSource === "Cash Safe"
-                            ? a.category === "CASH"
-                            : a.category === "BANK"
-                        )
-                        .map((acc) => (
-                          <SelectItem key={acc.id} value={acc.id}>
-                            {acc.accountTitle}
-                          </SelectItem>
-                        ))
-                    )}
-                  </SelectContent>
-                </Select>
+                <Label className="text-xs font-medium text-slate-700">
+                  Amount (BDT) *
+                </Label>
+                <Input
+                  type="number"
+                  min="0"
+                  step="any"
+                  placeholder="0"
+                  value={formData.amount || ""}
+                  onChange={(e) =>
+                    setFormData({ ...formData, amount: Number(e.target.value) || 0 })
+                  }
+                  required
+                  className="h-8 font-mono font-bold"
+                />
               </div>
 
-              {/* Cheque / Instrument Reference */}
-              {formData.paymentMethod !== "Cash" && (
-                <div className="space-y-1">
-                  <Label className="text-xs font-medium text-slate-700">
-                    Cheque # / Bank Advice Reference
-                  </Label>
-                  <Input
-                    placeholder="e.g. CQ-10021 or RTGS Ref"
-                    value={formData.chequeNumber}
-                    onChange={(e) =>
-                      setFormData({ ...formData, chequeNumber: e.target.value })
-                    }
-                    className="h-8 font-mono"
-                  />
-                </div>
-              )}
+              <div className="space-y-1">
+                <Label className="text-xs font-medium text-slate-700">
+                  Purchase Order / Requisition Ref (Optional)
+                </Label>
+                <Input
+                  placeholder="e.g. AKP-PO-2026-0101"
+                  value={formData.poNumber}
+                  onChange={(e) => setFormData({ ...formData, poNumber: e.target.value })}
+                  className="h-8 font-mono"
+                />
+              </div>
             </div>
 
-            {/* Voucher Lifecycle Status (Maker-Checker Release Option) */}
-            <div className="space-y-1">
-              <Label className="text-xs font-medium text-slate-700">
-                Expense Status *
-              </Label>
-              <Select
-                value={formData.status}
-                onValueChange={(val: any) => setFormData({ ...formData, status: val })}
-              >
-                <SelectTrigger className="h-8 bg-white font-semibold">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="text-xs">
-                  <SelectItem value="Disbursed">
-                    Posted (record the expense now)
-                  </SelectItem>
-                  <SelectItem value="Pending Approval">
-                    Pending Clearance (Submit to Maker-Checker Queue)
-                  </SelectItem>
-                  <SelectItem value="Draft">Save as Draft (Unposted)</SelectItem>
-                </SelectContent>
-              </Select>
+            <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 text-[11px] text-blue-800">
+              <div className="flex items-start gap-2">
+                <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                <p>
+                  Submit this expense for administrator review. The administrator will approve and pay it from a bank or cash account during settlement.
+                </p>
+              </div>
             </div>
 
             {/* Notes / Particulars Description */}
@@ -1961,9 +1460,9 @@ export default function GeneralPaymentsPage() {
                     Saving...
                   </>
                 ) : editingId ? (
-                  "Save Expense"
+                  "Save Changes"
                 ) : (
-                  "Save Expense"
+                  "Submit Expense"
                 )}
               </Button>
             </DialogFooter>
@@ -1971,16 +1470,16 @@ export default function GeneralPaymentsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* 6. Maker-Checker Authorize Modal */}
+      {/* 6. Settlement Modal */}
       <Dialog open={isAuthOpen} onOpenChange={setIsAuthOpen}>
-        <DialogContent className="rounded-2xl bg-white sm:max-w-[480px] shadow-2xl p-6">
+        <DialogContent className="rounded-2xl bg-white sm:max-w-[520px] shadow-2xl p-6">
           <DialogHeader>
             <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-amber-600" />
-              Approve Expense
+              <ShieldCheck className="h-5 w-5 text-emerald-600" />
+              Settle Expense
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
-              Review this expense, then post it, approve it, or send it back.
+              Approve this expense request and pay it from a selected bank or cash account.
             </DialogDescription>
           </DialogHeader>
 
@@ -2000,54 +1499,40 @@ export default function GeneralPaymentsPage() {
                     </span>
                   </div>
                   <div className="text-right">
-                    <span className="text-[10px] text-slate-400 uppercase font-semibold">Net Expense</span>
+                    <span className="text-[10px] text-slate-400 uppercase font-semibold">Amount</span>
                     <div className="font-mono text-base font-black text-emerald-700">
                       ৳{authTarget.amount.toLocaleString("en-IN")}
                     </div>
                   </div>
                 </div>
 
-                <div className="border-t border-slate-200/80 pt-2 flex justify-between text-[11px] text-slate-600">
-                  <span>Gross: ৳{(authTarget.grossAmount || authTarget.amount).toLocaleString("en-IN")}</span>
-                  <span>TDS: ৳{(authTarget.tdsAmount || 0).toLocaleString("en-IN")}</span>
-                  <span>VDS: ৳{(authTarget.vdsAmount || 0).toLocaleString("en-IN")}</span>
+                <div className="border-t border-slate-200/80 pt-2 flex flex-wrap justify-between gap-2 text-[11px] text-slate-600">
+                  <span>Requested by: {authTarget.preparedBy || "—"}</span>
+                  <span>Expense date: {authTarget.paymentDate}</span>
                 </div>
               </div>
 
-              {/* Authorization Action Choice */}
               <div className="space-y-1">
                 <Label className="text-xs font-semibold text-slate-700">
                   Select Action *
                 </Label>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setAuthAction("disburse")}
-                    className={`rounded-lg p-2 text-center border font-semibold text-xs transition-colors ${
+                    className={`rounded-lg border p-2 text-center text-xs font-semibold transition-colors ${
                       authAction === "disburse"
                         ? "border-emerald-600 bg-emerald-50 text-emerald-800"
                         : "border-slate-200 bg-white text-slate-600"
                     }`}
                   >
-                    Post Expense
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setAuthAction("approve")}
-                    className={`rounded-lg p-2 text-center border font-semibold text-xs transition-colors ${
-                      authAction === "approve"
-                        ? "border-blue-600 bg-blue-50 text-blue-800"
-                        : "border-slate-200 bg-white text-slate-600"
-                    }`}
-                  >
-                    Approve (Queue)
+                    Settle & Pay
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setAuthAction("reject")}
-                    className={`rounded-lg p-2 text-center border font-semibold text-xs transition-colors ${
+                    className={`rounded-lg border p-2 text-center text-xs font-semibold transition-colors ${
                       authAction === "reject"
                         ? "border-rose-600 bg-rose-50 text-rose-800"
                         : "border-slate-200 bg-white text-slate-600"
@@ -2060,37 +1545,114 @@ export default function GeneralPaymentsPage() {
 
               {authAction === "disburse" && (
                 <>
-                  <div className="space-y-1">
-                    <Label className="text-xs font-medium text-slate-700">
-                      Cheque or reference #
-                    </Label>
-                    <Input
-                      placeholder="e.g. CQ-90214 / EBL-FT-9912"
-                      value={authChequeNo}
-                      onChange={(e) => setAuthChequeNo(e.target.value)}
-                      className="h-8 font-mono"
-                    />
+                  {accounts.length === 0 && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] font-medium text-amber-800">
+                      No bank or cash accounts are available. Configure a financial account before settling.
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <Label className="text-xs font-medium text-slate-700">
+                        Paid From *
+                      </Label>
+                      <Select
+                        value={authFundingSource}
+                        onValueChange={(value) =>
+                          handleAuthFundingSourceChange(value as "Bank Account" | "Cash Safe")
+                        }
+                      >
+                        <SelectTrigger className="h-8 bg-white text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="text-xs">
+                          <SelectItem value="Bank Account">Corporate Bank Account</SelectItem>
+                          <SelectItem value="Cash Safe">Physical Cash Drawer / Safe</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label className="text-xs font-medium text-slate-700">
+                        Expense Method *
+                      </Label>
+                      <Select
+                        value={authPaymentMethod}
+                        onValueChange={setAuthPaymentMethod}
+                      >
+                        <SelectTrigger className="h-8 bg-white text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="text-xs">
+                          {authFundingSource === "Cash Safe" ? (
+                            <>
+                              <SelectItem value="Cash">Cash Handover</SelectItem>
+                              <SelectItem value="Petty Cash Voucher">Petty Cash Voucher</SelectItem>
+                            </>
+                          ) : (
+                            <>
+                              <SelectItem value="BEFTN / RTGS">BEFTN / RTGS Online Transfer</SelectItem>
+                              <SelectItem value="Cheque">Corporate Account Cheque</SelectItem>
+                              <SelectItem value="Pay Order">Pay Order / Bank Draft</SelectItem>
+                            </>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
 
-                  <div className="space-y-1">
-                    <Label className="text-xs font-medium text-slate-700">
-                      Debit Account
-                    </Label>
-                    <Select
-                      value={authAccountId}
-                      onValueChange={setAuthAccountId}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div
+                      className={`space-y-1 ${
+                        authPaymentMethod === "Cash" ? "sm:col-span-2" : ""
+                      }`}
                     >
-                      <SelectTrigger className="h-8 bg-white text-xs">
-                        <SelectValue placeholder={authTarget.sourceDetail} />
-                      </SelectTrigger>
-                      <SelectContent className="text-xs">
-                        {accounts.map((acc) => (
-                          <SelectItem key={acc.id} value={acc.id}>
-                            {acc.accountTitle}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      <Label className="text-xs font-medium text-slate-700">
+                        Account *
+                      </Label>
+                      <Select
+                        value={authAccountId}
+                        onValueChange={handleAuthAccountChange}
+                      >
+                        <SelectTrigger className="h-8 bg-white text-xs">
+                          <SelectValue placeholder="Select bank or cash account" />
+                        </SelectTrigger>
+                        <SelectContent className="text-xs">
+                          {accounts
+                            .filter((account) =>
+                              authFundingSource === "Cash Safe"
+                                ? account.category === "CASH"
+                                : account.category === "BANK"
+                            )
+                            .map((account) => (
+                              <SelectItem key={account.id} value={account.id}>
+                                {account.accountTitle}
+                              </SelectItem>
+                            ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {authPaymentMethod !== "Cash" && (
+                      <div className="space-y-1">
+                        <Label className="text-xs font-medium text-slate-700">
+                          Cheque / Bank Advice Reference
+                        </Label>
+                        <Input
+                          placeholder="e.g. CQ-90214 / EBL-FT-9912"
+                          value={authChequeNo}
+                          onChange={(e) => setAuthChequeNo(e.target.value)}
+                          className="h-8 font-mono"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-[11px] text-emerald-800">
+                    <p className="flex items-start gap-1.5 font-semibold">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      Settling posts an outflow from the selected account and marks this expense as Posted.
+                    </p>
                   </div>
                 </>
               )}
@@ -2101,10 +1663,9 @@ export default function GeneralPaymentsPage() {
                     Rejection / Correction Reason *
                   </Label>
                   <Input
-                    placeholder="Enter reason for rejecting this voucher..."
+                    placeholder="Enter reason for rejecting this expense..."
                     value={authRejectionReason}
                     onChange={(e) => setAuthRejectionReason(e.target.value)}
-                    required
                     className="h-8"
                   />
                 </div>
@@ -2130,8 +1691,6 @@ export default function GeneralPaymentsPage() {
               className={`h-8 text-xs font-semibold text-white ${
                 authAction === "disburse"
                   ? "bg-emerald-600 hover:bg-emerald-700"
-                  : authAction === "approve"
-                  ? "bg-blue-600 hover:bg-blue-700"
                   : "bg-rose-600 hover:bg-rose-700"
               }`}
             >
@@ -2141,9 +1700,7 @@ export default function GeneralPaymentsPage() {
                   Processing...
                 </>
               ) : authAction === "disburse" ? (
-                "Post Expense"
-              ) : authAction === "approve" ? (
-                "Confirm Approval"
+                "Confirm Settlement"
               ) : (
                 "Confirm Rejection"
               )}
@@ -2152,168 +1709,79 @@ export default function GeneralPaymentsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* 7. Screen Voucher Preview Modal */}
-      <Dialog open={isPrintOpen} onOpenChange={setIsPrintOpen}>
-        <DialogContent className="max-h-[95vh] overflow-y-auto rounded-xl bg-white sm:max-w-[700px]">
+      {/* 7. Expense Voucher Preview & Print Dialog */}
+      <Dialog
+        open={isPrintOpen}
+        onOpenChange={(open) => {
+          setIsPrintOpen(open)
+          if (!open) {
+            setAutoPrint(false)
+            setIsPrintLoading(false)
+          }
+        }}
+      >
+        <DialogContent
+          id="expense-voucher-print-dialog"
+          aria-describedby={undefined}
+          showCloseButton={false}
+          className="flex max-h-[96vh] w-[calc(100vw-2rem)] max-w-[1400px] flex-col overflow-hidden rounded-xl bg-white p-0"
+        >
           {printTarget && (
-            <div className="space-y-6">
-              <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-4 text-xs text-neutral-900 sm:p-6">
-                <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                  <div>
-                    <h2 className="text-lg font-extrabold text-slate-900 uppercase">
-                      AK PHARMA
-                    </h2>
-                    <p className="text-[11px] text-slate-500">
-                      Official Expense Record
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <span className="block font-mono text-xs font-bold text-[#0090FF]">
-                      {printTarget.voucherNo}
-                    </span>
-                    <span className="font-mono text-[10px] text-slate-400">
-                      Date: {printTarget.paymentDate}
-                    </span>
-                  </div>
+            <>
+              <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50 p-4 print:hidden sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                <div>
+                  <DialogTitle className="text-xs font-bold text-slate-700">
+                    Expense Voucher Preview — {printTarget.voucherNo}
+                  </DialogTitle>
+                  <DialogDescription className="mt-0.5 text-[11px] text-slate-500">
+                    {isPrintLoading
+                      ? "Preparing voucher particulars..."
+                      : "Two print copies: EXPENSE and OFFICE COPY."}
+                  </DialogDescription>
                 </div>
-
-                <div className="grid grid-cols-1 gap-4 rounded-lg bg-slate-50 p-4 text-xs sm:grid-cols-2">
-                  <div>
-                    <p className="font-medium text-slate-500">Payee / Beneficiary:</p>
-                    <p className="mt-0.5 text-sm font-bold text-slate-900">
-                      {printTarget.payeeName}
-                    </p>
-                    <p className="mt-3 font-medium text-slate-500">Classification:</p>
-                    <p className="font-semibold text-slate-800">
-                      {printTarget.category} ({printTarget.payeeType || "Vendor / General"})
-                    </p>
-                    {printTarget.poNumber && (
-                      <>
-                        <p className="mt-2 font-medium text-slate-500">PO Ref:</p>
-                        <p className="font-mono font-bold text-blue-700">{printTarget.poNumber}</p>
-                      </>
-                    )}
-                  </div>
-
-                  <div>
-                    <p className="font-medium text-slate-500">
-                      Paid from ({printTarget.fundingSource}):
-                    </p>
-                    <p className="mt-0.5 font-semibold text-slate-800">
-                      {printTarget.sourceDetail}
-                    </p>
-                    <p className="mt-3 font-medium text-slate-500">Expense method:</p>
-                    <p className="font-mono font-semibold text-slate-800">
-                      {printTarget.paymentMethod || "Cash"} {printTarget.chequeNumber ? `• ${printTarget.chequeNumber}` : ""}
-                    </p>
-                    <p className="mt-3 font-medium text-slate-500">Status:</p>
-                    <p className="font-bold text-emerald-600">
-                      {printTarget.status === "Disbursed" ? "Posted" : printTarget.status}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="space-y-2 rounded-lg border border-slate-200 p-4">
-                  <p className="border-b border-slate-100 pb-2 font-bold text-slate-900">
-                    Expenditure Particulars
-                  </p>
-                  {printParticulars.length > 0 ? (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-xs">
-                        <thead>
-                          <tr className="border-b border-slate-100 text-left text-[10px] uppercase text-slate-500">
-                            <th className="pb-2 font-semibold">Item / Product</th>
-                            <th className="pb-2 font-semibold text-center w-16">Qty</th>
-                            <th className="pb-2 font-semibold text-right w-28">Amount (BDT)</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {printParticulars.map((item, idx) => {
-                            const lineAmt =
-                              item.lineTotalBDT != null
-                                ? item.lineTotalBDT
-                                : item.unitCostBDT != null
-                                  ? item.unitCostBDT * item.quantity
-                                  : null
-                            return (
-                              <tr key={`particular-${idx}`} className="border-b border-slate-50">
-                                <td className="py-1.5 font-medium text-slate-800">{item.itemName}</td>
-                                <td className="py-1.5 text-center font-mono text-slate-700">{item.quantity}</td>
-                                <td className="py-1.5 text-right font-mono font-semibold text-slate-900">
-                                  {lineAmt != null ? `৳${lineAmt.toLocaleString("en-IN")}` : "—"}
-                                </td>
-                              </tr>
-                            )
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-1 py-1 text-slate-600 sm:flex-row sm:justify-between">
-                      <span>General expense for {printTarget.payeeName}</span>
-                      <span className="font-mono text-sm font-bold text-slate-900">
-                        ৳{(printTarget.grossAmount || printTarget.amount).toLocaleString("en-IN")}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="flex flex-col gap-1 border-t border-slate-100 pt-2 text-[11px] text-slate-500 sm:flex-row sm:justify-between">
-                    <span>TDS Withholding: -৳{(printTarget.tdsAmount || 0).toLocaleString("en-IN")}</span>
-                    <span>VDS Withholding: -৳{(printTarget.vdsAmount || 0).toLocaleString("en-IN")}</span>
-                    <strong className="text-emerald-700 font-mono text-xs">
-                      Net: ৳{printTarget.amount.toLocaleString("en-IN")}
-                    </strong>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-1 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                  <span className="font-medium text-slate-500">Net in Words:</span>
-                  <strong className="text-slate-900 italic">
-                    {numberToWordsBDT(printTarget.amount)}
-                  </strong>
-                </div>
-
-                <div className="grid grid-cols-1 gap-6 border-t border-slate-200 pt-10 text-[11px] text-slate-500 sm:grid-cols-3">
-                  <div className="text-center">
-                    <div className="mx-auto mb-1 w-32 border-b border-slate-400" />
-                    <strong className="block text-slate-900">
-                      {printTarget.preparedBy || "Accounts Officer"}
-                    </strong>
-                    <span className="text-[9px]">Prepared By (Maker)</span>
-                  </div>
-                  <div className="text-center">
-                    <div className="mx-auto mb-1 w-32 border-b border-slate-400" />
-                    <strong className="block text-slate-900">
-                      {printTarget.approvedBy || "Finance Controller"}
-                    </strong>
-                    <span className="text-[9px]">Audit Approval</span>
-                  </div>
-                  <div className="text-center">
-                    <div className="mx-auto mb-1 w-32 border-b border-slate-400" />
-                    <strong className="block text-slate-900">
-                      {printTarget.disbursedBy || "Managing Director"}
-                    </strong>
-                    <span className="text-[9px]">Posted By</span>
-                  </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    onClick={handleManualPrint}
+                    disabled={isPrintLoading}
+                    className="h-8 cursor-pointer gap-1.5 bg-[#0090FF] text-xs text-white hover:bg-[#0080e5]"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Print / Save as PDF
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setIsPrintOpen(false)}
+                    className="h-8 text-xs"
+                  >
+                    Close
+                  </Button>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pb-2">
-                <Button
-                  variant="outline"
-                  onClick={() => setIsPrintOpen(false)}
-                  className="text-xs"
-                >
-                  Close
-                </Button>
-                <Button
-                  onClick={() => void handlePrint(printTarget, printParticulars)}
-                  className="gap-1.5 bg-[#0090FF] text-xs font-semibold text-white hover:bg-[#0080e5]"
-                >
-                  <Printer className="h-4 w-4" /> Print Expense
-                </Button>
+              <div className="flex-1 overflow-y-auto bg-slate-100 p-3 print:hidden sm:p-5">
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                  {["EXPENSE", "OFFICE COPY"].map((copyLabel) => (
+                    <div
+                      key={copyLabel}
+                      className="min-w-0 rounded-lg border border-slate-300 bg-white p-3 shadow-sm sm:p-5"
+                    >
+                      {renderExpenseCopy(copyLabel)}
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+
+              <div id="expense-voucher-print-pages" className="hidden">
+                <div className="expense-voucher-page">
+                  {renderExpenseCopy("EXPENSE")}
+                </div>
+                <div className="expense-voucher-page">
+                  {renderExpenseCopy("OFFICE COPY")}
+                </div>
+              </div>
+            </>
           )}
         </DialogContent>
       </Dialog>
