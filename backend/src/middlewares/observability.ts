@@ -2,12 +2,15 @@ import { randomUUID } from "node:crypto";
 import { trace, SpanStatusCode } from "@opentelemetry/api";
 import type { RequestHandler } from "express";
 
-if (process.env.VERCEL || process.env.OTEL_EXPORTER_OTLP_ENDPOINT) {
-  const { registerOTel } = require("@vercel/otel") as typeof import("@vercel/otel");
-  registerOTel({ serviceName: "ak-pharma-api" });
-}
+// Preserve native import() for the ESM-only SDK on CommonJS serverless runtimes.
+const tracing = process.env.VERCEL || process.env.OTEL_EXPORTER_OTLP_ENDPOINT
+  ? import("@vercel/otel")
+      .then(({ registerOTel }) => registerOTel({ serviceName: "ak-pharma-api" }))
+      .catch(() => console.warn(JSON.stringify({ event: "tracing.init_failed" })))
+  : undefined;
 
-export const observe: RequestHandler = (req, res, next) => {
+export const observe: RequestHandler = async (req, res, next) => {
+  if (tracing) await tracing;
   const id = randomUUID();
   const start = Date.now();
   res.setHeader("X-Request-Id", id);
