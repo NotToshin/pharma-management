@@ -153,8 +153,8 @@ const renewSession = async (
     );
   }
 
-  if (!req.cookies?.[CSRF_COOKIE]) {
-    const csrfToken = createCsrfToken();
+  if (rotation.status === "rotated" || !req.cookies?.[CSRF_COOKIE]) {
+    const csrfToken = req.cookies?.[CSRF_COOKIE] || createCsrfToken();
     res.cookie(CSRF_COOKIE, csrfToken, getCsrfCookieOptions(crossSite));
   }
 
@@ -201,6 +201,8 @@ export const authGuard = async (
           throw error;
         }
         if (error?.name !== "TokenExpiredError") {
+          // Storage outages must not be mistaken for invalid credentials.
+          if (!["JsonWebTokenError", "NotBeforeError"].includes(error?.name)) throw error;
           throw new AppError("Invalid access token. Please log in again.", 401);
         }
         // Expired access token: fall through to transparent renewal.

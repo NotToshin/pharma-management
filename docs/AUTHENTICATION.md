@@ -11,7 +11,7 @@ Signed in `backend/src/middlewares/token.ts`.
 | Token | Env | Expiry | Claims |
 |---|---|---|---|
 | Access | `JWT_ACCESS_SECRET` | `JWT_ACCESS_EXPIRES_IN`, default `5m` | `sub`/`userId`, `email`, `role` (role **code**), `sessionId`, `iat`, `exp`, `iss`, `aud` |
-| Refresh | `JWT_REFRESH_SECRET` | `JWT_REFRESH_EXPIRES_IN`, default `30d`, capped by the session's absolute expiry | `sub`/`userId`, `sessionId`, `tokenId`, `iat`, `exp`, `iss`, `aud` |
+| Refresh | `JWT_REFRESH_SECRET` | Signed to the current session expiry | `sub`/`userId`, `sessionId`, `tokenId`, `iat`, `exp`, `iss`, `aud` |
 
 `iss` is `ak-pharma-api` and `aud` is `ak-pharma-web`; `verify` enforces both. `JWT_SECRET` is no longer read.
 
@@ -26,7 +26,7 @@ Server-side sessions live in the `Session` collection, one row per login/device:
 | `userId` | Owning `SystemUser` |
 | `refreshTokenHash` | SHA-256 of the current refresh token |
 | `previousRefreshTokenHash`, `previousValidUntil` | Short grace window for the token issued immediately before the current one |
-| `expiresAt` | **Absolute** end of the session: login time + `SESSION_ABSOLUTE_DAYS` (default 30) |
+| `expiresAt` | Rolling window from login or successful rotation (`SESSION_ABSOLUTE_DAYS`, default 365) |
 | `userAgent`, `ipAddress` | Device metadata for auditing and support |
 | `createdAt`, `lastUsedAt` | Login time and last accepted request |
 | `revokedAt` | Set by logout, "revoke all", restricting the account, or refresh-token reuse |
@@ -37,7 +37,7 @@ Consequences:
 * **Logout revokes only the current session.** `POST /api/auth/logout`.
 * **"Sign out all devices"**: `POST /api/auth/sessions/revoke-all` keeps the caller's session and revokes the rest. Admins use `POST /api/rbac/users/:id/revoke-sessions` to revoke every session for an operator.
 * **Restricting an account** (`status: "Restricted"`) revokes all its sessions and blocks login, refresh, and every guarded request.
-* **Absolute limit**: refresh never extends `expiresAt`. On day 30 the operator signs in again even if active.
+* Every successful rotation renews the window. Inactivity beyond it, cleared cookies, account suspension, logout or revocation require authentication again.
 * Deleting an operator deletes their sessions.
 * New session rows store `revokedAt: null` explicitly. Prisma/MongoDB does **not** match a missing field with `revokedAt: null`, so omitting it would make atomic rotation/revocation updates match zero rows. The auth test stub mirrors this MongoDB behavior.
 
@@ -82,7 +82,7 @@ Mounted once at `/api/auth`; the retired `/auth` alias is removed.
 | `refreshToken` | refresh TTL, never past the session's `expiresAt` | Refresh JWT |
 | `ak_csrf` | session TTL | Double-submit CSRF token (readable, not a credential) |
 
-Auth cookies use `httpOnly: true`, `secure: true`, `path: "/"`, and a request-derived `sameSite`: `"none"` when the browser `Origin` host differs from the API host, `"lax"` when they share a host (`shouldUseCrossSiteCookies`). `maxAge` comes from the signed token's `exp`, so changing either `JWT_*_EXPIRES_IN` value (or the absolute session limit) changes the cookie lifetime automatically. Token values never appear in a JSON body.
+Auth cookies use `httpOnly: true`, `secure: true`, `path: "/"`, and a request-derived `sameSite`: `"none"` when the browser `Origin` host differs from the API host, `"lax"` when they share a host (`shouldUseCrossSiteCookies`). `maxAge` comes from the signed token's `exp`, so changing the access token duration or rolling session window changes the cookie lifetime automatically. Token values never appear in a JSON body.
 
 **Prefer same-site hosting.** Serve the API on a subdomain of the app's registrable domain, or proxy `/api` from the Next.js origin, so cookies are first-party and `SameSite=Lax` applies. Split `*.vercel.app` hosts must keep `SameSite=None`, which depends on the browser allowing third-party cookies (Safari, Firefox strict mode, and Chrome Incognito block them).
 

@@ -135,3 +135,8 @@ Security regression commands (backend): `npm run test:auth` exercises sessions, 
 - Collection, voucher, ledger, and settlement amount changes must stay inside the existing transactions.
 - A new permission module must be added to `ALL_SYSTEM_MODULES` and `frontend/lib/permissions.ts` `ROUTE_FEATURES` with the same string.
 - Do not merge `SystemRole` and HR `Role`.
+
+
+## ERP operations
+
+Only Delivered & Invoiced and Settled contribute to MIO achievement, once per order in the fiscal year. Imported achievement is for reference. Cancellation restores recorded lots and voids the invoice. Reversing an existing deposit requires settlement privileges and creates a compensating journal against the original account. Reconcile separate payments and missing lot history first.

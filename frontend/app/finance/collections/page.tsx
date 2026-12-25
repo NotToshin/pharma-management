@@ -1,5 +1,6 @@
 "use client"
 
+import { printInvoice } from "@/lib/print-invoice"
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
@@ -288,6 +289,7 @@ function DeliveryCollectionsContent() {
     notes: "",
   })
   const [isSettlementOpen, setIsSettlementOpen] = React.useState(false)
+  const settlementRetry = React.useRef<{ payload: string; key: string } | null>(null)
   const [settlementType, setSettlementType] = React.useState<"Bank Account" | "Cash Drawer">("Bank Account")
   const [settlementAccountId, setSettlementAccountId] = React.useState("")
   const [settlementDestinationName, setSettlementDestinationName] = React.useState("")
@@ -500,15 +502,17 @@ function DeliveryCollectionsContent() {
     const toastId = toast.loading(`Settling ${selectedIds.length} invoice(s) into ${settlementDestinationName}...`)
 
     try {
-      const response = await apiFetch("/collections/settle", {
-        method: "POST",
-        body: JSON.stringify({
-          collectionIds: selectedIds,
-          destinationType: settlementType,
-          destinationName: settlementDestinationName.trim(),
-          financialAccountId: settlementAccountId,
-        }),
+      const body = JSON.stringify({
+        collectionIds: selectedIds, destinationType: settlementType,
+        destinationName: settlementDestinationName.trim(), financialAccountId: settlementAccountId,
       })
+      if (settlementRetry.current?.payload !== body) {
+        settlementRetry.current = { payload: body, key: crypto.randomUUID() }
+      }
+      const response = await apiFetch("/collections/settle", {
+        method: "POST", headers: { "Idempotency-Key": settlementRetry.current.key }, body,
+      })
+      if (response.ok) settlementRetry.current = null
       const json = await response.json().catch(() => null)
       if (!response.ok) {
         throw new Error(json?.message || "Settlement failed.")
@@ -711,7 +715,7 @@ function DeliveryCollectionsContent() {
         assignedMio:
           printData.order?.assignedMio || printData.collection.salesRepName,
         invoiceNumber:
-          printData.order?.invoiceNumber || printData.collection.invoiceNo,
+          printData.collection.invoiceNo || printData.order?.invoiceNumber || "",
         paymentTerms: printData.order?.paymentTerms || "Not recorded",
         status: printData.order?.status || printData.collection.status,
         comments: printData.order?.comments || "",
@@ -1531,7 +1535,7 @@ function DeliveryCollectionsContent() {
             <div className="flex items-center gap-2">
               <Button
                 size="sm"
-                onClick={() => window.print()}
+                onClick={() => printInvoice(printData?.collection.invoiceNo || printData?.order?.invoiceNumber)}
                 disabled={isPrintLoading || !printOrder}
                 className="h-8 cursor-pointer gap-1.5 bg-[#0090FF] text-xs text-white hover:bg-[#0080e5]"
               >

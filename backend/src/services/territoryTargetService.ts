@@ -156,20 +156,10 @@ export const territoryTargetService = {
     filters?: QueryTerritoryTargetInput,
     scope: DataScope = UNRESTRICTED_SCOPE
   ) {
-    const where: Prisma.TerritoryTargetWhereInput = {};
-    if (filters?.fiscalYear && filters.fiscalYear !== "all") {
-      where.fiscalYear = { equals: filters.fiscalYear, mode: "insensitive" };
-    }
-    if (filters?.territory && filters.territory !== "all") {
-      where.territory = { equals: filters.territory, mode: "insensitive" };
-    }
-    // An MIO only ever sees their own quota rows.
-    const scopedMioName = scope.unrestricted
-      ? null
-      : cleanMioName(scope.mioName as string);
-    if (scopedMioName) {
-      where.mioName = { equals: scopedMioName, mode: "insensitive" };
-    }
+    // Normalize historical names before scope and report filters. Never return
+    // another officer's rows, even when a scoped account has no assigned name.
+    const scopedMioName = scope.unrestricted ? null : normalizeAssignment(scope.mioName);
+    const fiscalKey = (label: string) => String(fiscalYearNumber(label) ?? normalizeAssignment(label));
 
     // Pagination parsing (backward compatible: missing limit / "all" / "-1" => all rows)
     const page = Math.max(1, parseInt(filters?.page || "1", 10) || 1);
@@ -195,7 +185,6 @@ export const territoryTargetService = {
 
     const [targets, orders, staffList, masterTerritories, attributionSources] = await Promise.all([
       prisma.territoryTarget.findMany({
-        where,
         include: { territoryRef: true },
         orderBy: { createdAt: "asc" },
       }),
@@ -236,11 +225,12 @@ export const territoryTargetService = {
     ]);
 
     const { allocations } = attributionSources;
-    const attributedOrders = orders.map((order) => ({
-      ...order,
-      resolvedMio: normalizeAssignment(resolveOrderMio(order, attributionSources)),
-      orderYear: orderFiscalYear(order),
-    }));
+    const attributedOrders = orders.map(order => {
+      const orderYear = orderFiscalYear(order);
+      const sources = { ...attributionSources, targets: attributionSources.targets.filter(t =>
+        fiscalYearNumber(t.fiscalYear) === orderYear) };
+      return { ...order, resolvedMio: normalizeAssignment(resolveOrderMio(order, sources)), orderYear };
+    });
     const scopedOrders = scope.unrestricted
       ? attributedOrders
       : attributedOrders.filter(
@@ -283,7 +273,10 @@ export const territoryTargetService = {
       }
     });
 
-    const quotas: QuotaBase[] = targets.map((target) => {
+    const quotas: QuotaBase[] = targets.filter(t =>
+      (scope.unrestricted || (!!scopedMioName && normalizeAssignment(t.mioName) === scopedMioName)) &&
+      (!filters?.fiscalYear || filters.fiscalYear === "all" || fiscalKey(t.fiscalYear) === fiscalKey(filters.fiscalYear))
+    ).map((target) => {
       const targetTerritoryLower = normalizeAssignment(target.territory);
       const targetMioLower = normalizeAssignment(target.mioName);
       const staffInfo = staffByName.get(targetMioLower);
@@ -323,18 +316,12 @@ export const territoryTargetService = {
       };
     });
 
-    // Division is derived from master/enrichment data, so filter at quota level
-    // before the MIO/fiscal-year grouping.
-    let scopedQuotas = quotas;
-    if (filters?.division && filters.division !== "all") {
-      const divisionKey = normalizeAssignment(filters.division);
-      scopedQuotas = quotas.filter(
-        (quota) => normalizeAssignment(quota.division || "General Division") === divisionKey
-      );
-    }
-
+    // Attribute against all quotas before slicing by division or territory.
+    const visible = (q: QuotaBase) =>
+      (!filters?.division || filters.division === "all" || normalizeAssignment(q.division || "General Division") === normalizeAssignment(filters.division)) &&
+      (!filters?.territory || filters.territory === "all" || normalizeAssignment(q.territory) === normalizeAssignment(filters.territory));
     const groupKey = (mioKey: string, fiscalYear: string) =>
-      `${mioKey}${GROUP_KEY_SEPARATOR}${normalizeAssignment(fiscalYear)}`;
+      `${mioKey}${GROUP_KEY_SEPARATOR}${fiscalKey(fiscalYear)}`;
     const allGroupKeys = new Set(
       quotas.map((quota) => groupKey(quota.mioKey, quota.fiscalYear))
     );
@@ -343,7 +330,7 @@ export const territoryTargetService = {
       string,
       { key: string; mioKey: string; fiscalYear: string; quotas: QuotaBase[] }
     >();
-    for (const quota of scopedQuotas) {
+    for (const quota of quotas) {
       const key = groupKey(quota.mioKey, quota.fiscalYear);
       const existing = groupMap.get(key);
       if (existing) {
@@ -363,7 +350,7 @@ export const territoryTargetService = {
       const groupQuotas = [...group.quotas].sort(
         (a, b) => a.territory.localeCompare(b.territory) || a.id.localeCompare(b.id)
       );
-      const quotaStates: QuotaState[] = groupQuotas.map((quota) => ({
+      const allStates: QuotaState[] = groupQuotas.map((quota) => ({
         ...quota,
         liveAchievedRaw: 0,
         matchingOrdersCount: 0,
@@ -374,17 +361,10 @@ export const territoryTargetService = {
 
       for (const order of realizedOrdersByMio.get(group.mioKey) || []) {
         if (seenOrderIds.has(order.id)) continue;
-        if (
-          targetYear !== null &&
-          order.orderYear !== null &&
-          order.orderYear !== targetYear
-        ) {
-          continue;
-        }
-        const quota = quotaStates.find((item) =>
-          orderMatchesTargetTerritory(order, item)
-        );
-        if (!quota) continue;
+        if (targetYear === null || order.orderYear !== targetYear) continue;
+        const quota = allStates.find(q => !!order.territoryId && q.territoryId === order.territoryId)
+          ?? allStates.find(q => orderMatchesTargetTerritory(order, q));
+        if (!quota || !visible(quota)) continue;
 
         const value = Number(order.orderValue) || 0;
         seenOrderIds.add(order.id);
@@ -393,9 +373,11 @@ export const territoryTargetService = {
         quota.matchingOrdersCount += 1;
       }
 
+      const quotaStates = allStates.filter(visible);
+      if (!quotaStates.length) continue;
       const quotaItems: QuotaItem[] = quotaStates.map((quota) => {
         const { liveAchievedRaw: _liveAchievedRaw, ...base } = quota;
-        const achievedRaw = quota.baselineAchievedRaw + _liveAchievedRaw;
+        const achievedRaw = Math.round(_liveAchievedRaw * 100) / 100;
         return {
           ...base,
           achievedRaw,
@@ -409,7 +391,7 @@ export const territoryTargetService = {
         (sum, quota) => sum + quota.baselineAchievedRaw,
         0
       );
-      const achievedRaw = baselineAchievedRaw + liveAchievedRaw;
+      const achievedRaw = Math.round(liveAchievedRaw * 100) / 100;
       const rate =
         targetRaw > 0 ? Math.round((achievedRaw / targetRaw) * 100) : 0;
       const status = statusForRate(rate);

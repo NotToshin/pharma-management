@@ -869,6 +869,9 @@ export const accountLedgerService = {
       throw new AppError("Transaction not found", 404);
     }
 
+    if (/^(JRN-COL-|REV-COL-)/.test(existing.refCode)) {
+      throw new AppError("Collection postings must be reversed from the linked order.", 409);
+    }
     const numAmount = Number(existing.amount);
 
     await prisma.$transaction(async (txClient) => {

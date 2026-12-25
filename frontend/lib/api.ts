@@ -99,33 +99,22 @@ function redirectToLogin() {
 export async function ensureSession(): Promise<AuthUser | null> {
   if (typeof window === "undefined") return null;
 
-  try {
-    const response = await fetch(`${getApiUrl()}/auth/me`, {
-      method: "GET",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-    });
-
-    if (!response.ok) {
-      if (response.status === 401 || response.status === 403) {
-        clearAuthSession();
-      }
-      return null;
-    }
-
-    const json = await response.json().catch(() => null);
-    const payload = json?.data ?? json;
-    const user = payload?.user as AuthUser | undefined;
-
-    if (payload?.csrfToken) setCsrfToken(payload.csrfToken);
-    if (user) {
-      setAuthSession({ user });
-      return user;
-    }
-    return null;
-  } catch {
+  const response = await fetch(`${getApiUrl()}/auth/me`, {
+    method: "GET", credentials: "include", cache: "no-store",
+    headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(20000),
+  });
+  if (response.status === 401 || response.status === 403) {
+    clearAuthSession();
     return null;
   }
+  if (!response.ok) throw new Error("Session service unavailable");
+  const json = await response.json();
+  const payload = json?.data ?? json;
+  const user = payload?.user as AuthUser | undefined;
+  if (!user) throw new Error("Incomplete session response");
+  if (payload.csrfToken) setCsrfToken(payload.csrfToken);
+  setAuthSession({ user });
+  return user;
 }
 
 /**
@@ -158,8 +147,10 @@ export async function apiFetch(input: string | URL | Request, init: RequestInit 
     }
   }
 
+  const deadline = AbortSignal.timeout(45000);
   const response = await fetch(targetUrl, {
     ...init,
+    signal: init.signal ? AbortSignal.any([init.signal, deadline]) : deadline,
     credentials: "include",
     headers,
   });

@@ -16,9 +16,14 @@ export default function RootPage() {
 
   React.useEffect(() => {
     let cancelled = false
+    let timer: number | undefined
 
     const resolve = async () => {
-      const user = await ensureSession().catch(() => null)
+      const user = await ensureSession().catch(() => undefined)
+      if (user === undefined) {
+        if (!cancelled) timer = window.setTimeout(resolve, 5000)
+        return
+      }
       if (cancelled) return
 
       if (!user) {
@@ -32,6 +37,7 @@ export default function RootPage() {
 
     void resolve()
     return () => {
+      window.clearTimeout(timer)
       cancelled = true
     }
   }, [router])

@@ -1,5 +1,6 @@
 "use client"
 
+import { printInvoice } from "@/lib/print-invoice"
 import PermissionGate from "@/components/permission-gate"
 
 import * as React from "react"
@@ -518,6 +519,9 @@ function LogisticsOrdersContent() {
 
   const [isNewOrderOpen, setIsNewOrderOpen] = React.useState(false)
   const [editingOrder, setEditingOrder] = React.useState<SalesOrder | null>(null)
+  const [cancelTarget, setCancelTarget] = React.useState<SalesOrder | null>(null)
+  const [isCancelling, setIsCancelling] = React.useState(false)
+  const orderRetry = React.useRef<{ payload: string; key: string } | null>(null)
   const [isSavingOrder, setIsSavingOrder] = React.useState(false)
   const { territories: masterTerritories, loading: territoriesLoading, error: territoriesError } = useTerritories()
   const [territory, setTerritory] = React.useState("")
@@ -1013,10 +1017,14 @@ function LogisticsOrdersContent() {
         comments: orderComments,
         deliveryMethod,
       }
+      const body = JSON.stringify(editingOrder ? editPayload : payload)
+      if (!editingOrder && orderRetry.current?.payload !== body) {
+        orderRetry.current = { payload: body, key: crypto.randomUUID() }
+      }
       const res = await apiFetch(editingOrder ? `${API_URL}/orders/${editingOrder.id}` : `${API_URL}/orders`, {
         method: editingOrder ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editingOrder ? editPayload : payload),
+        headers: !editingOrder && orderRetry.current ? { "Idempotency-Key": orderRetry.current.key } : {},
+        body,
       })
 
       if (!res.ok) {
@@ -1024,6 +1032,7 @@ function LogisticsOrdersContent() {
         throw new Error(errJson.message || "Failed to save sales order")
       }
 
+      orderRetry.current = null
       if (editingOrder) {
         const { data } = await res.json()
         const saved = mapSalesOrder(data, 0)
@@ -1175,7 +1184,7 @@ function LogisticsOrdersContent() {
   }
 
   const totalRevenue = React.useMemo(
-    () => orderStats?.grossValue ?? orders.reduce((acc, curr) => acc + curr.orderValue, 0),
+    () => orderStats?.grossValue ?? orders.reduce((acc, curr) => acc + (curr.status === "Cancelled" ? 0 : curr.orderValue), 0),
     [orderStats, orders]
   )
 
@@ -2349,7 +2358,7 @@ function LogisticsOrdersContent() {
                           {ord.status !== "Cancelled" && (
                             <DropdownMenuItem
                               onClick={() =>
-                                handleUpdateStatus(ord.id, "Cancelled")
+                                setCancelTarget(ord)
                               }
                               className="cursor-pointer text-xs text-amber-600"
                             >
@@ -2412,7 +2421,7 @@ function LogisticsOrdersContent() {
                   <Button
                     size="sm"
                     disabled={isSavingOrder}
-                    onClick={() => window.print()}
+                    onClick={() => printInvoice(selectedOrder.invoiceNumber || selectedOrder.orderNumber)}
                     className="h-8 cursor-pointer gap-1.5 bg-[#0090FF] text-xs font-semibold text-white shadow-none hover:bg-[#0080e5]"
                   >
                     <Printer className="h-3.5 w-3.5" />
@@ -2477,6 +2486,22 @@ function LogisticsOrdersContent() {
       </Dialog>
 
       {/* Global Delete Confirmation Modal */}
+      <DeleteConfirmationModal
+        open={!!cancelTarget}
+        onOpenChange={(open) => { if (!open && !isCancelling) setCancelTarget(null) }}
+        title="Cancel order and reverse invoice?"
+        itemName={cancelTarget?.invoiceNumber || cancelTarget?.orderNumber}
+        description="This returns the issued lots and reverses the invoice. If deposited, the original account is debited for this invoice only. No external transfer is sent."
+        confirmText="Cancel and reverse"
+        cancelText="Keep order"
+        isDeleting={isCancelling}
+        onConfirm={async () => {
+          if (!cancelTarget || isCancelling) return
+          setIsCancelling(true)
+          try { await handleUpdateStatus(cancelTarget.id, "Cancelled") }
+          finally { setIsCancelling(false); setCancelTarget(null) }
+        }}
+      />
       <DeleteConfirmationModal
         open={isDeleteModalOpen}
         onOpenChange={setIsDeleteModalOpen}

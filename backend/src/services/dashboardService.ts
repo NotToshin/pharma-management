@@ -15,23 +15,25 @@ export const dashboardService = {
     const currentYear = new Date().getFullYear();
     const currentMonth = new Date().getMonth();
 
-    const [orders, batches, accounts, doctors, expenses, staffCount, adjustments] = await Promise.all([
-      prisma.order.findMany({ orderBy: { createdAt: "desc" } }),
-      prisma.inventoryBatch.findMany({ orderBy: { expiryDate: "asc" } }).catch(() => []),
-      prisma.financialAccount.findMany({ orderBy: { balance: "desc" } }).catch(() => []),
-      prisma.doctor.findMany({ take: 5, orderBy: { createdAt: "desc" } }).catch(() => []),
-      prisma.expenseVoucher.findMany({ orderBy: { createdAt: "desc" } }).catch(() => []),
-      prisma.staff.count().catch(() => 0),
-      prisma.stockAdjustment.findMany({ orderBy: { createdAt: "desc" } }).catch(() => []),
+    const [orders, batches, accounts, doctors, expenses, staffCount, adjustments, deposits] = await Promise.all([
+      prisma.order.findMany({ where: { status: { not: "Cancelled" } }, orderBy: { createdAt: "desc" } }),
+      prisma.inventoryBatch.findMany({ orderBy: { expiryDate: "asc" } }),
+      prisma.financialAccount.findMany({ orderBy: { balance: "desc" } }),
+      prisma.doctor.findMany({ take: 5, orderBy: { createdAt: "desc" } }),
+      prisma.expenseVoucher.findMany({ orderBy: { createdAt: "desc" } }),
+      prisma.staff.count(),
+      prisma.stockAdjustment.findMany({ orderBy: { createdAt: "desc" } }),
+      prisma.deliveryCollection.findMany({
+        where: { status: "Cleared & Deposited" },
+        select: { amountCollected: true, clearedAt: true, collectionDate: true },
+      }),
     ]);
 
     const stockAdjustmentsNetImpact = (adjustments as any[]).reduce((sum, a) => sum + Number(a.totalImpactBDT || 0), 0);
     const stockWriteOffCount = (adjustments as any[]).filter((a) => (a.type || "").toLowerCase().includes("write-off")).length;
 
     const grossTurnover = orders.reduce((sum, o) => sum + Number(o.orderValue || 0), 0);
-    const realizedCash = orders
-      .filter((o) => o.status === "Delivered & Invoiced")
-      .reduce((sum, o) => sum + Number(o.orderValue || 0), 0);
+    const realizedCash = deposits.reduce((sum, row) => sum + row.amountCollected, 0);
     const recoveryRate = grossTurnover > 0 ? ((realizedCash / grossTurnover) * 100).toFixed(1) : "0.0";
 
     const recentMonthIndices: number[] = [];
@@ -42,18 +44,20 @@ export const dashboardService = {
     }
 
     const monthlyRunRate = recentMonthIndices.map((mIdx) => {
+      const year = currentYear - Number(mIdx > currentMonth);
       const mOrders = orders.filter((o) => {
         const d = new Date(o.orderDate || o.createdAt);
-        return !isNaN(d.getTime()) ? d.getMonth() === mIdx : false;
+        return !isNaN(d.getTime()) ? d.getFullYear() === year && d.getMonth() === mIdx : false;
       });
       const mRevenue = mOrders.reduce((sum, o) => sum + Number(o.orderValue || 0), 0);
-      const mCollections = mOrders
-        .filter((o) => o.status === "Delivered & Invoiced")
-        .reduce((sum, o) => sum + Number(o.orderValue || 0), 0);
+      const mCollections = deposits.filter(row => {
+        const d = new Date(row.clearedAt || row.collectionDate);
+        return d.getFullYear() === year && d.getMonth() === mIdx;
+      }).reduce((sum, row) => sum + row.amountCollected, 0);
 
       const mExpenses = (expenses as any[]).filter((e) => {
         const d = new Date(e.paymentDate || e.createdAt);
-        return !isNaN(d.getTime()) ? d.getMonth() === mIdx : false;
+        return !isNaN(d.getTime()) ? d.getFullYear() === year && d.getMonth() === mIdx : false;
       });
       const mBurn = mExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
 
