@@ -15,6 +15,8 @@ const { auditLogService } = require('../dist/services/auditLogService');
 let state;
 let failRegister;
 let transactionOptions;
+let correctAmounts;
+let missCorrection;
 const orderId = '000000000000000000000001';
 const territoryId = '000000000000000000000002';
 
@@ -35,6 +37,7 @@ function matchesReceipt(receiptNo, condition) {
 
 function database(draft) {
   return {
+    $runCommandRaw: correctAmounts,
     order: {
       findUnique: async ({ where }) => where.orderNumber ? null : draft.order,
       create: async ({ data }) => (draft.order = { id: orderId, paidAmount: 0, paymentStatus: 'UNPAID', ...data }),
@@ -109,6 +112,7 @@ function database(draft) {
 
 beforeEach(() => {
   failRegister = false;
+  missCorrection = false;
   transactionOptions = null;
   state = {
     order: { id: orderId, orderNumber: 'SO-2026-0001', invoiceNumber: 'INV-2026-0001',
@@ -128,6 +132,18 @@ beforeEach(() => {
   mock.method(prisma, '$transaction', async (callback, options) => {
     transactionOptions = options;
     const draft = structuredClone(state);
+    correctAmounts = mock.fn(async ({ update, updates }) => {
+      assert.equal(update, 'DeliveryCollection');
+      assert.equal(updates.length, 1);
+      const [{ q, u, multi }] = updates;
+      assert.equal(multi, true);
+      assert.deepEqual(u, [{ $set: { amountCollected: '$totalInvoiceAmount' } }]);
+      if (missCorrection) return { ok: 1, n: 0 };
+      const ids = q._id.$in.map(id => id.$oid);
+      const rows = draft.receipts.filter(row => ids.includes(row.id));
+      for (const row of rows) row.amountCollected = row.totalInvoiceAmount;
+      return { ok: 1, n: rows.length };
+    });
     const result = await callback(database(draft));
     state = draft;
     return result;
@@ -230,6 +246,7 @@ test('settling multiple In Hand invoices uses one bulk update with a 15 second t
   assert.equal(state.journals.length, 1);
   assert.equal(state.journals[0].amount, 1500);
   assert.equal(state.deposits.length, 1);
+  assert.equal(correctAmounts.mock.callCount(), 0);
   assert.deepEqual(transactionOptions, { maxWait: 10000, timeout: 15000 });
 });
 
@@ -240,6 +257,33 @@ test('settlement still records the full collected amount for a legacy In Hand ro
 
   assert.equal(state.receipts[0].status, 'Cleared & Deposited');
   assert.equal(state.receipts[0].amountCollected, 1000);
+});
+
+test('nine legacy invoices reconcile in one command and credit the account once', async () => {
+  const amounts = [2890, 2975, 2822, 2822, 1445, 1445, 3100, 3100, 3007];
+  state.receipts = amounts.map((totalInvoiceAmount, i) => invoiceRow({
+    id: String(i), receiptNo: 'AKP-INV-' + i, totalInvoiceAmount, amountCollected: 0,
+  }));
+  const data = {
+    collectionIds: state.receipts.map(row => row.id), destinationType: 'Bank Account',
+    destinationName: 'Bank Account', financialAccountId: 'bank',
+  };
+  await collectionService.settleAndClearCollections(data, 'Finance');
+  assert.equal(correctAmounts.mock.callCount(), 1);
+  assert.deepEqual(state.receipts.map(row => row.amountCollected), amounts);
+  await assert.rejects(collectionService.settleAndClearCollections(data, 'Finance'), /Only In Hand/);
+  assert.equal(state.accounts[0].balance, 23606);
+  assert.equal(state.journals.length, 1);
+  assert.equal(state.deposits.length, 1);
+});
+
+test('a missed legacy correction rolls back the entire settlement', async () => {
+  missCorrection = true;
+  state.receipts[0].amountCollected = 0;
+  const prior = structuredClone(state);
+  await assert.rejects(settle(), /Could not reconcile/);
+  assert.deepEqual(state, prior);
+  assert.equal(auditLogService.recordAuditEvent.mock.callCount(), 0);
 });
 
 test('zero-value and mismatched destination invoices cannot be settled', async () => {
