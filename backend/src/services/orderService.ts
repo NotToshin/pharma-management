@@ -1,3 +1,4 @@
+import { once, type RetryKey } from "./mutationReceipt";
 import { resolveTerritoryAssignment, hasTerritoryAssignment } from "./territoryAssignment";
 import prisma from "../utils/prisma";
 import { AppError } from "../errors";
@@ -186,6 +187,7 @@ export const orderService = {
     const reps = new Set<string>();
 
     for (const order of orders) {
+      if (order.status === "Cancelled") continue;
       grossValue += Number(order.orderValue) || 0;
       const mio = resolveOrderMio(order, attribution) || "Unassigned";
       if (mio !== "Unassigned") reps.add(mio);
@@ -228,7 +230,7 @@ export const orderService = {
     challanNumber?: string;
     invoiceNumber?: string;
     paymentTerms?: string;
-  }, scope: DataScope = UNRESTRICTED_SCOPE) {
+  }, scope: DataScope = UNRESTRICTED_SCOPE, retry?: RetryKey) {
     if (!data.pharmacyName?.trim()) {
       throw new AppError("Pharmacy name is required", 400);
     }
@@ -244,7 +246,7 @@ export const orderService = {
         }))
       : [];
 
-    const newOrder = await prisma.$transaction(async (tx) => {
+    const newOrder = await prisma.$transaction(tx => once(tx, retry, async () => {
       let finalOrderNumber = data.orderNumber?.trim();
       if (finalOrderNumber) {
         const existing = await tx.order.findUnique({ where: { orderNumber: finalOrderNumber } });
@@ -345,7 +347,7 @@ export const orderService = {
 
       await createInvoiceCollection(tx, newOrder, exactClients[0]?.clientCode);
       return newOrder;
-    }, ORDER_TRANSACTION_OPTIONS);
+    }), ORDER_TRANSACTION_OPTIONS);
 
     await auditLogService.recordAuditEvent({
       module: "Sales & Deliveries",
@@ -362,7 +364,7 @@ export const orderService = {
     return newOrder;
   },
 
-  async updateOrderStatus(id: string, status: string, scope: DataScope = UNRESTRICTED_SCOPE) {
+  async updateOrderStatus(id: string, status: string, scope: DataScope = UNRESTRICTED_SCOPE, canReverseDeposit = false) {
     const { existing, updated } = await prisma.$transaction(async (tx) => {
       const existing = await tx.order.findUnique({ where: { id } });
       if (!existing) {
@@ -372,13 +374,34 @@ export const orderService = {
 
       if (existing.status === "Cancelled" && status !== "Cancelled") throw new AppError("Cancelled orders cannot be reopened", 400);
       if (status === "Cancelled" && existing.paidAmount > 0.009) throw new AppError("Reconcile collected payments before cancelling this order", 400);
-      if (status === "Cancelled") {
-        const registerEntry = await tx.deliveryCollection.findFirst({
-          where: { orderId: id, receiptNo: { startsWith: "AKP-INV-" } },
-          select: { status: true },
+      if (status === "Cancelled" && existing.status !== "Cancelled") {
+        const invoice = await tx.deliveryCollection.findFirst({
+          where: { orderId: id, receiptNo: invoiceReceiptNumber(existing) },
         });
-        if (registerEntry?.status === "Cleared & Deposited") {
-          throw new AppError("This invoice is already deposited. Reconcile the bank deposit before cancelling the order.", 400);
+        if (invoice?.status === "Cleared & Deposited") {
+          if (!canReverseDeposit) throw new AppError("Invoice already deposited. A collection settlement grant is required to reverse it.", 403);
+          const amount = invoice.amountCollected;
+          const accountId = invoice.financialAccountId;
+          if (!accountId || !(amount > 0) || invoice.reversalRef) {
+            throw new AppError("Reconcile this deposit before cancellation. Its account or amount is missing or already reversed.", 409);
+          }
+          const refCode = "REV-COL-" + invoice.id;
+          await tx.financialAccount.update({ where: { id: accountId }, data: { balance: { decrement: amount } } });
+          await tx.journalTransaction.create({ data: {
+            entryDate: formatDate(), refCode, flowType: "OUTFLOW", amount, sourceAccountId: accountId,
+            particulars: `Cancellation of ${invoice.invoiceNo} / ${invoice.settlementRef || invoice.receiptNo}`,
+            fundingEntity: "Sales Invoice Cash Collections", method: "Deposit reversal",
+            reconciliationStatus: "Reconciled",
+          } });
+          await tx.treasuryDeposit.create({ data: {
+            destinationName: invoice.destinationName || accountId,
+            destinationType: invoice.destinationType || "Original account",
+            amount: -amount, resolution: `Reversal ${refCode} for ${invoice.receiptNo}`,
+          } });
+          await tx.deliveryCollection.update({ where: { id: invoice.id }, data: {
+            status: "Bounced / Rejected", amountCollected: 0, dueAmountRemaining: 0,
+            reversalRef: refCode, reversedAt: new Date(),
+          } });
         }
       }
       const isDelivered = status === "Delivered & Invoiced";
@@ -391,10 +414,11 @@ export const orderService = {
         await reconcileLots(tx, existing.itemsDetail, [], existing.stockLots);
 
         if (existing.pharmacyName) {
-          await tx.client.updateMany({
+          const adjusted = await tx.client.updateMany({
             where: { pharmacyName: { equals: existing.pharmacyName.trim(), mode: "insensitive" } },
             data: { outstandingBalanceBDT: { decrement: remainingOrderDue(existing) } },
           });
+          if (adjusted.count > 1) throw new AppError("Reconcile duplicate pharmacies before cancellation.", 409);
         }
       }
 

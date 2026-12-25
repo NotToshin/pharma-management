@@ -72,8 +72,8 @@ const config = {
     refresh_expires_in: (process.env.JWT_REFRESH_EXPIRES_IN || "30d") as SignOptions["expiresIn"],
   },
   session: {
-    /** Absolute session lifetime measured from login. Refresh never extends it. */
-    absoluteDays: Math.max(1, Number(process.env.SESSION_ABSOLUTE_DAYS) || 30),
+    /** Renewable browser lifetime. Active sessions have no fixed login deadline. */
+    absoluteDays: Math.max(1, Number(process.env.SESSION_ABSOLUTE_DAYS) || 365),
     /** Window in which the immediately previous refresh token is still accepted. */
     refreshGraceSeconds: Math.max(
       0,

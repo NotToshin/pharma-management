@@ -33,7 +33,7 @@ export const loadOrderAttributionSources = async (
       },
     }),
     db.territoryTarget.findMany({
-      select: { territoryId: true, territory: true, mioName: true },
+      select: { territoryId: true, territory: true, mioName: true, fiscalYear: true },
     }),
   ]);
   return { clients, allocations, targets };
@@ -78,7 +78,7 @@ export const loadOrderAttributionForTerritory = async (
     }),
     db.territoryTarget.findMany({
       where,
-      select: { territoryId: true, territory: true, mioName: true },
+      select: { territoryId: true, territory: true, mioName: true, fiscalYear: true },
     }),
   ]);
   return { allocations, targets };
@@ -112,10 +112,10 @@ export const resolveOrderMio = (
   const clientOwners = uniqueNames(sources.clients
     .filter((client) =>
       normalizeAssignment(client.pharmacyName) === normalizeAssignment(order.pharmacyName) &&
-      (!territory || !client.territory || sameTerritory(client)))
+      (order.territoryId && client.territoryId ? sameTerritory(client) : !territory || !client.territory || sameTerritory(client)))
     .map((client) => client.assignedMio));
   if (clientOwners.size) return onlyName(clientOwners);
-  if (!territory) return null;
+  if (!territory && !order.territoryId) return null;
 
   const allocatedOwners = uniqueNames(sources.allocations
     .filter((allocation) => sameTerritory(allocation))

@@ -189,7 +189,7 @@ test('legacy duplicate quota documents do not repeat the MIO or double-count ord
   assert.equal(result.targets[0].matchingOrdersCount, 2);
 });
 
-test('fiscal-year filtering isolates quotas and orders, and baseline is additive', async () => {
+test('fiscal-year filtering isolates quotas and orders, and historical baseline stays separate', async () => {
   masterTerritories = [territory('terr-a', 'Territory A', 'Division A')];
   targets = [
     baseTarget({ id: 't1', fiscalYear: 'Fiscal Year 2026', targetAmount: 10000, achievedAmount: 1000 }),
@@ -208,7 +208,7 @@ test('fiscal-year filtering isolates quotas and orders, and baseline is additive
   assert.equal(y2026.targets.length, 1);
   assert.equal(y2026.targets[0].targetRaw, 10000);
   assert.equal(y2026.targets[0].baselineAchievedRaw, 1000);
-  assert.equal(y2026.targets[0].achievedRaw, 1700);
+  assert.equal(y2026.targets[0].achievedRaw, 700);
   assert.equal(y2026.targets[0].matchingOrdersCount, 2);
 
   assert.equal(y2027.targets.length, 1);
@@ -295,4 +295,23 @@ test('MIO options collapse case/whitespace variants and hide placeholder owners'
   assert.equal(options.currentFiscalYear, `Fiscal Year ${new Date().getFullYear()}`);
   assert.equal(options.territoryMioMap['Territory B'], undefined);
   assert.equal(options.territoryMioMap['Territory C'], undefined);
+});
+
+test('same MIO and year aliases count each delivered order once without baseline or cancellation', async () => {
+  targets = [baseTarget({mioName:' Officer   One ', achievedAmount:500}),
+    baseTarget({id:'t2',mioName:'officer one',fiscalYear:'FY 2026'})];
+  orders = [baseOrder(),baseOrder(),baseOrder({id:'o2',status:'Cancelled'}),
+    baseOrder({id:'o3',status:'Settled',orderValue:450}),baseOrder({id:'o4',status:'FEFO Allocated'})];
+  const result = await territoryTargetService.getAllTargets({}, {unrestricted:false,isMio:true,mioName:'Officer One'});
+  assert.equal(result.targets.length,1);
+  assert.equal(result.summary.totalAchieved,1450);
+  assert.equal(result.summary.totalMatchingOrders,2);
+});
+
+test('historic quota owners cannot steal unassigned orders from another year', async () => {
+  targets = [baseTarget(),baseTarget({id:'other',fiscalYear:'Fiscal Year 2025',mioName:'Different'})];
+  orders = [baseOrder({assignedMio:'General MIO'})];
+  const result = await territoryTargetService.getAllTargets({}, UNRESTRICTED_SCOPE);
+  assert.equal(result.targets.find(t=>t.mio==='Officer One').achievedRaw,1000);
+  assert.equal(result.summary.totalAchieved,1000);
 });

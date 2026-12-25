@@ -1,9 +1,9 @@
 import { Request, Response } from "express";
-import { dashboardService } from "../services/dashboardService";
+import { dashboardReport } from "../services/reportQueue";
 import { sendResponse } from "../utils/response";
 import { catchAsync } from "../utils/catchAsync";
 
 export const getDashboardTelemetry = catchAsync(async (req: Request, res: Response) => {
-  const telemetry = await dashboardService.getDashboardTelemetry();
+  const telemetry = await dashboardReport();
   sendResponse(res, 200, "Dashboard telemetry retrieved successfully", telemetry);
 });

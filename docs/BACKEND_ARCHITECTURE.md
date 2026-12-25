@@ -395,3 +395,8 @@ Login throttle counters live in the `LoginAttempt` collection (`key`, `failures`
 There is no server file upload or multipart parsing. Images go from the browser directly to Cloudinary using a backend-signed payload; the API stores only the validated URL. Bulk import accepts a JSON array. Logs are `console` plus `AuditLog`. Passwords are hashed; session tokens are never returned in a response body or stored in client storage. Every route authenticates except login, logout, and the health/status endpoints. Helmet sets API security headers, CORS uses an explicit origin allow-list with credentials enabled, and cross-site deployments additionally require the `x-csrf-token` header. Login failures are throttled in-process (`loginRateLimit`); a multi-instance deployment should share that store.
 
 New module: schema and `db push`, `validations/{module}Validation.ts`, `services/{module}Service.ts`, `controllers/{module}Controller.ts` with `catchAsync` and `sendResponse`, `routes/{module}Routes.ts` mounted in `app.ts`, then `ALL_SYSTEM_MODULES` and `ROUTE_FEATURES` if it is a permission screen. Every router starts with `router.use(authGuard)`; sensitive reads and every mutation add `requirePermission(moduleName, action)`. `npm run test:routes` fails if a route lacks a guard.
+
+
+## ERP operations
+
+Vercel distributes requests across stateless functions. MongoDB owns sessions, mutation receipts for booking and settlement, and the shared dashboard job. A 55 second lease protects the report worker. Reads can return results under a minute old while revalidation runs. Three failures pause retries for a minute. Request logs contain route patterns and trace IDs. See RELEASE.md for recovery.

@@ -42,6 +42,7 @@ export const territoryAnalyticsService = {
     // 1. Fetch raw operational data in parallel from Prisma
     const [orders, clients, allocations, staffMembers, targets, masterTerritories] = await Promise.all([
       prisma.order.findMany({
+        where: { status: { not: "Cancelled" } },
         orderBy: { createdAt: "desc" },
       }),
       prisma.client.findMany({

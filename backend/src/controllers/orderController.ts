@@ -1,3 +1,5 @@
+import { retryKey } from "../services/mutationReceipt";
+import { isSuperAdminCode } from "../constants/security";
 import { Request, Response } from "express";
 import { orderService } from "../services/orderService";
 import { resolveDataScope } from "../services/dataScopeService";
@@ -17,7 +19,7 @@ export const getOrderStats = catchAsync(async (req: Request, res: Response) => {
 });
 
 export const createOrder = catchAsync(async (req: Request, res: Response) => {
-  const result = await orderService.createOrder(req.body, resolveDataScope(req.user));
+  const result = await orderService.createOrder(req.body, resolveDataScope(req.user), retryKey(req, "orders.create"));
   sendResponse(res, 201, "Order created successfully", result);
 });
 
@@ -28,7 +30,9 @@ export const updateOrderStatus = catchAsync(async (req: Request, res: Response) 
   const updatedOrder = await orderService.updateOrderStatus(
     id,
     status,
-    resolveDataScope(req.user)
+    resolveDataScope(req.user),
+    isSuperAdminCode(req.user?.role?.code) || !!req.user?.role?.permissions?.some(p =>
+      p.module.toLowerCase() === "delivery cash collections" && p.specialGranted)
   );
   sendResponse(res, 200, "Order status updated successfully", updatedOrder);
 });

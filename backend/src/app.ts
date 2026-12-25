@@ -1,3 +1,5 @@
+import { observe } from "./middlewares/observability";
+import { dailyBackup } from "./services/backup";
 import express, { Application, Request, Response } from "express";
 import compression from "compression";
 import cors from "cors";
@@ -59,6 +61,7 @@ const corsOptions: cors.CorsOptions = {
   allowedHeaders: [
     "Content-Type",
     "X-Requested-With",
+    "Idempotency-Key",
     "x-csrf-token",
     "x-audit-reason",
     "x-reason-for-change",
@@ -67,6 +70,7 @@ const corsOptions: cors.CorsOptions = {
 };
 
 // --- Core Middlewares ---
+app.use(observe);
 app.use(helmet());
 app.use(compression());
 app.use(cors(corsOptions));
@@ -153,10 +157,13 @@ app.use("/api/collections", collectionRoutes);
 app.use("/api/delivery-collections", collectionRoutes);
 app.use("/api/finance/collections", collectionRoutes);
 
+app.get("/api/internal/daily-backup", dailyBackup);
+
 // Dedicated Health Check Endpoint (public; both with and without /api prefix)
 app.get(["/api/health", "/health"], (req: Request, res: Response) => {
   res.status(200).json({
     status: "online",
+    revision: process.env.VERCEL_GIT_COMMIT_SHA,
     service: "AK Pharma Backend API",
     uptimeSeconds: process.uptime(),
     timestamp: new Date().toISOString(),

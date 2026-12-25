@@ -1,3 +1,4 @@
+import { retryKey } from "../services/mutationReceipt";
 import { Request, Response } from "express";
 import { collectionService } from "../services/collectionService";
 import { sendResponse } from "../utils/response";
@@ -40,6 +41,6 @@ export const updateCollection = catchAsync(async (req: Request, res: Response) =
 export const settleCollections = catchAsync(async (req: Request, res: Response) => {
   const actorName = req.user!.name;
 
-  const result = await collectionService.settleAndClearCollections(req.body, actorName);
+  const result = await collectionService.settleAndClearCollections(req.body, actorName, retryKey(req, "collections.settle"));
   sendResponse(res, 200, "Collections cleared and deposited to ledger successfully", result);
 });

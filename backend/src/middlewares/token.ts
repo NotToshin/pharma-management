@@ -112,7 +112,7 @@ export const getAccessTokenTtlMs = (): number =>
 export const getRefreshTokenTtlMs = (): number =>
   durationToMs(REFRESH_TOKEN_EXPIRY, DEFAULT_REFRESH_TTL_MS);
 
-/** Absolute session lifetime in ms (SESSION_ABSOLUTE_DAYS, default 30 days). */
+/** Rolling session lifetime in ms (SESSION_ABSOLUTE_DAYS, default 365 days). */
 export const getAbsoluteSessionTtlMs = (): number =>
   Math.max(1, config.session.absoluteDays) * 24 * 60 * 60 * 1000;
 

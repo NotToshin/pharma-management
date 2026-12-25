@@ -18,7 +18,7 @@ before(async () => {
 });
 after(async () => { await db?.$disconnect(); await server?.stop(); });
 beforeEach(async () => {
-  for (const table of ['deliveryCollection','order','stockAdjustment','inventoryBatch','purchaseOrder','productBatch','product']) {
+  for (const table of ['deliveryCollection','order','stockAdjustment','inventoryBatch','purchaseOrder','productBatch','product','mutationReceipt','journalTransaction','treasuryDeposit','financialAccount','client','reportJob']) {
     await db[table].deleteMany();
   }
 });
@@ -137,4 +137,72 @@ test('AK-02 legacy orders without lot records never infer returns', async () => 
   await assert.rejects(orders.updateOrderStatus(order.id,'Cancelled'), /no batch allocation history/);
   assert.deepEqual(await balances(),[3]);
   assert.equal((await db.order.findUnique({where:{id:order.id}})).status,'FEFO Allocated');
+});
+
+test('retry-safe booking and bulk deposit, partial reversal, permissions and cancellation replay', async () => {
+  const {collectionService} = require('../dist/services/collectionService');
+  await lot('A',{availableUnits:10});
+  await db.client.create({data:{clientCode:'C',pharmacyName:'Test',phone:'01700000000',territoryId}});
+  const bank = await db.financialAccount.create({data:{accountTitle:'Test',category:'BANK',
+    accountNumber:'01',institution:'Test',branch:'Test',accountClass:'Test'}});
+  const key = {id:'sale1',bodyHash:'same'};
+  const one = await orders.createOrder(input(2),undefined,key);
+  assert.equal((await orders.createOrder(input(2),undefined,key)).id,one.id);
+  await assert.rejects(orders.createOrder(input(3),undefined,{...key,bodyHash:'other'}),/different data/);
+  await orders.createOrder({...input(3),orderNumber:'SO-2'});
+  const data = {collectionIds:(await db.deliveryCollection.findMany()).map(c=>c.id),
+    destinationType:'Bank Account',destinationName:'Test',financialAccountId:bank.id};
+  for(let i=0;i<2;i++) await collectionService.settleAndClearCollections(data,'Finance',{id:'deposit',bodyHash:'same'});
+  await assert.rejects(orders.updateOrderStatus(one.id,'Cancelled'),/grant/);
+  assert.equal((await db.financialAccount.findFirst()).balance,50);
+  for(let i=0;i<2;i++) await orders.updateOrderStatus(one.id,'Cancelled',undefined,true);
+  assert.equal((await db.financialAccount.findFirst()).balance,30);
+  assert.equal((await db.client.findFirst()).outstandingBalanceBDT,30);
+  assert.equal((await db.journalTransaction.count()),2);
+  assert.equal((await db.journalTransaction.findFirst({where:{flowType:'OUTFLOW'}})).amount,20);
+  assert.equal((await db.treasuryDeposit.aggregate({_sum:{amount:true}}))._sum.amount,30);
+  assert.deepEqual(await balances(),[7]);
+  const row = await db.deliveryCollection.findFirst({where:{orderId:one.id}});
+  assert.equal(row.totalInvoiceAmount,0);
+  assert.ok(row.reversalRef);
+  assert.equal((await collectionService.getCollectionMetrics()).totalRealizedBDT,30);
+  assert.equal((await orders.getOrderStats()).grossValue,30);
+});
+
+test('backup round trip, tamper rejection and seven UTC dates retained', async () => {
+  const {snapshot,seal,unseal,expired} = require('../dist/services/backup');
+  const key = require('node:crypto').randomBytes(32);
+  const row = await lot('ARCHIVE');
+  const {data} = await snapshot(process.env.DATABASE_URL);
+  const bytes = seal(data,key);
+  const decoded = unseal(bytes,key);
+  assert.ok(decoded.equals(data));
+  const {BSON} = require('mongodb');
+  const records = decoded.toString().trim().split('\n').map(s=>BSON.EJSON.parse(s));
+  assert.ok(records.some(r=>r.document?._id?.toString()===row.id && r.document.batchNumber==='ARCHIVE'));
+  bytes[bytes.length-1] ^= 1;
+  assert.throws(()=>unseal(bytes,key));
+  assert.deepEqual(expired(['ak-daily/2026-12-18.enc','ak-daily/2026-12-19.enc','other/file'],Date.parse('2026-12-25')),['ak-daily/2026-12-18.enc']);
+});
+
+test('only one report worker owns an eligible job and a failed dependency opens the circuit', async () => {
+  const {runReport,dashboardReport} = require('../dist/services/reportQueue');
+  const {dashboardService} = require('../dist/services/dashboardService');
+  const original = dashboardService.getDashboardTelemetry;
+  const id = 'dashboard-v1';
+  await db.reportJob.create({data:{id,state:'pending',dueAt:new Date(0)}});
+  try {
+    let calls=0;
+    dashboardService.getDashboardTelemetry = async()=>{calls++;return {count:1}};
+    await Promise.allSettled([runReport(),runReport()]);
+    assert.equal(calls,1);
+    assert.equal((await dashboardReport()).count,1);
+    dashboardService.getDashboardTelemetry = async()=>{throw Error('offline')};
+    for(let i=0;i<3;i++){
+      await db.reportJob.update({where:{id},data:{dueAt:new Date(0)}});
+      await assert.rejects(runReport(),/offline/);
+    }
+    assert.equal((await db.reportJob.findUnique({where:{id}})).state,'open');
+    assert.equal(await runReport(),undefined);
+  } finally {dashboardService.getDashboardTelemetry=original}
 });

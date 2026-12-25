@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { once, type RetryKey } from "./mutationReceipt";
 import prisma from "../utils/prisma";
 import type { Prisma } from "@prisma/client";
 import { AppError } from "../errors";
@@ -286,7 +288,7 @@ export const collectionService = {
     }
 
     const updated = await prisma.deliveryCollection.update({
-      where: { id: existing.id },
+      where: { id: existing.id, status: "Pending Vault Clearance" },
       data: updateData,
     });
 
@@ -311,7 +313,7 @@ export const collectionService = {
    * counted once, and only settled invoice amounts are treated as realized.
    */
   async getCollectionMetrics() {
-    const invoiceWhere = { receiptNo: { startsWith: INVOICE_RECEIPT_PREFIX } };
+    const invoiceWhere = { receiptNo: { startsWith: INVOICE_RECEIPT_PREFIX }, status: { not: "Bounced / Rejected" } };
     const [overallStats, clearedStats, pendingStats, territoryGroups, orderStats, invoiceCount] =
       await Promise.all([
         prisma.deliveryCollection.aggregate({
@@ -364,14 +366,14 @@ export const collectionService = {
    * Settles selected In Hand invoices into a bank account or cash drawer.
    * The full invoice amount is deposited once; rows are never deleted.
    */
-  async settleAndClearCollections(data: SettleBulkCollectionInput, actorName?: string) {
+  async settleAndClearCollections(data: SettleBulkCollectionInput, actorName?: string, retry?: RetryKey) {
     if (!data.collectionIds || data.collectionIds.length === 0) {
       throw new AppError("At least one collection ID must be selected for settlement", 400);
     }
 
     const dateFormatted = formatDate();
     const clearer = actorName || "Finance Controller";
-    const result = await prisma.$transaction(async (txClient) => {
+    const result = await prisma.$transaction(txClient => once(txClient, retry, async () => {
       const ids = [...new Set(data.collectionIds)];
       const pendingItems = await txClient.deliveryCollection.findMany({
         where: { id: { in: ids }, receiptNo: { startsWith: INVOICE_RECEIPT_PREFIX } },
@@ -412,8 +414,7 @@ export const collectionService = {
         data: { balance: { increment: totalSettlementBDT } },
       });
 
-      const journalCount = await txClient.journalTransaction.count();
-      const journalRef = `JRN-COL-${String(journalCount + 1).padStart(4, "0")}`;
+      const journalRef = "JRN-COL-" + randomUUID();
 
       await txClient.journalTransaction.create({
         data: {
@@ -440,6 +441,7 @@ export const collectionService = {
       });
 
       const settlementUpdate = {
+        settlementRef: journalRef,
         status: "Cleared & Deposited",
         dueAmountRemaining: 0,
         destinationType: data.destinationType,
@@ -485,7 +487,7 @@ export const collectionService = {
         totalSettlementBDT,
         destinationName: data.destinationName,
       };
-    }, SETTLEMENT_TRANSACTION_OPTIONS);
+    }), SETTLEMENT_TRANSACTION_OPTIONS);
 
     await auditLogService.recordAuditEvent({
       module: "Finance & Accounts",

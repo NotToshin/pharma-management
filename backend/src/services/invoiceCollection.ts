@@ -14,7 +14,7 @@ export async function createInvoiceCollection(tx: Prisma.TransactionClient, orde
       receiptNo: invoiceReceiptNumber(order), invoiceNo: order.invoiceNumber || order.orderNumber,
       orderId: order.id, clientCode: clientCode || null, chemistName: order.pharmacyName,
       territoryId: order.territoryId, territory: order.territory, salesRepName: order.assignedMio,
-      totalInvoiceAmount: amount, amountCollected: amount, dueAmountRemaining: 0,
+      totalInvoiceAmount: order.status === "Cancelled" ? 0 : amount, amountCollected: order.status === "Cancelled" ? 0 : amount, dueAmountRemaining: 0,
       collectionDate: order.orderDate, paymentMethod: "Cash",
       status: order.status === "Cancelled" ? "Bounced / Rejected" : "Pending Vault Clearance",
       notes: "Automatically registered from sales order. Awaiting bank/cash settlement.",
@@ -53,7 +53,7 @@ export async function syncInvoiceCollection(tx: Prisma.TransactionClient, order:
     where: { receiptNo: invoiceReceiptNumber(order), orderId: order.id },
     data: {
       ...identity,
-      totalInvoiceAmount: amount,
+      totalInvoiceAmount: cancelled ? 0 : amount,
       amountCollected: cancelled ? 0 : amount,
       dueAmountRemaining: 0,
       ...(cancelled ? { status: "Bounced / Rejected" } : {}),

@@ -553,7 +553,7 @@ export default function TargetVsAchievementPage() {
     setEditCustomTerritory("")
     setEditMio(target.mio)
     setEditTargetAmount(String(target.targetRaw))
-    setEditAchievedAmount(String(target.baselineAchievedRaw ?? target.achievedRaw))
+    setEditAchievedAmount(String(target.baselineAchievedRaw ?? 0))
     setEditNotes(target.notes || "")
     setIsEditOpen(true)
   }
@@ -775,7 +775,7 @@ export default function TargetVsAchievementPage() {
             </Badge>
           </div>
           <p className="mt-0.5 text-xs text-slate-500">
-            Field Force sales, territory quotas, invoiced order fulfillment, and realized baselines per MIO.
+            Field Force sales, territory quotas, delivered and settled orders per MIO.
           </p>
         </div>
 
@@ -956,7 +956,7 @@ export default function TargetVsAchievementPage() {
                       className="h-9 font-mono text-xs"
                     />
                     <p className="text-[10px] leading-tight text-slate-400">
-                      Added to live delivered orders; use for offline sales already realized.
+                      For reference only. Achievement counts delivered and settled orders once.
                     </p>
                   </div>
                 </div>
@@ -1063,7 +1063,7 @@ export default function TargetVsAchievementPage() {
           </div>
           {totalBaseline > 0 && (
             <p className="mt-1 text-[10px] font-normal text-slate-400">
-              Includes ৳{totalBaseline.toLocaleString("en-IN")} entered baseline
+              Excludes historical ৳{totalBaseline.toLocaleString("en-IN")} entered baseline
             </p>
           )}
         </Card>
@@ -1123,7 +1123,7 @@ export default function TargetVsAchievementPage() {
               MIO Quota vs. Achievement Variance (in Lakh ৳)
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Audited comparison of assigned quotas, realized orders, and entered baselines per MIO
+              Audited comparison of assigned quotas, delivered and settled orders per MIO
             </p>
           </div>
           <div className="flex items-center gap-4 text-xs font-semibold text-slate-600">
@@ -1513,7 +1513,7 @@ export default function TargetVsAchievementPage() {
                             ? `${row.matchingOrdersCount} invoiced order${row.matchingOrdersCount > 1 ? "s" : ""}`
                             : "No live orders"}
                           {row.baselineAchievedRaw && row.baselineAchievedRaw > 0
-                            ? ` • includes ৳${row.baselineAchievedRaw.toLocaleString("en-IN")} baseline`
+                            ? ` • excludes historical ৳${row.baselineAchievedRaw.toLocaleString("en-IN")} baseline`
                             : ""}
                         </div>
                       </div>
@@ -1740,7 +1740,7 @@ export default function TargetVsAchievementPage() {
                   className="h-9 font-mono text-xs"
                 />
                 <p className="text-[10px] leading-tight text-slate-400">
-                  Added to live delivered orders.
+                  For reference only. Achievement counts delivered and settled orders once.
                 </p>
               </div>
             </div>

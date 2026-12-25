@@ -12,7 +12,7 @@ import {
  * Server-side session lifecycle.
  *
  * One row per device/browser login. The row owns the current refresh-token
- * hash, the previous hash for a short race-safe grace window, and the absolute
+ * hash, the previous hash for a short race-safe grace window, and the rolling
  * expiry. Access tokens are stateless and short-lived; this row is what makes
  * logout, revocation, and rotation enforceable.
  */
@@ -127,9 +127,10 @@ export const sessionService = {
 
   /** Atomic compare-and-set so two concurrent renewals cannot both win. */
   async commitRotation(session: Session): Promise<string | null> {
+    const expiresAt = new Date(Date.now() + getAbsoluteSessionTtlMs());
     const refreshToken = signRefreshToken(
       { userId: session.userId, sessionId: session.id },
-      session.expiresAt
+      expiresAt
     );
     const now = Date.now();
 
@@ -141,6 +142,7 @@ export const sessionService = {
       },
       data: {
         refreshTokenHash: hashToken(refreshToken),
+        expiresAt,
         previousRefreshTokenHash: session.refreshTokenHash,
         previousValidUntil: new Date(now + getRefreshGraceMs()),
         lastUsedAt: new Date(now),

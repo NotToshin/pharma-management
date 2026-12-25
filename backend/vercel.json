@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "crons": [{ "path": "/api/internal/daily-backup", "schedule": "0 20 * * *" }],
   "rewrites": [
     {
       "source": "/api/(.*)",

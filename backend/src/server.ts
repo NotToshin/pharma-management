@@ -13,6 +13,9 @@ function startServer(): http.Server {
     console.log(`🩺 Health check: http://localhost:${PORT}/health`);
   });
 
+  server.requestTimeout = 45000;
+  server.headersTimeout = 15000;
+  server.keepAliveTimeout = 5000;
   server.on("error", (err: NodeJS.ErrnoException) => {
     if (err.code === "EADDRINUSE") {
       console.error(`\n❌ Port ${PORT} is already in use by another process.`);

@@ -281,7 +281,29 @@ model TreasuryDeposit {
   createdAt       DateTime @default(now())
 }
 
+// The primary key is derived from actor, operation and the caller's retry key.
+model MutationReceipt {
+  id String @id @map("_id")
+  bodyHash String
+  result Json
+  createdAt DateTime @default(now())
+}
+
+model ReportJob {
+  id String @id @map("_id")
+  state String
+  lease String?
+  dueAt DateTime
+  attempts Int @default(0)
+  result Json?
+  finishedAt DateTime?
+  updatedAt DateTime @updatedAt
+}
+
 model DeliveryCollection {
+  settlementRef String?
+  reversalRef String?
+  reversedAt DateTime?
   id                 String    @id @default(auto()) @map("_id") @db.ObjectId
   receiptNo          String    @unique
   invoiceNo          String

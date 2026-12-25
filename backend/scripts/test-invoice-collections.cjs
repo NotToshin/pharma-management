@@ -336,7 +336,7 @@ test('invoice and settlement KPIs count each invoice once', async () => {
   prisma.deliveryCollection.aggregate = async ({ where }) => {
     const rows = state.receipts.filter((row) =>
       (!where.receiptNo?.startsWith || row.receiptNo.startsWith(where.receiptNo.startsWith)) &&
-      (!where.status || row.status === where.status)
+      (!where.status || (where.status.not ? row.status !== where.status.not : row.status === where.status))
     );
     return {
       _count: { id: rows.length },
@@ -364,11 +364,12 @@ test('source order deletion is blocked while a register invoice exists', async (
   assert.equal(state.receipts.length, 1);
 });
 
-test('cancelling a pending invoice closes the register row; deposited invoices cannot be cancelled', async () => {
+test('cancelling a pending invoice closes the register row; deposited invoices require a settlement grant', async () => {
   state.order.itemsDetail = [];
   await orderService.updateOrderStatus(orderId, 'Cancelled');
   assert.equal(state.order.status, 'Cancelled');
   assert.equal(state.receipts[0].status, 'Bounced / Rejected');
+  assert.equal(state.receipts[0].totalInvoiceAmount, 0);
   assert.equal(state.receipts[0].amountCollected, 0);
 
   state.order.status = 'FEFO Allocated';

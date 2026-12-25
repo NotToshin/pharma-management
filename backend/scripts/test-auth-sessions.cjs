@@ -339,6 +339,7 @@ test("accepts a valid access cookie and attaches the database user", async () =>
 
 test("renews an expired access cookie transparently and rotates the refresh token", async () => {
   const { user, session, accessToken, refreshToken } = await createLogin();
+  state.sessions.get(session.id).expiresAt = new Date(Date.now() + 60000);
   const expired = expiredAccessToken(user, session.id);
   assert.ok(expired);
 
@@ -357,6 +358,7 @@ test("renews an expired access cookie transparently and rotates the refresh toke
 
   const stored = state.sessions.get(session.id);
   assert.equal(stored.refreshTokenHash, hashToken(newRefresh));
+  assert.ok(stored.expiresAt.getTime() > Date.now() + 29 * 86400000);
   assert.equal(stored.revokedAt, null);
 });
 

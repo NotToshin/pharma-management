@@ -274,3 +274,8 @@ Excel: read `.xlsx` / `.xls` with `XLSX.read`, map rows, `POST` JSON to `/bulk-i
 Finance overview uses one Treasury-permissioned `GET /api/finance-overview/metrics` call for KPIs and ledger rows; do not reintroduce `/orders`, `/payments`, `/expense-vouchers`, or `/inventory` fallback calls. The visit-log, client, and staff KPI cards use `GET /api/visit-logs/stats`, `GET /api/clients/stats`, and `GET /api/staff/stats` (counters/aggregates only), not `limit=0`/`limit=all` full-list fetches; the staff directory export fetches the full roster only when the operator exports. Reference option lists are loaded once in a separate effect/state; do not put `staffList.length` or similar state in a list-fetch dependency, which caused repeated list requests. Client mutations dispatch `clients-updated` only after a write, not after every list fetch (the sidebar listens to that event and refetches its count).
 
 Use primitives in `components/ui`. Import `cn` from `@/lib/utils`. Do not add a form or data-fetching library for one screen. The root layout is a client component, so the document title is set in an effect, not `metadata`.
+
+
+## ERP operations
+
+Numeric inputs display an initial zero as blank. Keep numeric conversion at the form boundary and preserve minimum quantity rules. Use printInvoice to suggest the invoice number for PDF output and restore the page title after printing.

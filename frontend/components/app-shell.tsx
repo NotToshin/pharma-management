@@ -161,16 +161,20 @@ export function AppShell({
     const storedUser = getStoredUser()
     if (storedUser) finish(storedUser)
 
-    void ensureSession().then((user) => {
-      if (cancelled) return
-      if (!user) {
-        goToLogin()
-        return
+    let timer: number | undefined
+    const check = async () => {
+      try {
+        const user = await ensureSession()
+        if (cancelled) return
+        if (!user) return goToLogin()
+        finish(user)
+      } catch {
+        if (!cancelled) timer = window.setTimeout(check, 5000)
       }
-      finish(user)
-    })
-
+    }
+    void check()
     return () => {
+      window.clearTimeout(timer)
       cancelled = true
     }
   }, [pathname, isLoginPage])
@@ -394,7 +398,7 @@ export function AppShell({
   if (!authorized) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 font-mono text-xs text-slate-400">
-        Authenticating secure session...
+        Checking your session. If the network is unavailable, this will retry automatically.
       </div>
     )
   }

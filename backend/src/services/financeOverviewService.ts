@@ -82,14 +82,11 @@ export const financeOverviewService = {
       
       const mCollections = (collections as any[]).filter((c: any) => {
         if (c.status !== "Cleared & Deposited") return false;
-        const d = parseRecordDate(c.collectionDate) || parseRecordDate(c.createdAt);
+        const d = parseRecordDate(c.clearedAt) || parseRecordDate(c.collectionDate) || parseRecordDate(c.createdAt);
         return d ? d.month === idx && d.year === yearParam : false;
       });
       const directCollectionsBDT = mCollections.reduce((sum, c: any) => sum + Number(c.amountCollected || 0), 0);
-      const orderCollectionsBDT = mOrders
-        .filter((o: any) => o.status === "Delivered & Invoiced" || o.status === "Settled")
-        .reduce((sum, o: any) => sum + Number(o.orderValue || 0), 0);
-      const collectionsBDT = Math.max(orderCollectionsBDT, directCollectionsBDT);
+      const collectionsBDT = directCollectionsBDT;
 
       const mExpenses = (expenses as any[]).filter((e: any) => {
         const d = parseRecordDate(e.paymentDate) || parseRecordDate(e.createdAt);
@@ -116,26 +113,16 @@ export const financeOverviewService = {
       return d ? d.month === monthParam && d.year === yearParam : false;
     });
 
-    const evaluatedOrders = activeOrders.length > 0 ? activeOrders : orders;
-
-    const currentEarnBDT = focusedMonth.rawRevenue > 0
-      ? focusedMonth.rawRevenue
-      : evaluatedOrders.reduce((sum, o: any) => sum + Number(o.orderValue || 0), 0);
-
-    const currentCollectionsBDT = focusedMonth.rawCollections > 0
-      ? focusedMonth.rawCollections
-      : evaluatedOrders
-          .filter((o: any) => o.status === "Delivered & Invoiced" || o.status === "Settled")
-          .reduce((sum, o: any) => sum + Number(o.orderValue || 0), 0);
+    const evaluatedOrders = activeOrders;
+    const currentEarnBDT = focusedMonth.rawRevenue;
+    const currentCollectionsBDT = focusedMonth.rawCollections;
 
     const activeMonthExpenses = (expenses as any[]).filter((e: any) => {
       const d = parseRecordDate(e.paymentDate) || parseRecordDate(e.createdAt);
       return d ? d.month === monthParam && d.year === yearParam : false;
     });
 
-    const currentBurnBDT = activeMonthExpenses.length > 0
-      ? activeMonthExpenses.reduce((sum, e: any) => sum + Number(e.amount || 0), 0)
-      : (expenses as any[]).reduce((sum, e: any) => sum + Number(e.amount || 0), 0);
+    const currentBurnBDT = activeMonthExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
 
     let dynamicCogs = 0;
     evaluatedOrders.forEach((o: any) => {
