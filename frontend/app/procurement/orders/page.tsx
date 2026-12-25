@@ -801,12 +801,10 @@ export default function WholesalerPurchaseOrdersPage() {
   const handleOpenReceiveModal = (order: PurchaseOrder) => {
     setReceivingOrder(order)
     setReceiveChallan(`CHL-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`)
-    setReceiveNotes("Physical dock intake completed with batch verification")
+    setReceiveNotes("")
 
     const rows = (order.items || []).map((it, idx) => {
       const remaining = Math.max(0, it.quantityOrdered - (it.quantityReceived || 0))
-      const expiry = new Date()
-      expiry.setFullYear(expiry.getFullYear() + 2)
 
       return {
         no: idx + 1,
@@ -815,9 +813,9 @@ export default function WholesalerPurchaseOrdersPage() {
         quantityOrdered: it.quantityOrdered,
         alreadyReceived: it.quantityReceived || 0,
         quantityToReceive: remaining,
-        batchNumber: `B-${new Date().getFullYear().toString().slice(2)}${String(idx + 1).padStart(2, "0")}-${Math.floor(100 + Math.random() * 900)}`,
-        mfgDate: new Date().toISOString().split("T")[0],
-        expiryDate: expiry.toISOString().split("T")[0],
+        batchNumber: "",
+        mfgDate: "",
+        expiryDate: "",
         warehouseBin: "BAY-CENTRAL-01",
         storageCondition: it.storageRequirement || "Controlled Ambient (<25°C)",
         unitPrice: it.unitCostBDT,
@@ -848,6 +846,12 @@ export default function WholesalerPurchaseOrdersPage() {
       toast.warning("Please specify intake units greater than zero")
       return
     }
+    const incomplete = receiveFormItems.find(it => it.quantityToReceive > 0 &&
+      (!it.batchNumber.trim() || !it.mfgDate || !it.expiryDate || it.mfgDate >= it.expiryDate))
+    if (incomplete) {
+      toast.error(`Enter the printed batch number, manufacture date and later expiry for ${incomplete.drugName}.`)
+      return
+    }
     const missingRate = receiveFormItems.find(
       (it) =>
         Number(it.quantityToReceive) > 0 &&
@@ -869,7 +873,7 @@ export default function WholesalerPurchaseOrdersPage() {
           skuCode: it.skuCode,
           quantityToReceive: Number(it.quantityToReceive),
           quantityReceived: Number(it.quantityToReceive),
-          batchNumber: it.batchNumber || `BX-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
+          batchNumber: it.batchNumber.trim(),
           mfgDate: it.mfgDate,
           expiryDate: it.expiryDate,
           warehouseBin: it.warehouseBin,
@@ -2305,7 +2309,7 @@ export default function WholesalerPurchaseOrdersPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <Label className="text-xs font-bold text-slate-800">Received Consignments Specification</Label>
-                    <p className="text-[10px] text-slate-400">Specify batch numbers, expiry dates, and intake quantities.</p>
+                    <p className="text-[10px] text-slate-400">Enter batch numbers and both dates from the package for each received line.</p>
                   </div>
                   <Button
                     type="button"
@@ -2326,7 +2330,8 @@ export default function WholesalerPurchaseOrdersPage() {
                         <TableHead className="w-20 text-center text-xs font-bold">Ordered</TableHead>
                         <TableHead className="w-20 text-center text-xs font-bold">Rec'd</TableHead>
                         <TableHead className="w-24 text-right text-xs font-bold">Intake Units</TableHead>
-                        <TableHead className="w-32 text-xs font-bold">Assigned Batch #</TableHead>
+                        <TableHead className="w-32 text-xs font-bold">Printed Batch #</TableHead>
+                        <TableHead className="w-32 text-xs font-bold">Manufactured</TableHead>
                         <TableHead className="w-32 text-xs font-bold">Expiry Date</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -2371,6 +2376,22 @@ export default function WholesalerPurchaseOrdersPage() {
                                 })
                               }}
                               className="h-7 text-xs font-mono font-semibold"
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              type="date"
+                            aria-label="Manufacture date"
+                              value={item.mfgDate}
+                              onChange={(e) => {
+                                const val = e.target.value
+                                setReceiveFormItems((prev) => {
+                                  const copy = [...prev]
+                                  copy[idx].mfgDate = val
+                                  return copy
+                                })
+                              }}
+                              className="h-7 text-xs"
                             />
                           </TableCell>
                           <TableCell>

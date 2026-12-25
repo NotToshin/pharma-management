@@ -159,6 +159,7 @@ interface StaffOption {
 interface StockProduct {
   id: string
   name: string
+  skuCode: string
   stockQty: number
   unitPrice: number
 }
@@ -389,7 +390,7 @@ function StockProductPicker({
     !query || isExactMatch
       ? products
       : products.filter((product) =>
-          product.name.toLowerCase().includes(query)
+          product.name.toLowerCase().includes(query) || product.skuCode.toLowerCase().includes(query)
         )
 
   return (
@@ -436,7 +437,7 @@ function StockProductPicker({
                     {product.name}
                   </span>
                   <span className="mt-0.5 block font-mono text-[10px] font-semibold text-emerald-600">
-                    Stock: {product.stockQty} boxes
+                  {product.skuCode} · Stock: {product.stockQty} boxes
                   </span>
                 </span>
                 <span className="shrink-0 font-mono text-xs font-bold whitespace-nowrap text-slate-700">
@@ -613,23 +614,30 @@ function LogisticsOrdersContent() {
         const batchData = await invRes.json()
         const rawBatches = Array.isArray(batchData) ? batchData : batchData?.data || []
         if (Array.isArray(rawBatches) && rawBatches.length > 0) {
-          // Group by medicine brand name and sum total available units
+          // Keep variants separate. The server rechecks identity, expiry and stock at booking.
           const groupedMap = new Map<string, StockProduct>()
 
           rawBatches.forEach((b: any) => {
             const name = (b.brandName || b.name || "Medicine").trim()
+            const skuCode = String(b.skuCode || "").trim()
+            const bin = String(b.warehouseBin || "").trim()
+            const expiry = String(b.expiryDate || "")
+            if (!skuCode || /quarantine|^Q-/i.test(bin) || !/^\d{4}-\d{2}-\d{2}$/.test(expiry) ||
+              !(Date.parse(expiry) > Date.now()) || new Date(expiry).toISOString().slice(0, 10) !== expiry) return
             const units = Number(b.availableUnits ?? b.stockQty ?? 0)
+            if (!(units > 0)) return
             const price = Number(b.unitPrice ?? 0)
 
-            if (!groupedMap.has(name)) {
-              groupedMap.set(name, {
+            if (!groupedMap.has(skuCode)) {
+              groupedMap.set(skuCode, {
+                skuCode,
                 id: b.id,
                 name: name,
                 stockQty: units,
                 unitPrice: price,
               })
             } else {
-              const current = groupedMap.get(name)!
+              const current = groupedMap.get(skuCode)!
               current.stockQty += units
               // Keep latest unit price if available
               if (price > 0) current.unitPrice = price
@@ -789,7 +797,9 @@ function LogisticsOrdersContent() {
         if (i === index) {
           return {
             ...item,
-            description: prod.name,
+            description: productCatalog.some(other =>
+              other.name.toLowerCase() === prod.name.toLowerCase() && other.skuCode !== prod.skuCode
+            ) ? prod.skuCode : prod.name,
             unitCost: prod.unitPrice,
             total: (item.quantity || 1) * prod.unitPrice,
           }

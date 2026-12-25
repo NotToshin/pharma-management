@@ -1,8 +1,7 @@
 import { resolveTerritoryAssignment, hasTerritoryAssignment } from "./territoryAssignment";
 import prisma from "../utils/prisma";
 import { AppError } from "../errors";
-import { mirrorBatchQuantity } from "./productBatchService";
-import { calculateFefoMeta } from "./inventoryService";
+import { reconcileLots } from "./orderLots";
 import { auditLogService } from "./auditLogService";
 import { loadOrderAttributionForTerritory, loadOrderAttributionSources, resolveOrderMio } from "./orderAttributionService";
 import {
@@ -239,22 +238,11 @@ export const orderService = {
       ? data.itemsDetail.map((item, idx) => ({
           no: Number(item.no) || idx + 1,
           description: String(item.description || "").trim(),
-          quantity: Number(item.quantity) || 1,
+          quantity: Number(item.quantity),
           unitCost: Number(item.unitCost) || 0,
           total: Number(item.total) || 0,
         }))
       : [];
-    const stockItems = formattedItems
-      .map((item) => ({
-        description: item.description.replace(/\s*\(\d+\)$/, "").trim(),
-        quantity: item.quantity,
-      }))
-      .filter((item) => item.description && item.quantity > 0);
-    const uniqueDescriptions = Array.from(
-      new Map(
-        stockItems.map((item) => [item.description.toLowerCase(), item.description])
-      ).values()
-    );
 
     const newOrder = await prisma.$transaction(async (tx) => {
       let finalOrderNumber = data.orderNumber?.trim();
@@ -310,6 +298,7 @@ export const orderService = {
         assignedMio = scope.mioName;
       }
 
+      const stockLots = await reconcileLots(tx, [], formattedItems);
       const newOrder = await tx.order.create({
         data: {
           orderNumber: finalOrderNumber,
@@ -323,6 +312,7 @@ export const orderService = {
             (formattedItems.map((i) => `${i.description} (${i.quantity})`).join(", ") ||
               "General Formulations"),
           itemsDetail: formattedItems,
+          stockLots,
           totalBoxes:
             Number(data.totalBoxes) ||
             formattedItems.reduce((acc, i) => acc + i.quantity, 0) ||
@@ -341,63 +331,6 @@ export const orderService = {
         },
       });
 
-      if (stockItems.length > 0 && uniqueDescriptions.length > 0) {
-        // One candidate query for every line, then FEFO allocation in memory.
-        // Each touched batch is written once with an atomic decrement.
-        const candidateBatches = await tx.inventoryBatch.findMany({
-          where: {
-            availableUnits: { gt: 0 },
-            OR: uniqueDescriptions.flatMap((description) => [
-              { brandName: { equals: description, mode: "insensitive" } },
-              { brandName: { contains: description, mode: "insensitive" } },
-              { genericName: { equals: description, mode: "insensitive" } },
-              { genericName: { contains: description, mode: "insensitive" } },
-              { skuCode: { equals: description, mode: "insensitive" } },
-            ]),
-          },
-          orderBy: { expiryDate: "asc" },
-        });
-
-        const remainingById = new Map(
-          candidateBatches.map((batch) => [batch.id, batch.availableUnits])
-        );
-        const deductions = new Map<string, number>();
-
-        for (const item of stockItems) {
-          let qtyNeeded = item.quantity;
-          const description = item.description.toLowerCase();
-          for (const batch of candidateBatches) {
-            if (qtyNeeded <= 0) break;
-            const matches =
-              batch.brandName.toLowerCase().includes(description) ||
-              batch.genericName.toLowerCase().includes(description) ||
-              batch.skuCode.toLowerCase() === description;
-            if (!matches) continue;
-
-            const available = remainingById.get(batch.id) ?? 0;
-            if (available <= 0) continue;
-
-            const deductUnits = Math.min(available, qtyNeeded);
-            remainingById.set(batch.id, available - deductUnits);
-            deductions.set(batch.id, (deductions.get(batch.id) || 0) + deductUnits);
-            qtyNeeded -= deductUnits;
-          }
-        }
-
-        for (const [batchId, deductedUnits] of deductions) {
-          const updatedLot = await tx.inventoryBatch.update({
-            where: { id: batchId },
-            data: { availableUnits: { decrement: deductedUnits } },
-          });
-          if (updatedLot.availableUnits < 0) {
-            throw new AppError(
-              "Stock changed while the order was being submitted. Please retry.",
-              409
-            );
-          }
-          await mirrorBatchQuantity(tx, updatedLot.id, updatedLot.availableUnits);
-        }
-      }
 
       // Sync Client Account Receivables (outstandingBalanceBDT)
       if (exactClients.length > 0) {
@@ -455,31 +388,7 @@ export const orderService = {
 
       // If order was cancelled, restore allocated units to inventory and adjust client dues
       if (status === "Cancelled" && existing.status !== "Cancelled") {
-        const items = Array.isArray(existing.itemsDetail) ? existing.itemsDetail : [];
-        for (const item of items) {
-          const desc = (item.description || "").replace(/\s*\(\d+\)$/, "").trim();
-          const qty = Number(item.quantity) || 0;
-          if (!desc || qty <= 0) continue;
-
-          const batch = await tx.inventoryBatch.findFirst({
-            where: {
-              OR: [
-                { brandName: { contains: desc, mode: "insensitive" } },
-                { genericName: { contains: desc, mode: "insensitive" } },
-              ],
-            },
-          });
-
-          if (batch) {
-            const restored = await tx.inventoryBatch.update({
-              where: { id: batch.id },
-              data: { availableUnits: { increment: qty } },
-            });
-            if (restored) {
-              await mirrorBatchQuantity(tx, restored.id, restored.availableUnits);
-            }
-          }
-        }
+        await reconcileLots(tx, existing.itemsDetail, [], existing.stockLots);
 
         if (existing.pharmacyName) {
           await tx.client.updateMany({
@@ -580,56 +489,7 @@ export const orderService = {
         throw new AppError("This invoice is already deposited. Reconcile the settlement before changing its total or pharmacy.", 400);
       }
 
-      // Apply only quantity differences; price-only edits must not allocate stock again.
-      const deltas = new Map<string, number>();
-      const addQuantity = (description: string, quantity: number) => {
-        const key = description.replace(/\s*\(\d+\)$/, "").trim().toLowerCase();
-        deltas.set(key, (deltas.get(key) || 0) + quantity);
-      };
-      for (const item of existing.itemsDetail) addQuantity(item.description, -item.quantity);
-      for (const item of items) addQuantity(item.description, item.quantity);
-      for (const [description, delta] of deltas) {
-        if (!delta) continue;
-        const batches = await tx.inventoryBatch.findMany({
-          where: { OR: [
-            { brandName: { equals: description, mode: "insensitive" } },
-            { skuCode: { equals: description, mode: "insensitive" } },
-          ] },
-          orderBy: [{ expiryDate: "asc" }, { id: "asc" }],
-        });
-        if (!batches.length) {
-          throw new AppError(`Cannot adjust stock for '${description}': no matching inventory batch`, 400);
-        }
-        // Historical orders do not record batch allocations. Never guess which lot to return.
-        if (delta < 0 && batches.length > 1) {
-          throw new AppError(`Cannot reduce '${description}' automatically: multiple batches exist and this order has no batch allocation history. Reconcile the stock allocation before changing its quantity.`, 400);
-        }
-        if (delta < 0) {
-          const restored = await tx.inventoryBatch.update({
-            where: { id: batches[0].id }, data: { availableUnits: { increment: -delta } },
-          });
-          await mirrorBatchQuantity(tx, restored.id, restored.availableUnits);
-          continue;
-        }
-        const allocatableBatches = batches.filter(batch => {
-          const meta = calculateFefoMeta(batch.expiryDate, batch.warehouseBin);
-          return Number.isFinite(Date.parse(batch.expiryDate)) && !meta.isExpired && !meta.isQuarantined;
-        }).sort((left, right) => Date.parse(left.expiryDate) - Date.parse(right.expiryDate));
-        if (allocatableBatches.reduce((sum, batch) => sum + Math.max(0, batch.availableUnits), 0) < delta) {
-          throw new AppError(`Insufficient stock for '${description}' to increase the order quantity`, 400);
-        }
-        let remaining = delta;
-        for (const batch of allocatableBatches) {
-          const quantity = Math.min(Math.max(0, batch.availableUnits), remaining);
-          if (!quantity) continue;
-          const allocated = await tx.inventoryBatch.update({
-            where: { id: batch.id }, data: { availableUnits: { decrement: quantity } },
-          });
-          await mirrorBatchQuantity(tx, allocated.id, allocated.availableUnits);
-          remaining -= quantity;
-          if (!remaining) break;
-        }
-      }
+      const stockLots = await reconcileLots(tx, existing.itemsDetail, items, existing.stockLots);
 
       const adjustClientBalance = async (pharmacyName: string, difference: number) => {
         if (!difference) return;
@@ -658,6 +518,7 @@ export const orderService = {
           ...assignment,
           assignedMio: scope.unrestricted ? data.assignedMio : (scope.mioName as string),
           itemsDetail: items,
+          stockLots,
           itemsSummary: items.map(item => `${item.description} (${item.quantity})`).join(", "),
           totalBoxes: items.reduce((sum, item) => sum + item.quantity, 0),
           orderValue, discount, paidAmount, paymentStatus,
@@ -737,40 +598,8 @@ export const orderService = {
       );
     }
 
-    // Restore stock if deleting an active order
     if (existing.status !== "Cancelled") {
-      const items = Array.isArray(existing.itemsDetail) ? existing.itemsDetail : [];
-      for (const item of items) {
-        const desc = (item.description || "").replace(/\s*\(\d+\)$/, "").trim();
-        const qty = Number(item.quantity) || 0;
-        if (!desc || qty <= 0) continue;
-
-        const batch = await prisma.inventoryBatch.findFirst({
-          where: {
-            OR: [
-              { brandName: { contains: desc, mode: "insensitive" } },
-              { genericName: { contains: desc, mode: "insensitive" } },
-            ],
-          },
-        });
-
-        if (batch) {
-          const restored = await prisma.inventoryBatch.update({
-            where: { id: batch.id },
-            data: { availableUnits: { increment: qty } },
-          }).catch(() => null);
-          if (restored) {
-            await mirrorBatchQuantity(prisma, restored.id, restored.availableUnits).catch(() => null);
-          }
-        }
-      }
-
-      if (existing.pharmacyName) {
-        await prisma.client.updateMany({
-          where: { pharmacyName: { equals: existing.pharmacyName.trim(), mode: "insensitive" } },
-          data: { outstandingBalanceBDT: { decrement: remainingOrderDue(existing) } },
-        }).catch(() => null);
-      }
+      throw new AppError("Cancel and reconcile an active order before deleting it.", 409);
     }
 
     const deleted = await prisma.order.delete({ where: { id } });

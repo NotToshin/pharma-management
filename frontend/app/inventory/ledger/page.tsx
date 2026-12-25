@@ -409,11 +409,9 @@ export default function ActiveInventoryLedgerPage() {
       brandName: "",
       genericName: "",
       category: "Analgesic & Antipyretic",
-      batchNumber: `BX-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
-      mfgDate: new Date().toISOString().slice(0, 10),
-      expiryDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .slice(0, 10),
+      batchNumber: "",
+      mfgDate: "",
+      expiryDate: "",
       availableUnits: "1000",
       unitPrice: "10.00",
       purchasePrice: "",

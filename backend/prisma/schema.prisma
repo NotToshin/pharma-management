@@ -11,6 +11,15 @@ datasource db {
 // Embedded composite types
 // ─────────────────────────────────────────────
 
+// Exact lot movements retained with the order, including after cancellation.
+type OrderLot {
+  batchId     String
+  batchNumber String
+  productKey  String
+  description String
+  quantity    Int
+}
+
 type OrderItem {
   no          Int
   description String
@@ -240,6 +249,7 @@ model Order {
   assignedMio    String
   itemsSummary   String
   itemsDetail    OrderItem[] // Embedded line items (was Json)
+  stockLots      OrderLot[]
   totalBoxes     Int
   orderValue     Float  
   discount       Float       @default(0.00)

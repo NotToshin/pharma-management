@@ -30,8 +30,9 @@ beforeEach(() => {
       orderDate: '2026-11-16', status: 'FEFO Allocated', pharmacyName: 'Test Pharmacy',
       territoryId, territory: 'Test Territory', assignedMio: 'Officer', paymentTerms: '30 days',
       itemsDetail: [{ no: 1, description: 'Product A', quantity: 5, unitCost: 20, total: 100 }],
+      stockLots: [{ description: 'product a', batchId: 'batch-a', batchNumber: 'LOT-A', productKey: JSON.stringify([null, 'sku-a', 'product a', 'generic']), quantity: 5 }],
       orderValue: 100, paidAmount: 0, discount: 0 },
-    stock: [{ id: 'batch-a', brandName: 'Product A', availableUnits: 20, expiryDate: '2030-01-01', warehouseBin: 'A1' }],
+    stock: [{ id: 'batch-a', skuCode: 'SKU-A', batchNumber: 'LOT-A', genericName: 'Generic', brandName: 'Product A', availableUnits: 20, expiryDate: '2030-01-01', warehouseBin: 'A1' }],
     clients: [{ id: 'client-a', pharmacyName: 'Test Pharmacy', outstandingBalanceBDT: 100 }],
     collections: [],
   };
@@ -47,7 +48,9 @@ beforeEach(() => {
       territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
       deliveryCollection: { findMany: async () => draft.collections, findFirst: async () => null, updateMany: async () => ({ count: 0 }) },
       inventoryBatch: {
-        findMany: async ({ where }) => draft.stock.filter(batch => batch.brandName.toLowerCase() === where.OR[0].brandName.equals),
+        findMany: async ({ where }) => draft.stock.filter(batch => where.OR.some(filter =>
+          filter.id?.in.includes(batch.id) || batch.brandName.toLowerCase() === filter.brandName?.equals
+        )).map(batch => ({ ...batch })),
         update: async ({ where, data }) => {
           stockWrites++;
           const batch = draft.stock.find(batch => batch.id === where.id);
@@ -121,18 +124,19 @@ test('split duplicate product rows do not allocate stock twice', async () => {
 });
 
 test('insufficient stock rolls back earlier stock changes and leaves the order and balance intact', async () => {
-  state.stock.push({ id: 'batch-b', brandName: 'Product B', availableUnits: 1, expiryDate: '2030-01-01', warehouseBin: 'A1' });
+  state.stock.push({ id: 'batch-b', skuCode: 'SKU-B', batchNumber: 'LOT-B', genericName: 'Other', brandName: 'Product B', availableUnits: 1, expiryDate: '2030-01-01', warehouseBin: 'A1' });
   const prior = structuredClone(state);
   await assert.rejects(orderService.updateOrder(id, input({ itemsDetail: [
     { description: 'Product A', quantity: 6, unitCost: 20 },
     { description: 'Product B', quantity: 2, unitCost: 20 },
   ] })), /Insufficient stock/);
-  assert.ok(stockWrites > 0);
+  assert.equal(stockWrites, 0, 'validate every line before writing stock');
   assert.deepEqual(state, prior);
   assert.equal(auditLogService.recordAuditEvent.mock.callCount(), 0);
 });
 
 test('ambiguous historical batch returns are rejected without modifying stock', async () => {
+  delete state.order.stockLots;
   state.stock.push({ ...state.stock[0], id: 'batch-b' });
   await assert.rejects(orderService.updateOrder(id, input({ itemsDetail: [{ description: 'Product A', quantity: 2, unitCost: 20 }] })), /no batch allocation history/);
   assert.equal(stockWrites, 0);
@@ -247,8 +251,8 @@ test('creating an order persists its contact number independently of the client 
 
 test('creating an order allocates FEFO stock once per touched batch with atomic decrements and audits after commit', async () => {
   const stock = [
-    { id: 'batch-a', brandName: 'Product A', genericName: 'Paracetamol', skuCode: 'SKU-A', availableUnits: 3, expiryDate: '2030-01-01' },
-    { id: 'batch-b', brandName: 'Product A', genericName: 'Paracetamol', skuCode: 'SKU-A', availableUnits: 10, expiryDate: '2031-01-01' },
+    { id: 'batch-a', brandName: 'Product A', warehouseBin: 'A', batchNumber: 'LOT-A', genericName: 'Paracetamol', skuCode: 'SKU-A', availableUnits: 3, expiryDate: '2030-01-01' },
+    { id: 'batch-b', brandName: 'Product A', warehouseBin: 'A', batchNumber: 'LOT-B', genericName: 'Paracetamol', skuCode: 'SKU-A', availableUnits: 10, expiryDate: '2031-01-01' },
   ];
   const updates = [];
   const mirrors = [];
@@ -300,7 +304,7 @@ test('creating an order allocates FEFO stock once per touched batch with atomic 
 
   const created = await orderService.createOrder(input({
     orderNumber: 'SO-STOCK',
-    itemsDetail: [{ description: 'Product A (8)', quantity: 8, unitCost: 20, total: 160 }],
+    itemsDetail: [{ description: 'Product A', quantity: 8, unitCost: 20, total: 160 }],
     orderValue: 160,
     totalBoxes: 8,
   }));
@@ -326,7 +330,7 @@ test('creating an order allocates FEFO stock once per touched batch with atomic 
 
 test('split product rows deduct each touched batch exactly once', async () => {
   const stock = [
-    { id: 'batch-a', brandName: 'Product A', genericName: 'Paracetamol', skuCode: 'SKU-A', availableUnits: 10, expiryDate: '2030-01-01' },
+    { id: 'batch-a', brandName: 'Product A', warehouseBin: 'A', batchNumber: 'LOT-A', genericName: 'Paracetamol', skuCode: 'SKU-A', availableUnits: 10, expiryDate: '2030-01-01' },
   ];
   const updates = [];
   const mirrors = [];
@@ -376,7 +380,7 @@ test('stock deduction failures abort order creation and never audit a partial or
     territory: { findUnique: async () => ({ id: territoryId, name: 'Test Territory', status: 'Active' }) },
     client: { findMany: async () => [], updateMany: async () => ({ count: 0 }) },
     inventoryBatch: {
-      findMany: async () => [{ id: 'batch-a', brandName: 'Product A', genericName: 'Paracetamol', skuCode: 'SKU-A', availableUnits: 10, expiryDate: '2030-01-01' }],
+      findMany: async () => [{ id: 'batch-a', brandName: 'Product A', warehouseBin: 'A', batchNumber: 'LOT-A', genericName: 'Paracetamol', skuCode: 'SKU-A', availableUnits: 10, expiryDate: '2030-01-01' }],
       update: async () => ({ id: 'batch-a', availableUnits: -1 }),
     },
   }));

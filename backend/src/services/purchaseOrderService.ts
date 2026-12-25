@@ -1,3 +1,4 @@
+import { validateLot } from "./lotDates";
 import { resolveTerritoryAssignment, hasTerritoryAssignment } from "./territoryAssignment";
 import prisma from "../utils/prisma";
 import { AppError } from "../errors";
@@ -454,6 +455,7 @@ export const purchaseOrderService = {
     }> = [];
 
     for (const item of input.receivedItems) {
+        validateLot(item.batchNumber, item.mfgDate, item.expiryDate);
       const receiveQty = Number(item.quantityToReceive);
       if (!Number.isFinite(receiveQty) || receiveQty <= 0) {
         throw new AppError(
@@ -493,8 +495,8 @@ export const purchaseOrderService = {
           packSize: poLine?.packSize,
           category: item.storageCondition?.includes("Cold Chain") ? "Cold Chain Biologics" : undefined,
           batchNumber: item.batchNumber,
-          mfgDate: item.mfgDate || formatCurrentDate(),
-          expiryDate: item.expiryDate || formatCurrentDate(new Date(Date.now() + 365 * 24 * 60 * 60 * 1000 * 2)),
+            mfgDate: item.mfgDate,
+            expiryDate: item.expiryDate,
           quantity: receiveQty,
           purchasePrice,
           warehouseBin: item.warehouseBin || "Dock Bay 01",
