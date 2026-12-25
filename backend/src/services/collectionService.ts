@@ -375,6 +375,7 @@ export const collectionService = {
       const ids = [...new Set(data.collectionIds)];
       const pendingItems = await txClient.deliveryCollection.findMany({
         where: { id: { in: ids }, receiptNo: { startsWith: INVOICE_RECEIPT_PREFIX } },
+        select: { id: true, status: true, totalInvoiceAmount: true, amountCollected: true },
       });
       if (pendingItems.length !== ids.length) {
         throw new AppError("Some selected invoices no longer exist", 404);
@@ -462,14 +463,21 @@ export const collectionService = {
         );
       }
 
-      // In Hand invoices normally already store the full amount as collected.
-      // Keep the legacy correction without adding N writes to the transaction.
-      for (const item of pendingItems) {
-        if (Number(item.amountCollected) === Number(item.totalInvoiceAmount)) continue;
-        await txClient.deliveryCollection.update({
-          where: { id: item.id },
-          data: { amountCollected: item.totalInvoiceAmount },
+      // MongoDB can copy each invoice's own total in one command, even for
+      // legacy batches where every collected amount needs correcting.
+      const corrections = pendingItems.filter(item => item.amountCollected !== item.totalInvoiceAmount);
+      if (corrections.length) {
+        const result = await txClient.$runCommandRaw({
+          update: "DeliveryCollection",
+          updates: [{
+            q: { _id: { $in: corrections.map(item => ({ $oid: item.id })) } },
+            u: [{ $set: { amountCollected: "$totalInvoiceAmount" } }],
+            multi: true,
+          }],
         });
+        if (result.ok !== 1 || result.writeErrors || result.n !== corrections.length) {
+          throw new AppError("Could not reconcile all selected invoice amounts. Settlement cancelled.", 409);
+        }
       }
 
       return {
