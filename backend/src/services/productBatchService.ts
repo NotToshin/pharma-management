@@ -143,6 +143,8 @@ export async function receiveIndependentBatch(db: Db, input: ReceiveBatchInput) 
       Number(existingLot.purchasePrice ?? existingLot.unitPrice) || 0;
     const sameLot =
       sameMedicine(existingLot.brandName, product.brandName) &&
+      (!existingLot.productId || existingLot.productId === product.id) &&
+      existingLot.mfgDate === mfgDate &&
       existingLot.expiryDate === expiryDate &&
       pricesMatch(existingPurchasePrice, purchasePrice);
 

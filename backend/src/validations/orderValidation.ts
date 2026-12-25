@@ -22,7 +22,7 @@ export const createOrderSchema = z.object({
     territory: z.string().optional().or(z.literal("")),
     assignedMio: z.string().optional().or(z.literal("")),
     itemsSummary: z.string().optional().or(z.literal("")),
-    itemsDetail: z.array(orderItemSchema).optional().default([]),
+    itemsDetail: z.array(orderItemSchema).min(1, "Add at least one product"),
     totalBoxes: z.coerce.number().int().min(0).optional(),
     orderValue: z.coerce.number().min(0).optional(),
     discount: z.coerce.number().min(0).optional(),

@@ -1,3 +1,4 @@
+import type { Prisma, StockAdjustment } from "@prisma/client";
 import prisma from "../utils/prisma";
 import { AppError } from "../errors";
 import { mirrorBatchQuantity } from "./productBatchService";
@@ -11,6 +12,32 @@ function formatCurrentDate(): string {
   const month = months[d.getMonth()];
   const year = d.getFullYear();
   return `${day} ${month} ${year}`;
+}
+
+const POSTED = "Approved & Adjusted";
+
+async function editable(tx: Prisma.TransactionClient, id: string) {
+  const row = await tx.stockAdjustment.findUnique({ where: { id } });
+  if (!row) throw new AppError("Stock adjustment not found", 404);
+  if (row.approvalStatus === POSTED) {
+    throw new AppError("Posted adjustments are final. Record a separate correcting movement.", 409);
+  }
+  return row;
+}
+
+async function postStock(tx: Prisma.TransactionClient, row: StockAdjustment) {
+  if (row.approvalStatus !== POSTED) return;
+  const batch = await tx.inventoryBatch.findUnique({ where: { batchNumber: row.batchNumber } });
+  if (!batch || batch.skuCode !== row.skuCode) {
+    throw new AppError("Select the exact batch number and matching SKU.", 409);
+  }
+  if (!Number.isSafeInteger(row.quantity) || !row.quantity || batch.availableUnits + row.quantity < 0) {
+    throw new AppError("Enter a nonzero whole quantity within the available stock.", 400);
+  }
+  const updated = await tx.inventoryBatch.update({
+    where: { id: batch.id }, data: { availableUnits: { increment: row.quantity } },
+  });
+  await mirrorBatchQuantity(tx, updated.id, updated.availableUnits);
 }
 
 export const stockAdjustmentService = {
@@ -178,28 +205,27 @@ export const stockAdjustmentService = {
     const authorizedBy = data.authorizedBy?.trim() || "Toshin Bin Azad (Super Admin)";
     const approvalStatus = data.approvalStatus || "Approved & Adjusted";
 
-    const adjustment = await prisma.stockAdjustment.create({
-      data: {
-        adjustmentRef,
-        date,
-        skuCode: data.skuCode.trim(),
-        formulationName: data.formulationName.trim(),
-        batchNumber: data.batchNumber.trim(),
-        warehouseLocation: data.warehouseLocation.trim(),
-        type: data.type.trim(),
-        quantity,
-        unitCostBDT,
-        totalImpactBDT,
-        reasonCode: data.reasonCode.trim(),
-        authorizedBy,
-        approvalStatus,
-      },
+    const adjustment = await prisma.$transaction(async tx => {
+      const row = await tx.stockAdjustment.create({
+        data: {
+          adjustmentRef,
+          date,
+          skuCode: data.skuCode.trim(),
+          formulationName: data.formulationName.trim(),
+          batchNumber: data.batchNumber.trim(),
+          warehouseLocation: data.warehouseLocation.trim(),
+          type: data.type.trim(),
+          quantity,
+          unitCostBDT,
+          totalImpactBDT,
+          reasonCode: data.reasonCode.trim(),
+          authorizedBy,
+          approvalStatus,
+        },
+      });
+      await postStock(tx, row);
+      return row;
     });
-
-    // Sync inventory batch stock if adjustment is immediately approved
-    if (approvalStatus === "Approved & Adjusted") {
-      await this.applyBatchStockSync(data.batchNumber.trim(), data.skuCode.trim(), quantity);
-    }
 
     await auditLogService.recordAuditEvent({
       module: "FEFO Warehouse",
@@ -225,40 +251,29 @@ export const stockAdjustmentService = {
   },
 
   async updateAdjustment(id: string, data: UpdateStockAdjustmentInput) {
-    const existing = await this.getAdjustmentById(id);
+    const { existing, updated } = await prisma.$transaction(async tx => {
+      const existing = await editable(tx, id);
+      const updateData: Prisma.StockAdjustmentUpdateInput = {};
+      if (data.adjustmentRef !== undefined) updateData.adjustmentRef = data.adjustmentRef.trim();
+      if (data.date !== undefined) updateData.date = data.date.trim();
+      if (data.skuCode !== undefined) updateData.skuCode = data.skuCode.trim();
+      if (data.formulationName !== undefined) updateData.formulationName = data.formulationName.trim();
+      if (data.batchNumber !== undefined) updateData.batchNumber = data.batchNumber.trim();
+      if (data.warehouseLocation !== undefined) updateData.warehouseLocation = data.warehouseLocation.trim();
+      if (data.type !== undefined) updateData.type = data.type.trim();
+      if (data.reasonCode !== undefined) updateData.reasonCode = data.reasonCode.trim();
+      if (data.authorizedBy !== undefined) updateData.authorizedBy = data.authorizedBy.trim();
 
-    const updateData: any = {};
-    if (data.adjustmentRef !== undefined) updateData.adjustmentRef = data.adjustmentRef.trim();
-    if (data.date !== undefined) updateData.date = data.date.trim();
-    if (data.skuCode !== undefined) updateData.skuCode = data.skuCode.trim();
-    if (data.formulationName !== undefined) updateData.formulationName = data.formulationName.trim();
-    if (data.batchNumber !== undefined) updateData.batchNumber = data.batchNumber.trim();
-    if (data.warehouseLocation !== undefined) updateData.warehouseLocation = data.warehouseLocation.trim();
-    if (data.type !== undefined) updateData.type = data.type.trim();
-    if (data.reasonCode !== undefined) updateData.reasonCode = data.reasonCode.trim();
-    if (data.authorizedBy !== undefined) updateData.authorizedBy = data.authorizedBy.trim();
+      const quantity = data.quantity !== undefined ? Number(data.quantity) : existing.quantity;
+      const unitCostBDT = data.unitCostBDT !== undefined ? Number(data.unitCostBDT) : existing.unitCostBDT;
+      if (data.quantity !== undefined) updateData.quantity = quantity;
+      if (data.unitCostBDT !== undefined) updateData.unitCostBDT = unitCostBDT;
+      updateData.totalImpactBDT = data.totalImpactBDT !== undefined ? Number(data.totalImpactBDT) : quantity * unitCostBDT;
 
-    const quantity = data.quantity !== undefined ? Number(data.quantity) : existing.quantity;
-    const unitCostBDT = data.unitCostBDT !== undefined ? Number(data.unitCostBDT) : existing.unitCostBDT;
-    if (data.quantity !== undefined) updateData.quantity = quantity;
-    if (data.unitCostBDT !== undefined) updateData.unitCostBDT = unitCostBDT;
-    updateData.totalImpactBDT = data.totalImpactBDT !== undefined ? Number(data.totalImpactBDT) : quantity * unitCostBDT;
-
-    if (data.approvalStatus !== undefined) {
-      updateData.approvalStatus = data.approvalStatus;
-      // If transitioned from pending/rejected to Approved & Adjusted
-      if (existing.approvalStatus !== "Approved & Adjusted" && data.approvalStatus === "Approved & Adjusted") {
-        await this.applyBatchStockSync(
-          updateData.batchNumber || existing.batchNumber,
-          updateData.skuCode || existing.skuCode,
-          quantity
-        );
-      }
-    }
-
-    const updated = await prisma.stockAdjustment.update({
-      where: { id },
-      data: updateData,
+      if (data.approvalStatus !== undefined) updateData.approvalStatus = data.approvalStatus;
+      const updated = await tx.stockAdjustment.update({ where: { id }, data: updateData });
+      await postStock(tx, updated);
+      return { existing, updated };
     });
 
     await auditLogService.recordAuditEvent({
@@ -279,15 +294,11 @@ export const stockAdjustmentService = {
   },
 
   async updateStatus(id: string, approvalStatus: "Approved & Adjusted" | "Pending Review" | "Rejected") {
-    const existing = await this.getAdjustmentById(id);
-
-    if (existing.approvalStatus !== "Approved & Adjusted" && approvalStatus === "Approved & Adjusted") {
-      await this.applyBatchStockSync(existing.batchNumber, existing.skuCode, existing.quantity);
-    }
-
-    const updated = await prisma.stockAdjustment.update({
-      where: { id },
-      data: { approvalStatus },
+    const { existing, updated } = await prisma.$transaction(async tx => {
+      const existing = await editable(tx, id);
+      const updated = await tx.stockAdjustment.update({ where: { id }, data: { approvalStatus } });
+      await postStock(tx, updated);
+      return { existing, updated };
     });
 
     await auditLogService.recordAuditEvent({
@@ -307,13 +318,11 @@ export const stockAdjustmentService = {
   },
 
   async deleteAdjustment(id: string) {
-    const existing = await this.getAdjustmentById(id);
-    if (existing.approvalStatus === "Approved & Adjusted") {
-      await this.applyBatchStockSync(existing.batchNumber, existing.skuCode, -existing.quantity);
-    }
-    const deleted = await prisma.stockAdjustment.delete({
-      where: { id },
+    const deleted = await prisma.$transaction(async tx => {
+      await editable(tx, id);
+      return tx.stockAdjustment.delete({ where: { id } });
     });
+    const existing = deleted;
 
     await auditLogService.recordAuditEvent({
       module: "FEFO Warehouse",
@@ -330,28 +339,4 @@ export const stockAdjustmentService = {
     return deleted;
   },
 
-  async applyBatchStockSync(batchNumber: string, skuCode: string, quantity: number): Promise<void> {
-    try {
-      let batch = await prisma.inventoryBatch.findFirst({
-        where: { batchNumber: { equals: batchNumber, mode: "insensitive" } },
-      });
-
-      if (!batch && skuCode) {
-        batch = await prisma.inventoryBatch.findFirst({
-          where: { skuCode: { equals: skuCode, mode: "insensitive" } },
-        });
-      }
-
-      if (batch) {
-        const newAvailable = Math.max(0, batch.availableUnits + Math.round(quantity));
-        await prisma.inventoryBatch.update({
-          where: { id: batch.id },
-          data: { availableUnits: newAvailable },
-        });
-        await mirrorBatchQuantity(prisma, batch.id, newAvailable);
-      }
-    } catch (err) {
-      console.warn("Could not sync stock with inventory batch:", err);
-    }
-  },
 };

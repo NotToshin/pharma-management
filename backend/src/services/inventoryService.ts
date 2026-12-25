@@ -1,3 +1,4 @@
+import { validateLot } from "./lotDates";
 import prisma from "../utils/prisma";
 import { AppError } from "../errors";
 import { auditLogService } from "./auditLogService";
@@ -45,11 +46,6 @@ export function calculateFefoMeta(expiryDateStr: string, warehouseBin = ""): FEF
     totalValuation: 0,
   };
 }
-
-const generateBatchNumber = () => {
-  const year = new Date().getFullYear();
-  return `BX-${year}-${Math.floor(100 + Math.random() * 900)}`;
-};
 
 function formatCurrentDate(): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -352,18 +348,7 @@ export const inventoryService = {
     data: CreateInventoryBatchInput,
     actorContext?: { name?: string; email?: string; role?: string }
   ) {
-    const mfgTime = Date.parse(data.mfgDate);
-    const expTime = Date.parse(data.expiryDate);
-
-    if (isNaN(mfgTime)) {
-      throw new AppError("Invalid manufacturing date format. Expected YYYY-MM-DD", 400);
-    }
-    if (isNaN(expTime)) {
-      throw new AppError("Invalid expiry date format. Expected YYYY-MM-DD", 400);
-    }
-    if (expTime <= mfgTime) {
-      throw new AppError("Expiry date must be after manufacturing date", 400);
-    }
+    validateLot(data.batchNumber, data.mfgDate, data.expiryDate);
 
     const batchCode = data.batchNumber.trim();
     const existing = await prisma.inventoryBatch.findFirst({
@@ -487,6 +472,11 @@ export const inventoryService = {
       }
     }
 
+    if (data.warehouseBin !== undefined &&
+        calculateFefoMeta(existing.expiryDate, existing.warehouseBin.trim()).isQuarantined &&
+        !calculateFefoMeta(effectiveExp, data.warehouseBin.trim()).isQuarantined) {
+      throw new AppError("Use the release action before moving a quarantined batch to active stock.", 409);
+    }
     const updatePayload: Record<string, any> = {};
     if (data.brandName !== undefined) updatePayload.brandName = data.brandName.trim();
     if (data.genericName !== undefined) updatePayload.genericName = data.genericName.trim();
@@ -694,9 +684,7 @@ export const inventoryService = {
     }
 
     const priorBin = batch.warehouseBin;
-    const isCurrentlyQuarantined =
-      priorBin.toLowerCase().includes("quarantine") ||
-      priorBin.toUpperCase().includes("[QUARANTINE]");
+    const isCurrentlyQuarantined = calculateFefoMeta(batch.expiryDate, priorBin.trim()).isQuarantined;
 
     let newBin = targetBin?.trim() || "";
 
@@ -705,6 +693,9 @@ export const inventoryService = {
         throw new AppError("This batch is already flagged in quarantine status.", 400);
       }
       newBin = newBin || "Quarantine Bay Q-01";
+      if (!calculateFefoMeta(batch.expiryDate, newBin).isQuarantined) {
+        newBin = "[QUARANTINE] " + newBin;
+      }
 
       const updated = await prisma.inventoryBatch.update({
         where: { id },
@@ -776,6 +767,9 @@ export const inventoryService = {
         throw new AppError("This batch is not currently in quarantine status.", 400);
       }
       newBin = newBin || "Bay 01 - Shelf A";
+      if (calculateFefoMeta(batch.expiryDate, newBin).isQuarantined) {
+        throw new AppError("Select a non-quarantine bin for release.", 400);
+      }
 
       const updated = await prisma.inventoryBatch.update({
         where: { id },
